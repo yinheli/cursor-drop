@@ -1,0 +1,430 @@
+/* Shared reset and accessible primitives. Theme files own the look. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+h1, h2, h3, p, ul, ol, dl, dd, figure {
+  margin: 0;
+}
+
+ul, ol {
+  padding: 0;
+  list-style: none;
+}
+
+button, input, textarea, select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a {
+  color: inherit;
+}
+
+textarea {
+  resize: none;
+}
+
+svg {
+  display: block;
+  flex: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus, currentColor);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--selection, rgba(0, 0, 0, .14));
+  color: var(--selection-ink, inherit);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.brand-mark {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--brand-beam, var(--ink, currentColor));
+}
+
+.brand-mark .brand-dot {
+  fill: var(--brand-dot, #2b6e49);
+}
+
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--ink, #111);
+  color: var(--bg, #fff);
+  font-size: 14px;
+  text-decoration: none;
+  transform: translateY(-160%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+dialog {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  max-width: none;
+  max-height: none;
+}
+
+dialog::backdrop {
+  background: rgba(8, 12, 10, .46);
+}
+
+/* Virtual scroll spacers stay out of the way and never shrink inside flex lists. */
+.v-spacer {
+  flex: none;
+  width: 100%;
+  pointer-events: none;
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 7px 9px;
+  border: 1px solid var(--field-line, rgba(0, 0, 0, .16));
+  border-radius: 10px;
+  background: var(--field-bg, transparent);
+  color: inherit;
+  text-align: left;
+  transition: border-color .15s ease, background-color .15s ease, transform .12s ease;
+}
+
+.theme-option:hover {
+  border-color: var(--ink, currentColor);
+}
+
+.theme-option:active {
+  transform: scale(.985);
+}
+
+.theme-option.is-selected {
+  border-color: var(--focus, var(--ink, currentColor));
+  box-shadow: inset 0 0 0 1px var(--focus, var(--ink, currentColor));
+  background: var(--field-selected-bg, var(--field-bg, transparent));
+}
+
+.theme-option:disabled {
+  opacity: .58;
+  cursor: default;
+  transform: none;
+}
+
+.theme-swatch {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 6px;
+  border: 1px solid rgba(0, 0, 0, .16);
+  border-radius: 7px;
+  background: var(--sw-bg);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .2);
+}
+
+.theme-swatch i {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--sw-ink);
+}
+
+.theme-swatch i:nth-child(2) {
+  width: 72%;
+}
+
+.theme-swatch i:nth-child(3) {
+  width: 46%;
+  background: var(--sw-accent);
+}
+
+.theme-option-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.theme-option-text strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.theme-option-text em {
+  font-size: 10.5px;
+  font-style: normal;
+  line-height: 1.3;
+  opacity: .72;
+}
+
+.theme-empty {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted, var(--ink-soft, var(--ink-faint, inherit)));
+}
+
+.theme-retry {
+  flex: none;
+  padding: 5px 11px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 11.5px;
+  line-height: 1.3;
+}
+
+.theme-error {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--danger, #b02a20);
+}
+
+.delete-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.delete-cancel,
+.delete-confirm {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  transition: opacity .15s ease, background-color .15s ease, transform .12s ease;
+}
+
+.delete-cancel {
+  border: 1px solid var(--field-line, var(--line, rgba(0, 0, 0, .18)));
+  background: transparent;
+  color: inherit;
+}
+
+.delete-confirm {
+  background: #b02a20;
+  color: #fff;
+}
+
+.delete-cancel:hover,
+.delete-confirm:hover {
+  opacity: .84;
+}
+
+.delete-cancel:active,
+.delete-confirm:active {
+  transform: scale(.98);
+}
+
+/* Quick auto-enter toggle shares the sound/theme control styles; accent when enabled. */
+[data-autoenter-toggle][aria-pressed="true"] {
+  color: var(--focus, currentColor);
+  font-weight: 600;
+}
+
+@media (max-width: 360px) {
+  /* Icon-only sound keeps its aria-label and frees room for the auto-enter text. */
+  button[data-sound-open] > span[data-sound-label] {
+    display: none;
+  }
+
+  button[data-sound-open] {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+
+.language-block {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--field-line, rgba(0, 0, 0, .14));
+}
+
+.language-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.language-head strong {
+  font-weight: 600;
+}
+
+.language-head span {
+  font-size: 10.5px;
+  opacity: .65;
+}
+
+.language-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.language-option {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--field-line, rgba(0, 0, 0, .16));
+  border-radius: 8px;
+  background: var(--field-bg, transparent);
+  color: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  transition: border-color .15s ease, background-color .15s ease;
+}
+
+.language-option.is-selected {
+  border-color: var(--focus, var(--ink, currentColor));
+  box-shadow: inset 0 0 0 1px var(--focus, var(--ink, currentColor));
+  background: var(--field-selected-bg, var(--field-bg, transparent));
+}
+
+/* Keep the brand wordmark and topbar control labels on one line in both languages. */
+header .brand,
+header .unit-brand {
+  flex: none;
+  white-space: nowrap;
+}
+
+[data-sound-open],
+[data-theme-open],
+[data-autoenter-toggle] {
+  white-space: nowrap;
+}
+
+[data-sound-open] > span,
+[data-theme-open] > span,
+[data-autoenter-toggle] > span {
+  white-space: nowrap;
+}
+
+
+[data-lang-toggle] {
+  justify-content: center;
+}
+
+[data-lang-toggle] .lang-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .01em;
+  line-height: 1;
+}
+
+/* Topbar controls (sound/theme/enter/language) fit 390px and 320px. */
+[data-sound-open],
+[data-theme-open],
+[data-autoenter-toggle],
+[data-lang-toggle] {
+  flex: none;
+}
+
+button[data-lang-toggle] {
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+@media (max-width: 380px) {
+  button[data-sound-open] > span[data-sound-label] {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  header .top-actions,
+  header .head-actions,
+  header .unit-keys {
+    gap: 5px;
+  }
+
+  button[data-lang-toggle] {
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+}

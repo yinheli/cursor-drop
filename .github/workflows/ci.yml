@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel, windows-2025]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+
+  site-and-themes:
+    name: Themes, schema & site
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - name: Install theme dependencies
+        run: bun install --cwd themes --frozen-lockfile
+      - name: Typecheck and build built-in themes
+        run: |
+          bun run --cwd themes typecheck
+          bun run --cwd themes build
+      - name: Validate themes and schema (Bun)
+        run: bun apps/site/scripts/validate-themes.ts
+      - name: Install site dependencies
+        run: bun install --cwd apps/site --frozen-lockfile
+      - name: Check and build the official site
+        run: |
+          bun run --cwd apps/site check
+          bun run --cwd apps/site build

@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    # CPUI is pinned to an exact 0.x version; upgrades must be a deliberate,
+    # manually verified change (read CHANGELOG breaking changes + macOS/Windows QA).
+    ignore:
+      - dependency-name: "cpui*"
+    groups:
+      rust-dependencies:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

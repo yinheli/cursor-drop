@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Extra Info.plist keys merged over cargo-packager's generated plist for CursorDrop.app.
+  Apple has no standard repository URL key; CursorDropRepository / CursorDropLicense are
+  additive metadata used by the app and packagers. Standard keys (CFBundleIdentifier,
+  CFBundleShortVersionString, LSUIElement, LSMinimumSystemVersion, NSHumanReadableCopyright, ...)
+  are generated from apps/desktop/Cargo.toml.
+-->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDisplayName</key>
+  <string>Cursor Drop</string>
+  <key>CFBundleName</key>
+  <string>Cursor Drop</string>
+  <key>CursorDropRepository</key>
+  <string>https://github.com/yinheli/cursor-drop</string>
+  <key>CursorDropIssues</key>
+  <string>https://github.com/yinheli/cursor-drop/issues</string>
+  <key>CursorDropLicense</key>
+  <string>MIT OR Apache-2.0</string>
+</dict>
+</plist>

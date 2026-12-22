@@ -1,0 +1,36 @@
+# Local scratch: personal plans, designs and PoCs (not part of the repository)
+/local/
+
+# Dev-time agent tooling installed locally (managed by a skills installer)
+/.agents/
+/.claude/
+/.taste-skill/
+/skills-lock.json
+
+# Rust
+/target/
+**/*.rs.bk
+
+# Site / JS
+**/node_modules/
+apps/site/dist/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# --- Bootstrap note ---------------------------------------------------------
+# A global gitignore rule that hides all dotfiles (`.*`) would also hide the
+# repository's own dotfiles. Repository-level rules take precedence over global
+# rules, so explicitly re-include the dotfiles that we intend to track.
+!/.gitignore
+!/.gitattributes
+!/.editorconfig
+!/.github/
+!/.github/**
+!/.cargo/
+!/.cargo/**
+
+# Themes build output
+/themes/.build/

@@ -1,0 +1,533 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent } from 'react';
+
+import {
+  createClient,
+  escapeHtml,
+  readThemeDraft,
+  type Client,
+  type ClientEventPayload,
+  type ClientEventReason,
+  type ClientState,
+  type Message,
+  type SendOptions,
+} from '../core/client';
+import {
+  captureFocus,
+  createVirtualList,
+  restoreFocus,
+  type VirtualList,
+} from '../core/virtualList';
+import { errorText, getLanguage, setLanguage, ui, type Language } from '../i18n';
+
+import { Modal } from './Modal';
+import { SoundDialog } from './SoundDialog';
+import { ThemeDialog } from './ThemeDialog';
+import { AppContext, type AppContextValue, type NoticeState, type ThemeEvent } from './context';
+import { applyThemeDocument } from './themeDocument';
+import { getViewportHeight } from './viewport';
+import { defaultHistoryMode, type ThemeCopy, type ThemeDefinition } from './types';
+
+const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
+  'sound',
+  'themes',
+  'theme',
+  'autoenter',
+]);
+
+type NoticeSource =
+  | { kind: 'event'; reason: ClientEventReason; payload: ClientEventPayload }
+  | { kind: 'emptySend' }
+  | null;
+
+function noticeResponds(reason: ClientEventReason, payload: ClientEventPayload): boolean {
+  return (
+    reason === 'authorized' ||
+    reason === 'pending' ||
+    reason === 'delivered' ||
+    reason === 'failed' ||
+    reason === 'invalid' ||
+    reason === 'authLost' ||
+    reason === 'historyError' ||
+    (reason === 'history' && payload.reason === 'more') ||
+    (reason === 'delete' && payload.status === 'failed')
+  );
+}
+
+export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
+  const clientRef = useRef<Client | null>(null);
+  if (!clientRef.current) {
+    clientRef.current = createClient({
+      themeId: definition.id,
+      soundProfile: definition.soundProfile,
+    });
+  }
+  const client = clientRef.current;
+
+  const [lang, setLangState] = useState<Language>(() => getLanguage());
+  const [version, setVersion] = useState(0);
+  const [draft, setDraftState] = useState(() => readThemeDraft() ?? '');
+  const draftRef = useRef(draft);
+  const draftRetryIdRef = useRef<string | null>(null);
+  const [noticeSource, setNoticeSource] = useState<NoticeSource>(null);
+  const lastEventRef = useRef<ThemeEvent>({ seq: 0, reason: 'boot', payload: {} });
+  const eventSeqRef = useRef(0);
+  const [soundOpen, setSoundOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
+  const themeOpenRef = useRef(false);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
+  const virtualRef = useRef<VirtualList<Message> | null>(null);
+
+  const copy = definition.copy[lang];
+  const t = ui[lang];
+
+  function changeLanguage(next: Language): void {
+    setLanguage(next);
+    setLangState(next);
+  }
+
+  function setDraftValue(value: string): void {
+    draftRef.current = value;
+    setDraftState(value);
+  }
+
+  function restoreDraftText(text: string | null | undefined, retryClientId?: string | null): void {
+    if (!text) return;
+    if (!draftRef.current.trim()) {
+      draftRetryIdRef.current = retryClientId ?? null;
+      setDraftValue(text);
+    }
+  }
+
+  function growComposer(): void {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const next = Math.max(el.scrollHeight, 0);
+    const maxHeight = Math.max(120, Math.round(getViewportHeight() * 0.5));
+    el.style.height = Math.min(next, maxHeight) + 'px';
+  }
+
+  function submit(): void {
+    const state = client.getState();
+    if (state.phase !== 'authorized' || state.sendingClientId) return;
+    const text = draftRef.current.trim();
+    if (!text) {
+      setNoticeSource({ kind: 'emptySend' });
+      composerRef.current?.focus();
+      return;
+    }
+    setDraftValue('');
+    composerRef.current?.focus({ preventScroll: true });
+    const options: SendOptions = { after: 'send' };
+    if (draftRetryIdRef.current) options.clientId = draftRetryIdRef.current;
+    draftRetryIdRef.current = null;
+    void client.send(text, options);
+  }
+
+  function onDraftChange(value: string): void {
+    draftRetryIdRef.current = null;
+    setDraftValue(value);
+  }
+
+  function computeNotice(
+    reason: ClientEventReason,
+    payload: ClientEventPayload,
+    language: Language,
+  ): NoticeState | null {
+    const current: ThemeCopy = definition.copy[language];
+    if (reason === 'authorized') {
+      return { text: '', tone: current.idleTone };
+    }
+    if (reason === 'pending') {
+      const text =
+        payload.after === 'retry'
+          ? current.pendingRetry
+          : payload.after === 'resend'
+            ? current.pendingResend
+            : current.pendingDefault;
+      return { text, tone: 'pending' };
+    }
+    if (reason === 'delivered') {
+      return { text: current.deliveredPrefix, tone: 'ok' };
+    }
+    if (reason === 'failed') {
+      return {
+        text: current.failedPrefix + ' · ' + errorText(payload.message, language),
+        tone: 'fail',
+      };
+    }
+    if (reason === 'invalid') {
+      const code = payload.code;
+      const text =
+        code === 'empty_text'
+          ? current.invalidEmpty
+          : code === 'server'
+            ? current.invalidServer
+            : current.invalidGeneric;
+      return { text, tone: 'fail' };
+    }
+    if (reason === 'authLost') {
+      return { text: current.authLost, tone: 'fail' };
+    }
+    if (reason === 'historyError') {
+      return {
+        text:
+          payload.scope === 'more' ? current.historyErrorMore : current.historyErrorInitial,
+        tone: 'fail',
+      };
+    }
+    if (reason === 'history' && payload.reason === 'more') {
+      return { text: '', tone: current.idleTone };
+    }
+    if (reason === 'delete' && payload.status === 'failed') {
+      return { text: ui[language].history.deleteFailed, tone: 'fail' };
+    }
+    return null;
+  }
+
+  function resolveNotice(source: NoticeSource, language: Language): NoticeState {
+    const current: ThemeCopy = definition.copy[language];
+    if (!source) return { text: '', tone: '' };
+    if (source.kind === 'emptySend') {
+      return { text: current.emptySend, tone: current.emptySendTone };
+    }
+    return (
+      computeNotice(source.reason, source.payload, language) ?? {
+        text: '',
+        tone: current.idleTone,
+      }
+    );
+  }
+
+  function renderHistory(state: ClientState, event: ThemeEvent): void {
+    const virtual = virtualRef.current;
+    const historyEl = historyRef.current;
+    if (!virtual || !historyEl) return;
+    if (SKIPPED_HISTORY_REASONS.has(event.reason)) return;
+    const payload = event.payload || {};
+    const token = captureFocus();
+    const busy = Boolean(state.sendingClientId);
+    const currentCopy = definition.copy[lang];
+    const labels = ui[lang].history;
+
+    if (state.historyStatus === 'error' && !state.messages.length) {
+      virtual.clear();
+      historyEl.innerHTML =
+        '<div class="empty-state">' +
+        '<p>' +
+        escapeHtml(currentCopy.emptyHistoryError) +
+        '</p>' +
+        '<button class="load-more" type="button" data-action="reload-history">' +
+        escapeHtml(labels.reload) +
+        '</button>' +
+        '</div>';
+      restoreFocus(token);
+      return;
+    }
+    if (!state.messages.length) {
+      virtual.clear();
+      const text =
+        state.historyStatus === 'loading'
+          ? currentCopy.emptyHistoryLoading
+          : currentCopy.emptyHistory;
+      historyEl.innerHTML = '<p class="empty-state">' + escapeHtml(text) + '</p>';
+      restoreFocus(token);
+      return;
+    }
+
+    const animateClientId =
+      payload && payload.message && typeof payload.message === 'object'
+        ? (payload.message as Message).clientId
+        : null;
+    const mode = definition.historyMode
+      ? definition.historyMode(event.reason, payload)
+      : defaultHistoryMode(event.reason, payload);
+    const items = definition.reverseHistory ? state.messages.slice().reverse() : state.messages;
+
+    virtual.render({
+      items,
+      hasMore: state.hasMore,
+      loadingMore: state.loadingMore,
+      mode,
+      keyOf: (message) => message.id,
+      renderItem: (message) =>
+        definition.renderHistoryItem(message, {
+          busy,
+          animate: Boolean(animateClientId && message.clientId === animateClientId),
+          lang,
+        }),
+    });
+    restoreFocus(token);
+  }
+
+  function onHistoryClick(event: ReactMouseEvent<HTMLElement>): void {
+    const target = event.target as HTMLElement | null;
+    if (!target) return;
+    const btn = target.closest('[data-action]') as HTMLButtonElement | null;
+    if (!btn || btn.disabled) return;
+    const action = btn.dataset.action;
+    const state = client.getState();
+    if (action === 'delete') {
+      const message = state.messages.find((m) => m.id === btn.dataset.id);
+      if (!message || message.status === 'pending' || message.id.indexOf('local:') === 0) return;
+      setDeleteId(message.id);
+      return;
+    }
+    if (action === 'edit') {
+      const message = state.messages.find((m) => m.id === btn.dataset.id);
+      if (!message) return;
+      draftRetryIdRef.current = null;
+      setDraftValue(message.text);
+      const composer = composerRef.current;
+      if (composer) {
+        composer.focus({ preventScroll: true });
+        window.requestAnimationFrame(() => {
+          const end = composer.value.length;
+          try {
+            composer.setSelectionRange(end, end);
+          } catch {}
+          composer.scrollIntoView({ block: 'nearest' });
+        });
+      }
+      return;
+    }
+    if (action === 'resend' || action === 'retry') {
+      if (state.sendingClientId) return;
+      const message = state.messages.find((m) => m.id === btn.dataset.id);
+      if (!message) return;
+      const sendOptions: SendOptions = { after: action };
+      if (action === 'retry' && message.retrySameClient && message.retryClientId) {
+        sendOptions.clientId = message.retryClientId;
+      }
+      void client.send(message.text, sendOptions);
+    } else if (action === 'more') {
+      void client.loadMore();
+    } else if (action === 'reload-history') {
+      void client.reloadHistory();
+    }
+  }
+
+  // Subscription: the client mutates one state object and notifies listeners; every event
+  // bumps `version` so the tree re-reads the latest snapshot.
+  useEffect(() => {
+    const unsubscribe = client.subscribe((state, reason, payload) => {
+      eventSeqRef.current += 1;
+      lastEventRef.current = { seq: eventSeqRef.current, reason, payload };
+      if (noticeResponds(reason, payload)) {
+        setNoticeSource({ kind: 'event', reason, payload });
+      }
+
+      if (reason === 'failed') {
+        if (payload.after === 'send' && payload.message) {
+          const message = payload.message;
+          restoreDraftText(
+            message.text,
+            message.retrySameClient ? message.retryClientId : null,
+          );
+        }
+      } else if (reason === 'invalid') {
+        if (payload.after === 'send') restoreDraftText(payload.text as string | null);
+      } else if (reason === 'authLost') {
+        restoreDraftText(payload.text as string | null);
+      }
+
+      if (state.phase !== 'authorized' && themeOpenRef.current) {
+        themeOpenRef.current = false;
+        setThemeOpen(false);
+      }
+      if (state.phase !== 'authorized') setDeleteId(null);
+      setVersion((value) => value + 1);
+    });
+    client.start();
+    document.body.dataset.ready = 'true';
+    return () => {
+      unsubscribe();
+      delete document.body.dataset.ready;
+    };
+  }, [client, definition]);
+
+  useEffect(() => {
+    applyThemeDocument(definition.meta, lang);
+  }, [definition, lang]);
+
+  // Virtual history instance lives for the theme layout lifetime.
+  useLayoutEffect(() => {
+    const el = historyRef.current;
+    if (!el) return;
+    const virtual = createVirtualList<Message>({
+      scroller: el,
+      loadMoreAt: definition.loadMoreAt,
+      onLoadMore: () => {
+        const state = client.getState();
+        if (state.hasMore && !state.loadingMore) void client.loadMore();
+      },
+    });
+    virtualRef.current = virtual;
+    renderHistory(client.getState(), { seq: 0, reason: 'boot', payload: {} });
+    return () => {
+      virtual.destroy();
+      virtualRef.current = null;
+    };
+  }, [client, definition]);
+
+  useLayoutEffect(() => {
+    if (virtualRef.current) renderHistory(client.getState(), lastEventRef.current);
+  }, [version, client, definition]);
+
+  // Re-render already-mounted history strings (dates, errors, load-more labels) on language change.
+  useLayoutEffect(() => {
+    if (virtualRef.current) {
+      renderHistory(client.getState(), { seq: 0, reason: 'boot', payload: {} });
+    }
+  }, [lang, client, definition]);
+
+  useLayoutEffect(() => {
+    growComposer();
+  }, [draft, version]);
+
+  useEffect(() => {
+    const revealComposer = () => {
+      const el = composerRef.current;
+      if (el && document.activeElement === el) {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    };
+    const onResize = () => {
+      growComposer();
+      window.requestAnimationFrame(revealComposer);
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('cursordrop:viewport', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    if (document.fonts && document.fonts.ready) void document.fonts.ready.then(onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('cursordrop:viewport', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  function openSound(): void {
+    setSoundOpen(true);
+  }
+
+  function closeSound(): void {
+    setSoundOpen(false);
+  }
+
+  function openTheme(): void {
+    themeOpenRef.current = true;
+    setThemeOpen(true);
+    if (client.getState().phase === 'authorized') void client.loadThemes();
+  }
+
+  function closeTheme(): void {
+    themeOpenRef.current = false;
+    setThemeOpen(false);
+  }
+
+  function closeDelete(): void {
+    setDeleteId(null);
+  }
+
+  function confirmDelete(): void {
+    const id = deleteId;
+    setDeleteId(null);
+    if (id) void client.deleteMessage(id);
+  }
+
+  const state = client.getState();
+  const notice = resolveNotice(noticeSource, lang);
+  const value: AppContextValue = {
+    definition,
+    lang,
+    t,
+    copy,
+    setLanguage: changeLanguage,
+    client,
+    state,
+    version,
+    notice,
+    draft,
+    setDraft: onDraftChange,
+    getDraft: () => draftRef.current,
+    composerRef,
+    submit,
+    historyRef,
+    onHistoryClick,
+    lastEvent: lastEventRef.current,
+    soundOpen,
+    themeOpen,
+    openSound,
+    closeSound,
+    openTheme,
+    closeTheme,
+  };
+
+  const Layout = definition.Layout;
+
+  return (
+    <AppContext.Provider value={value}>
+      <div className="contents">
+        <Layout />
+        <SoundDialog />
+        <ThemeDialog />
+        <Modal
+          open={deleteId !== null}
+          id="deleteDialog"
+          className="modal delete-dialog"
+          onClose={closeDelete}
+        >
+          <div className="modal-panel delete-panel">
+            <header className="modal-head">
+              <div>
+                <h2 id="deleteTitle">{t.history.deleteTitle}</h2>
+              </div>
+              <button
+                className="close-btn"
+                type="button"
+                aria-label={t.history.deleteCloseAria}
+                onClick={closeDelete}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="18"
+                  height="18"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </header>
+            <p className="modal-desc">{t.history.deleteDesc}</p>
+            <div className="delete-actions">
+              <button
+                className="delete-cancel"
+                type="button"
+                data-delete-cancel
+                onClick={closeDelete}
+              >
+                {t.history.deleteCancel}
+              </button>
+              <button
+                className="delete-confirm"
+                type="button"
+                data-delete-confirm
+                onClick={confirmDelete}
+              >
+                {t.history.deleteConfirm}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      </div>
+    </AppContext.Provider>
+  );
+}

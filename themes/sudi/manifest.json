@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "sudi",
+  "name": { "zh": "速递", "en": "Courier" },
+  "description": {
+    "zh": "高饱和投递单；发出、盖章、退回都像一件正经小事。",
+    "en": "A saturated dispatch ticket: every send, stamp, and return feels like a proper errand."
+  },
+  "version": "0.1.0",
+  "author": "CursorDrop contributors",
+  "license": "MIT OR Apache-2.0",
+  "entry": "index.html",
+  "preview": "preview.png",
+  "order": 3,
+  "featured": false,
+  "minAppVersion": "0.1.0",
+  "tags": ["ticket", "light", "bright"]
+}
