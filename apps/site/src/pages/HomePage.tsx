@@ -12,11 +12,12 @@ import { MiniSection } from '../components/MiniSection';
 import { FlowSection } from '../components/FlowSection';
 import { HonestSection } from '../components/HonestSection';
 import { LocalSection } from '../components/LocalSection';
+import { FaqSection } from '../components/FaqSection';
 import { GetSection } from '../components/GetSection';
 
 export function HomePage() {
-  const { copy } = useI18n();
-  usePageMeta(copy.meta.homeTitle, copy.meta.homeDescription);
+  const { lang, copy } = useI18n();
+  usePageMeta(copy.meta.homeTitle, copy.meta.homeDescription, lang);
 
   return (
     <>
@@ -35,6 +36,7 @@ export function HomePage() {
         <FlowSection />
         <HonestSection />
         <LocalSection />
+        <FaqSection />
         <GetSection />
       </main>
       <SiteFooter variant="home" />

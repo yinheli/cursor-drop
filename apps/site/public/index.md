@@ -1,0 +1,180 @@
+# 落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标
+
+> 落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史与可选自动回车。
+
+- 官网：https://yinheli.com/cursor-drop/
+- 源码：https://github.com/yinheli/cursor-drop
+- 下载：https://github.com/yinheli/cursor-drop/releases/latest
+- 平台：macOS（Universal，Apple Silicon 与 Intel）与 Windows（x64）
+- 许可：MIT OR Apache-2.0
+- 语言：简体中文 / English（页眉与主题内均可切换）
+- 相关文件：[llms.txt](https://yinheli.com/cursor-drop/llms.txt) · [llms-full.txt](https://yinheli.com/cursor-drop/llms-full.txt) · [主题制作提示词](https://yinheli.com/cursor-drop/prompt.md)
+
+## 它是什么
+
+落字 Cursor Drop 把手机浏览器变成电脑的随身输入设备。电脑端显示二维码，手机扫码后在同一 Wi-Fi 局域网内配对；在手机上用语音输入法听写或直接打字，点发送，文字就会直接粘贴到电脑当前聚焦应用的光标处。
+
+不用开麦，也别吵醒谁。半夜写东西时，手机就在手边，而手机输入法已经擅长听写、加标点和整理口癖；落字只负责最后一小步：把整理好的文字通过局域网送进电脑当前光标，比如跑 Claude Code 这类终端 Agent 时，就是把下一段需求递进它的输入框。
+
+它不是远程桌面，不切换窗口，不接管鼠标；也不是云端剪贴板，没有账号、无云端、无公网中继、无遥测。消息与历史只保存在这台电脑上。
+
+## 核心能力
+
+- **手机浏览器即用**：扫描电脑面板上的二维码即可打开输入页，不安装手机 App，不注册账号。
+- **配合手机语音输入法**：豆包、微信等输入法负责听写、加标点、整理口癖；落字不抢麦克风，也不录音。
+- **文字落进当前光标**：粘贴到 macOS 或 Windows 当前聚焦的输入框，支持终端 Agent、文档和聊天框。
+- **可选自动回车**：粘贴成功后可选按一次 Return，适合直接提交 AI 编辑器或终端里的提示词；粘贴失败时不会误按回车。
+- **如实回执**：粘贴失败会说明原因（例如缺少辅助功能权限或安全输入开启），消息保留在历史里，可立即重发，不会假装成功。
+- **本地消息历史**：保存在电脑本地 SQLite 数据库；支持编辑、重发、重试、单条删除，以及按 6 个月或 1 年清理。
+- **五套内置主题，中英双语**：流线（默认）、夜航、笺、速递、落字台；支持自定义静态主题。
+- **用户确认的更新**：默认开启后台检查 GitHub Release 新版本，只有用户确认后才下载并安装，并校验 SHA-256。
+
+## 工作方式
+
+1. 在电脑菜单栏/托盘打开落字，面板显示同一局域网内的二维码与访问地址。
+2. 手机扫码，浏览器直接进入输入页，无需安装 App 或注册账号。
+3. 新设备首次连接会发来请求：电脑通知并询问允许或拒绝；允许过的设备可以记住，也能随时移除。
+4. 在手机语音输入法里听写或直接打字，修改后点发送；文字落进此刻焦点所在的光标，历史里保留每条消息，点一下就能重发。
+5. 发送后如果切了窗口，文字会落在新的前台焦点，发送前请确认光标位置。粘贴完成后原剪贴板会恢复（仅在未被其他应用改动时）。
+
+## 五套内置主题
+
+- **流线 Streamline**（默认）：海雾绿的气泡对话，轻轻滑到光标。
+- **夜航 Nightflight**：暗色链路台，状态沿着手机到电脑的链路一眼看清。
+- **笺 Slip**：暖纸、墨黑与朱砂印，把一句话写成落到光标上的笺。
+- **速递 Courier**：高饱和投递单，发出、盖章、退回都像一件正经小事。
+- **落字台 Type Deck**：暖灰机身、深色读数窗、信号橙落字键与走纸回执。
+
+内置主题共享配对、API、历史、发送、声音、主题切换、自动回车与虚拟滚动历史；每套主题保留自己的布局、文案、配色与字体。五套主题都支持简体中文与英文。
+
+## 隐私与安全
+
+- 纯局域网：手机与电脑在同一 Wi-Fi 下扫码配对后直连，不经过第三方服务器、账号或公网中继。
+- 无遥测：不收集使用统计；默认除 GitHub Release 更新检查外不发起外部请求。
+- 不碰声音：听写与整理发生在手机语音输入法内，落字不抢麦克风，也不录音。
+- 凭据保护：配对令牌只存在于 URL fragment，不写入日志；日志不记录 `pairToken`、`deviceToken`、剪贴板内容或完整消息文本。
+- 本地存储：配置以原子方式写入，Unix 权限 0600；历史保存在本地 SQLite `history.db`（WAL，Unix 权限 0600）。
+- 剪贴板保护：粘贴前保存原剪贴板，仅在未被其他应用改动时恢复；Windows 下排除剪贴板历史、云同步与监控格式。
+
+## 常见问题
+
+### 落字 Cursor Drop 是什么？
+
+一款本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，点一下发送，整理好的文字就会落进电脑当前光标。
+
+### 需要安装手机 App 或注册账号吗？
+
+不需要。手机浏览器扫描电脑面板上的二维码就能打开输入页，不用安装 App，也不用注册或登录账号。
+
+### 支持哪些系统？是免费开源的吗？
+
+支持 macOS（Universal，Apple Silicon 与 Intel）和 Windows（x64）。应用免费下载，源码以 MIT OR Apache-2.0 开源。
+
+### 文字会经过云端吗？会录音吗？
+
+不会。手机和电脑在同一 Wi-Fi 下局域网直连，无账号、无云端、无公网中继；落字不录音，听写由手机语音输入法完成，消息历史只保存在本机。
+
+### 手机语音输入法怎么配合？
+
+在手机语音输入法里完成听写和整理，再点发送；落字只负责把文字通过局域网送到电脑光标。像在 Claude Code 或聊天框里，就是把下一句直接递进输入框。
+
+### 可以换成自己的手机界面吗？
+
+可以。内置五套中英双语主题；也可以在数据目录放入静态自定义主题，或按主题制作提示词让 AI 帮你生成一套。
+
+## Custom themes
+
+自定义主题是数据目录 `<data_dir>/themes/<id>/` 下的静态文件夹，包含 `manifest.json`、`index.html`、`preview.png`，可选 `style.css`、`app.js` 与 `assets/`；目录名必须等于 manifest 的 `id`，运行时零外部请求。`manifest.json` 严格遵循 `schemas/theme.schema.json`（schemaVersion 1，不允许未知字段）。
+
+- 主题制作提示词页：https://yinheli.com/cursor-drop/prompt.html
+- 完整英文规范：https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
+
+---
+
+# Cursor Drop — Whisper on your phone, land at the cursor
+
+> Cursor Drop is a local-first phone-to-computer input tool: whisper or type with your phone's voice input, and send tidied text straight to the focused cursor on macOS or Windows over your local network. No app, no account, no cloud, no recording. Five built-in themes, local message history, and optional auto-enter.
+
+- Website: https://yinheli.com/cursor-drop/
+- Source: https://github.com/yinheli/cursor-drop
+- Downloads: https://github.com/yinheli/cursor-drop/releases/latest
+- Platforms: macOS (Universal: Apple Silicon + Intel) and Windows (x64)
+- License: MIT OR Apache-2.0
+- Languages: English and Simplified Chinese
+
+## What it is
+
+Cursor Drop turns a phone browser into a pocket input device for a computer. The desktop app shows a QR code; after pairing on the same Wi-Fi network, dictate with the phone's voice input or type in the browser, tap send, and the text is pasted at the focused cursor on the computer.
+
+It is built for late-night writing where speaking aloud would wake someone, typing in the dark is slow, and a desk Mac mini has no microphone. Your phone is already within reach, and its input method already handles dictation and tidying; Cursor Drop only handles the last small step — delivering the tidied text to your computer's focused cursor over the local network.
+
+It is not remote desktop: it does not switch windows or take over the mouse. It is not a cloud clipboard: there is no account, cloud dependency, public relay, or telemetry. Messages and history stay on this computer.
+
+## Core capabilities
+
+- **Phone in, text at your cursor**: use the phone keyboard or voice dictation; send and it pastes into the app you are using on your computer.
+- **Works with phone voice input**: voice input such as Doubao or WeChat handles dictation, punctuation, and tidying; Cursor Drop never grabs the mic or records audio.
+- **Optional auto-enter**: press Return once after a successful paste, handy for submitting prompts in AI editors or terminal agents; never presses Return after a failed paste.
+- **Honest receipts**: if a paste fails, the phone says why (for example, missing Accessibility permission or Secure Input enabled), keeps the message in history, and lets you resend — it never pretends a paste succeeded.
+- **Local message history**: stored in a local SQLite database on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year.
+- **Five built-in bilingual themes**: Streamline (default), Nightflight, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
+- **Custom static themes**: one self-contained static folder per theme, zero external requests; build one by hand or with the AI theme authoring prompt.
+- **User-confirmed updates**: background checking of GitHub Releases is on by default, but nothing is downloaded or installed until the user confirms; SHA-256 is verified.
+
+## How it works
+
+1. Open Cursor Drop from the menu bar/tray. The panel shows a QR code and local-network address.
+2. Scan the QR code with your phone browser. The input page opens directly — no app install and no account.
+3. A new phone's first connection sends a request: the computer notifies you and the panel asks Allow or Deny. Allowed devices can be remembered and removed at any time.
+4. Dictate with phone voice input or type, edit if needed, then tap send. Text lands at whichever cursor is focused. Every message stays in history for one-tap resending.
+5. If you switch windows after sending, text lands at the new foreground focus — check the cursor before sending. After pasting, the previous clipboard is restored (only if another app has not changed it).
+
+## Built-in themes
+
+- **Streamline** (default): Mist-green chat bubbles that glide to the cursor.
+- **Nightflight**: A dark link console where every delivery and failure reads along one phone-to-computer rail.
+- **Slip**: Warm paper, ink black, and a cinnabar seal: write a line and drop it at the cursor.
+- **Courier**: A saturated dispatch ticket: every send, stamp, and return feels like a proper errand.
+- **Type Deck**: Warm gray deck, dark readout, signal-orange send key, and paper-strip receipts.
+
+## Privacy and security
+
+- LAN only: phone and computer connect directly over the same Wi-Fi after QR pairing — no third-party server, account, or public relay.
+- No telemetry: no usage analytics; the only default outbound request is the GitHub Release update check.
+- Never touches audio: dictation and tidying happen in phone voice input; Cursor Drop never grabs the microphone or records audio.
+- Credential care: pairing tokens live only in the URL fragment and are never logged; logs never include `pairToken`, `deviceToken`, clipboard contents, or full message text.
+- Local storage: config is written atomically with Unix mode 0600; history lives in a local SQLite `history.db` (WAL, Unix mode 0600).
+- Clipboard care: the previous clipboard is saved before pasting and restored only when another app has not changed it; on Windows, clipboard history, cloud sync, and monitor formats are excluded.
+
+## Theme authoring prompt
+
+- Theme prompt page: https://yinheli.com/cursor-drop/prompt.html
+- Markdown prompt mirror: https://yinheli.com/cursor-drop/prompt.md
+- Full specification (GitHub raw): https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
+
+Short prompt:
+
+> Open and read this raw file on GitHub in full first:
+> https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
+>
+> Then follow its instructions exactly to build a Cursor Drop phone theme for me.
+
+## FAQ
+
+**What is Cursor Drop?**
+A local-first phone-to-computer input tool: whisper or type with your phone voice input, tap send, and the tidied text lands at your computer's focused cursor.
+
+**Do I need a phone app or an account?**
+No. Scan the QR code on your computer panel with your phone browser to open the input page — no app to install, no account to register or sign in to.
+
+**Which platforms are supported? Is it free and open source?**
+macOS (Universal: Apple Silicon and Intel) and Windows (x64). The app is free to download, and the source is open under MIT OR Apache-2.0.
+
+**Does text go through the cloud? Does it record audio?**
+No. Phone and computer connect directly over the same Wi-Fi LAN — no account, cloud, or public relay. Cursor Drop never records audio; dictation happens in phone voice input, and message history stays on this computer.
+
+**How does it work with phone voice input?**
+Dictate and tidy inside your phone voice input, then tap send. Cursor Drop only delivers the text to your computer's cursor over the LAN — for example, straight into Claude Code or any focused chat box.
+
+**Can I replace the phone interface?**
+Yes. Five built-in bilingual themes are included; you can drop a static custom theme into the data folder or use the theme authoring prompt to have AI build one.

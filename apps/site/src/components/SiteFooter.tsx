@@ -16,6 +16,7 @@ export function SiteFooter({ variant }: { variant: 'home' | 'prompt' }) {
           <a href={homeHref('#mini')}>{copy.footer.mini}</a>
           <a href={homeHref('#flow')}>{copy.footer.flow}</a>
           <a href={homeHref('#local')}>{copy.footer.local}</a>
+          <a href={homeHref('#faq')}>{copy.footer.faq}</a>
           <a href="./prompt.html">{copy.footer.prompt}</a>
           <a href={SITE.repo} target="_blank" rel="noreferrer">
             {copy.footer.github}

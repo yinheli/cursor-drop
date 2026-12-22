@@ -1,6 +1,7 @@
 // Single place for outbound links and inferred GitHub Release downloads.
 
 export const SITE = {
+  url: 'https://yinheli.com/cursor-drop/',
   repo: 'https://github.com/yinheli/cursor-drop',
   // Assumes the repository is pushed to GitHub on `main` with this layout.
   rawBase: 'https://raw.githubusercontent.com/yinheli/cursor-drop/main',

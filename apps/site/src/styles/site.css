@@ -50,6 +50,17 @@
       mix-blend-mode: screen;
     }
     ::selection { background: rgba(184, 245, 106, 0.28); color: #fff; }
+
+    /* Static HTML fallback for no-JS readers and AI crawlers; React replaces it on mount. */
+    .seo-fallback { max-width: 780px; margin: 0 auto; padding: 48px 24px; color: var(--ink); }
+    .js .seo-fallback { display: none; }
+    .seo-fallback h1 { margin: 0 0 18px; font-size: clamp(32px, 6vw, 52px); line-height: 1.1; }
+    .seo-fallback h2 { margin: 34px 0 10px; font-size: 24px; }
+    .seo-fallback h3 { margin: 18px 0 4px; font-size: 17px; }
+    .seo-fallback p, .seo-fallback li { color: var(--ink-2); font-size: 15px; line-height: 1.9; }
+    .seo-fallback a { color: var(--mint); text-underline-offset: 4px; }
+    .seo-fallback ul { padding-left: 1.2em; }
+
     img, svg, canvas { display: block; max-width: 100%; }
     a { color: inherit; }
     button, textarea, input { font: inherit; color: inherit; }
@@ -439,6 +450,25 @@
     .orbit__node--mac { right: 0; bottom: 18%; }
     .orbit__cloud { position: absolute; left: 2%; bottom: 5%; color: var(--dim); font-family: var(--mono); font-size: 9px; letter-spacing: 0.02em; text-decoration: line-through; text-decoration-color: rgba(255, 145, 122, 0.6); }
     .orbit__cloud-cross { text-decoration: none; color: rgba(184, 245, 106, 0.75); margin-left: 8px; }
+
+    .faq { padding: clamp(84px, 10.5vw, 142px) 0; border-top: 1px solid var(--line); background: #050807; }
+    .faq .sec-head { margin-bottom: 38px; }
+    .faq__list { border-top: 1px solid var(--line-strong); }
+    .faq__item { border-bottom: 1px solid var(--line-strong); }
+    .faq__item summary {
+      position: relative; display: flex; align-items: center; justify-content: space-between; gap: 18px;
+      min-height: 62px; padding: 18px 2px; cursor: pointer; list-style: none;
+      color: var(--ink); font-size: clamp(16px, 1.6vw, 20px); font-weight: 600;
+      letter-spacing: -0.015em; line-height: 1.5; transition: color 0.16s ease;
+    }
+    .faq__item summary::-webkit-details-marker { display: none; }
+    .faq__item summary::after {
+      content: "+"; flex: none; color: var(--mint); font-family: var(--mono);
+      font-size: 18px; font-weight: 400; line-height: 1;
+    }
+    .faq__item summary:hover { color: var(--mint); }
+    .faq__item[open] summary::after { content: "−"; }
+    .faq__item p { max-width: 72ch; margin: 0; padding: 0 40px 22px 2px; color: var(--muted); font-size: 14.5px; line-height: 1.9; letter-spacing: 0; }
 
     .get { background: var(--mint); color: #06100a; padding: clamp(70px, 9vw, 122px) 0; }
     .get__grid { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); gap: clamp(32px, 5.4vw, 76px); align-items: start; }

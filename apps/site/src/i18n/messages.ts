@@ -5,12 +5,12 @@ import type { Lang } from '../types';
 
 export const zh = {
   meta: {
-    homeTitle: '落字 Cursor Drop — 夜深了，耳语就行。',
+    homeTitle: '落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标',
     homeDescription:
-      '落字 Cursor Drop：用手机语音输入法耳语一句，把整理好的文字送进电脑当前光标。支持 macOS 与 Windows，本地局域网直连，不经过云端。',
-    promptTitle: '主题制作提示词 — 落字 Cursor Drop',
+      '落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史与可选自动回车。',
+    promptTitle: '落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题',
     promptDescription:
-      '落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单。',
+      '落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。',
   },
   common: {
     brandPrimary: '落字',
@@ -38,6 +38,7 @@ export const zh = {
     mini: 'Mac mini',
     flow: '怎么用',
     local: '隐私',
+    faq: '常见问题',
     prompt: '主题制作',
   },
   footer: {
@@ -48,6 +49,7 @@ export const zh = {
     mini: 'Mac mini',
     flow: '怎么用',
     local: '隐私',
+    faq: '常见问题',
     prompt: '主题制作',
     github: 'GitHub ↗',
     fontLink: '字体 OFL 1.1',
@@ -317,6 +319,37 @@ export const zh = {
     cloud: '云端 · 账号 · 公网转发',
     cloudCross: '都不经过',
   },
+  faq: {
+    titleLine1: '常见问题，',
+    titleLine2: '一次说清楚。',
+    lead: '关于安装、隐私、系统支持和自定义主题的常见疑问，直接回答。',
+    items: [
+      {
+        q: '落字 Cursor Drop 是什么？',
+        a: '一款本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，点一下发送，整理好的文字就会落进电脑当前光标。',
+      },
+      {
+        q: '需要安装手机 App 或注册账号吗？',
+        a: '不需要。手机浏览器扫描电脑面板上的二维码就能打开输入页，不用安装 App，也不用注册或登录账号。',
+      },
+      {
+        q: '支持哪些系统？是免费开源的吗？',
+        a: '支持 macOS（Universal，Apple Silicon 与 Intel）和 Windows（x64）。应用免费下载，源码以 MIT OR Apache-2.0 开源。',
+      },
+      {
+        q: '文字会经过云端吗？会录音吗？',
+        a: '不会。手机和电脑在同一 Wi-Fi 下局域网直连，无账号、无云端、无公网中继；落字不录音，听写由手机语音输入法完成，消息历史只保存在本机。',
+      },
+      {
+        q: '手机语音输入法怎么配合？',
+        a: '在手机语音输入法里完成听写和整理，再点发送；落字只负责把文字通过局域网送到电脑光标。像在 Claude Code 或聊天框里，就是把下一句直接递进输入框。',
+      },
+      {
+        q: '可以换成自己的手机界面吗？',
+        a: '可以。内置五套中英双语主题；也可以在数据目录放入静态自定义主题，或按主题制作提示词让 AI 帮你生成一套。',
+      },
+    ],
+  },
   get: {
     titleLine1: '下一句，',
     titleLine2: '耳语就行。',
@@ -375,12 +408,12 @@ export type Messages = typeof zh;
 
 export const en: Messages = {
   meta: {
-    homeTitle: 'Cursor Drop — Late night? Just whisper it.',
+    homeTitle: 'Cursor Drop — Whisper on your phone, land at the cursor',
     homeDescription:
-      'Cursor Drop turns a whispered line in your phone’s voice input into text at your computer’s cursor. macOS and Windows, direct over your LAN, no cloud in between.',
-    promptTitle: 'Theme authoring prompt — Cursor Drop',
+      'Cursor Drop sends whispered phone voice input straight to your computer’s cursor over your LAN on macOS and Windows — no app, account, cloud, or recording.',
+    promptTitle: 'Cursor Drop theme prompt — let AI build a phone theme',
     promptDescription:
-      'The Cursor Drop theme authoring prompt: hand it to an AI coding assistant to build a phone theme, with manifest fields, layout rules, pairing and message APIs, offline constraints, UI requirements, and a self-test checklist.',
+      'Cursor Drop theme prompt for AI coding assistants: manifest fields, APIs, offline rules, UI requirements, and a self-test checklist to build a phone theme.',
   },
   common: {
     brandPrimary: 'Cursor Drop',
@@ -408,6 +441,7 @@ export const en: Messages = {
     mini: 'Mac mini',
     flow: 'How it works',
     local: 'Privacy',
+    faq: 'FAQ',
     prompt: 'Theme prompt',
   },
   footer: {
@@ -418,6 +452,7 @@ export const en: Messages = {
     mini: 'Mac mini',
     flow: 'How it works',
     local: 'Privacy',
+    faq: 'FAQ',
     prompt: 'Theme prompt',
     github: 'GitHub ↗',
     fontLink: 'Font OFL 1.1',
@@ -692,6 +727,37 @@ export const en: Messages = {
     nodeMac: 'Mac mini · Agent',
     cloud: 'Cloud · accounts · relay',
     cloudCross: 'none of these',
+  },
+  faq: {
+    titleLine1: 'Questions,',
+    titleLine2: 'answered plainly.',
+    lead: 'Short answers on install, privacy, platform support, and custom themes.',
+    items: [
+      {
+        q: 'What is Cursor Drop?',
+        a: 'A local-first phone-to-computer input tool: whisper or type with your phone voice input, tap send, and the tidied text lands at your computer’s focused cursor.',
+      },
+      {
+        q: 'Do I need a phone app or an account?',
+        a: 'No. Scan the QR code on your computer panel with your phone browser to open the input page — no app to install, no account to register or sign in to.',
+      },
+      {
+        q: 'Which platforms are supported? Is it free and open source?',
+        a: 'macOS (Universal: Apple Silicon and Intel) and Windows (x64). The app is free to download, and the source is open under MIT OR Apache-2.0.',
+      },
+      {
+        q: 'Does text go through the cloud? Does it record audio?',
+        a: 'No. Phone and computer connect directly over the same Wi-Fi LAN — no account, cloud, or public relay. Cursor Drop never records audio; dictation happens in phone voice input, and message history stays on this computer.',
+      },
+      {
+        q: 'How does it work with phone voice input?',
+        a: 'Dictate and tidy inside your phone voice input, then tap send. Cursor Drop only delivers the text to your computer’s cursor over the LAN — for example, straight into Claude Code or any focused chat box.',
+      },
+      {
+        q: 'Can I replace the phone interface?',
+        a: 'Yes. Five built-in bilingual themes are included; you can drop a static custom theme into the data folder or use the theme authoring prompt to have AI build one.',
+      },
+    ],
   },
   get: {
     titleLine1: 'Your next line —',

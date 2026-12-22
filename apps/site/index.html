@@ -5,19 +5,251 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#050807" />
+    <title>落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标</title>
     <meta
       name="description"
-      content="落字 Cursor Drop：用手机语音输入法耳语一句，整理好的文字直接落进电脑当前光标。半夜不用开麦，Mac mini 也能顺手输入。"
+      content="落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史与可选自动回车。"
     />
-    <title>落字 Cursor Drop — 夜深了，耳语就行</title>
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="author" content="yinheli" />
+    <meta
+      name="keywords"
+      content="落字, Cursor Drop, CursorDrop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, 剪贴板工具, macOS, Windows, Claude Code"
+    />
+    <link rel="canonical" href="https://yinheli.com/cursor-drop/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://yinheli.com/cursor-drop/" />
+    <link rel="alternate" hreflang="en" href="https://yinheli.com/cursor-drop/?lang=en" />
+    <link rel="alternate" hreflang="x-default" href="https://yinheli.com/cursor-drop/" />
+    <link rel="alternate" type="text/markdown" href="https://yinheli.com/cursor-drop/index.md" title="Markdown" />
+    <link rel="alternate" type="text/plain" href="https://yinheli.com/cursor-drop/llms.txt" title="llms.txt" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="落字 Cursor Drop" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:title" content="落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标" />
+    <meta
+      property="og:description"
+      content="落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史与可选自动回车。"
+    />
+    <meta property="og:url" content="https://yinheli.com/cursor-drop/" />
+    <meta property="og:image" content="https://yinheli.com/cursor-drop/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:alt" content="落字 Cursor Drop — 手机语音输入，文字落进电脑光标" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标" />
+    <meta
+      name="twitter:description"
+      content="本地优先的手机到电脑输入工具：手机语音输入法耳语一句，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。无账号、无云端、不录音。"
+    />
+    <meta name="twitter:image" content="https://yinheli.com/cursor-drop/og-image.png" />
+    <meta name="twitter:image:alt" content="落字 Cursor Drop — 手机语音输入，文字落进电脑光标" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7.5' fill='%230b110f'/%3E%3Cg transform='translate(16 16) scale(.9) translate(-16 -16)'%3E%3Cpath d='M9.4 6.6h8.2M13.5 6.6v18.8M9.4 25.4h8.2' fill='none' stroke='%23f6f3ea' stroke-width='2.65' stroke-linecap='round'/%3E%3Ccircle cx='23.9' cy='22.3' r='3.2' fill='%23b8f56a'/%3E%3C/g%3E%3C/svg%3E"
     />
+    <script>
+      document.documentElement.classList.add('js');
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://yinheli.com/cursor-drop/#organization",
+            "name": "落字 Cursor Drop",
+            "alternateName": ["Cursor Drop", "落字", "CursorDrop"],
+            "url": "https://yinheli.com/cursor-drop/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://yinheli.com/cursor-drop/icon-512.png",
+              "width": 512,
+              "height": 512
+            },
+            "image": "https://yinheli.com/cursor-drop/og-image.png",
+            "description": "落字 Cursor Drop 是本地优先的手机到电脑输入工具，用手机语音输入法或键盘把文字通过局域网送进 macOS 与 Windows 当前光标。",
+            "sameAs": ["https://github.com/yinheli/cursor-drop"],
+            "founder": {
+              "@type": "Person",
+              "name": "yinheli",
+              "url": "https://github.com/yinheli"
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://yinheli.com/cursor-drop/#website",
+            "url": "https://yinheli.com/cursor-drop/",
+            "name": "落字 Cursor Drop",
+            "alternateName": ["Cursor Drop", "落字", "CursorDrop"],
+            "description": "落字 Cursor Drop 官方网站：手机语音输入法耳语一句，整理好的文字直接落进电脑当前光标。",
+            "inLanguage": ["zh-CN", "en"],
+            "publisher": { "@id": "https://yinheli.com/cursor-drop/#organization" }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://yinheli.com/cursor-drop/#software",
+            "name": "落字 Cursor Drop",
+            "alternateName": ["Cursor Drop", "落字", "CursorDrop"],
+            "url": "https://yinheli.com/cursor-drop/",
+            "description": "本地优先的手机到电脑输入工具：用手机语音输入法听写或打字，通过局域网把文字直接粘贴到 macOS 或 Windows 当前聚焦光标。手机端无需安装 App，无账号、无云端、无遥测、不录音。",
+            "applicationCategory": "UtilitiesApplication",
+            "applicationSubCategory": "Phone-to-computer text input and dictation utility",
+            "operatingSystem": ["macOS", "Windows"],
+            "softwareVersion": "0.1.0",
+            "isAccessibleForFree": true,
+            "license": "https://github.com/yinheli/cursor-drop/blob/main/LICENSE-MIT",
+            "copyrightNotice": "MIT OR Apache-2.0",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD",
+              "availability": "https://schema.org/InStock",
+              "url": "https://github.com/yinheli/cursor-drop/releases/latest"
+            },
+            "downloadUrl": "https://github.com/yinheli/cursor-drop/releases/latest",
+            "installUrl": "https://github.com/yinheli/cursor-drop/releases/latest",
+            "releaseNotes": "https://github.com/yinheli/cursor-drop/releases",
+            "screenshot": [
+              "https://yinheli.com/cursor-drop/og-image.png",
+              "https://yinheli.com/cursor-drop/themes/liuxian/preview.png"
+            ],
+            "featureList": [
+              "手机浏览器扫码配对，手机端无需安装 App 或注册账号",
+              "配合手机语音输入法听写，电脑端不需要麦克风，落字不录音",
+              "局域网直连，把文字粘贴到 macOS 与 Windows 当前聚焦光标",
+              "粘贴成功后可选择自动回车，失败时如实报告原因并可重试",
+              "五套内置中英双语主题，支持纯静态自定义主题",
+              "本地消息历史，支持编辑、重发、重试与单条删除",
+              "本地优先：无账号、无云端、无公网中继、无遥测"
+            ],
+            "brand": {
+              "@type": "Brand",
+              "name": "落字 Cursor Drop",
+              "logo": "https://yinheli.com/cursor-drop/icon-512.png"
+            },
+            "publisher": { "@id": "https://yinheli.com/cursor-drop/#organization" },
+            "author": { "@id": "https://yinheli.com/cursor-drop/#organization" },
+            "inLanguage": ["zh-CN", "en"],
+            "audience": {
+              "@type": "Audience",
+              "audienceType": "macOS and Windows users who want local phone-to-computer text input"
+            },
+            "keywords": "落字, Cursor Drop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, macOS, Windows"
+          },
+          {
+            "@type": "WebPage",
+            "@id": "https://yinheli.com/cursor-drop/#webpage",
+            "url": "https://yinheli.com/cursor-drop/",
+            "name": "落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标",
+            "description": "落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史与可选自动回车。",
+            "isPartOf": { "@id": "https://yinheli.com/cursor-drop/#website" },
+            "about": { "@id": "https://yinheli.com/cursor-drop/#software" },
+            "mainEntity": { "@id": "https://yinheli.com/cursor-drop/#software" },
+            "primaryImageOfPage": {
+              "@type": "ImageObject",
+              "url": "https://yinheli.com/cursor-drop/og-image.png",
+              "width": 1200,
+              "height": 630
+            },
+            "inLanguage": ["zh-CN", "en"],
+            "dateModified": "2026-12-23"
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://yinheli.com/cursor-drop/#faq",
+            "isPartOf": { "@id": "https://yinheli.com/cursor-drop/#website" },
+            "inLanguage": "zh-CN",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "落字 Cursor Drop 是什么？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "一款本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，点一下发送，整理好的文字就会落进电脑当前光标。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "需要安装手机 App 或注册账号吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "不需要。手机浏览器扫描电脑面板上的二维码就能打开输入页，不用安装 App，也不用注册或登录账号。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "支持哪些系统？是免费开源的吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "支持 macOS（Universal，Apple Silicon 与 Intel）和 Windows（x64）。应用免费下载，源码以 MIT OR Apache-2.0 开源。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "文字会经过云端吗？会录音吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "不会。手机和电脑在同一 Wi-Fi 下局域网直连，无账号、无云端、无公网中继；落字不录音，听写由手机语音输入法完成，消息历史只保存在本机。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "手机语音输入法怎么配合？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "在手机语音输入法里完成听写和整理，再点发送；落字只负责把文字通过局域网送到电脑光标。像在 Claude Code 或聊天框里，就是把下一句直接递进输入框。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "可以换成自己的手机界面吗？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "可以。内置五套中英双语主题；也可以在数据目录放入静态自定义主题，或按主题制作提示词让 AI 帮你生成一套。"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="seo-fallback" aria-label="落字 Cursor Drop">
+        <p><strong>落字 Cursor Drop</strong> · 手机听写，落到光标</p>
+        <h1>落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标</h1>
+        <p>
+          不用开麦，也别吵醒谁。用手机语音输入法（像豆包、微信里的语音输入）耳语一句，整理好的带标点文字通过局域网直接落进 Mac 或 Windows 当前光标。
+        </p>
+        <p>
+          <a href="https://github.com/yinheli/cursor-drop/releases/latest">下载 macOS / Windows 版</a> ·
+          <a href="./prompt.html">主题制作提示词</a> ·
+          <a href="https://github.com/yinheli/cursor-drop">GitHub 源码</a> ·
+          <a href="./llms.txt">llms.txt</a> ·
+          <a href="./index.md">Markdown 版</a>
+        </p>
+        <h2>核心能力</h2>
+        <ul>
+          <li>手机浏览器扫码即用，不装 App、不注册账号。</li>
+          <li>支持手机语音输入法听写；落字不抢麦克风、不录音。</li>
+          <li>纯局域网直连，无账号、无云端、无公网中继、无遥测。</li>
+          <li>五套内置中英双语主题，支持自定义静态主题；本地消息历史可编辑、重发、删除。</li>
+          <li>支持 macOS（Universal）与 Windows（x64），以 MIT OR Apache-2.0 开源。</li>
+        </ul>
+        <h2>常见问题</h2>
+        <h3>落字 Cursor Drop 是什么？</h3>
+        <p>一款本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，点一下发送，整理好的文字就会落进电脑当前光标。</p>
+        <h3>需要安装手机 App 或注册账号吗？</h3>
+        <p>不需要。手机浏览器扫描电脑面板上的二维码就能打开输入页，不用安装 App，也不用注册或登录账号。</p>
+        <h3>文字会经过云端吗？会录音吗？</h3>
+        <p>不会。手机和电脑在同一 Wi-Fi 下局域网直连，无账号、无云端、无公网中继；落字不录音，听写由手机语音输入法完成，消息历史只保存在本机。</p>
+      </main>
+    </div>
     <script type="module" src="./src/main.tsx"></script>
   </body>
 </html>
