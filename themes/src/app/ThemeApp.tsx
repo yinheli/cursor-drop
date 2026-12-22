@@ -110,6 +110,28 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     el.style.height = Math.min(next, maxHeight) + 'px';
   }
 
+  function revealComposer(): void {
+    const el = composerRef.current;
+    if (!el) return;
+    let scroller = el.parentElement;
+    while (scroller && scroller !== document.body && scroller !== document.documentElement) {
+      const style = window.getComputedStyle(scroller);
+      if (/(auto|scroll)/.test(style.overflowY)) {
+        const elRect = el.getBoundingClientRect();
+        const boxRect = scroller.getBoundingClientRect();
+        const margin = 8;
+        if (elRect.top < boxRect.top + margin) {
+          scroller.scrollTop -= boxRect.top + margin - elRect.top;
+        } else if (elRect.bottom > boxRect.bottom - margin) {
+          scroller.scrollTop += elRect.bottom - boxRect.bottom + margin;
+        }
+        return;
+      }
+      scroller = scroller.parentElement;
+    }
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
   function submit(): void {
     const state = client.getState();
     if (state.phase !== 'authorized' || state.sendingClientId) return;
@@ -289,7 +311,7 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
           try {
             composer.setSelectionRange(end, end);
           } catch {}
-          composer.scrollIntoView({ block: 'nearest' });
+          revealComposer();
         });
       }
       return;
@@ -389,24 +411,34 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   }, [draft, version]);
 
   useEffect(() => {
-    const revealComposer = () => {
-      const el = composerRef.current;
-      if (el && document.activeElement === el) {
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      }
+    let frame = 0;
+    let timer = 0;
+    const run = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(() => {
+        frame = 0;
+        growComposer();
+        if (document.activeElement === composerRef.current) revealComposer();
+      });
     };
     const onResize = () => {
-      growComposer();
-      window.requestAnimationFrame(revealComposer);
+      if (frame) window.cancelAnimationFrame(frame);
+      frame = 0;
+      if (timer) window.clearTimeout(timer);
+      // Wait for the keyboard animation to settle before touching textarea height or scroll.
+      timer = window.setTimeout(() => {
+        timer = 0;
+        run();
+      }, 90);
     };
     window.addEventListener('resize', onResize);
     window.addEventListener('cursordrop:viewport', onResize);
-    window.visualViewport?.addEventListener('resize', onResize);
     if (document.fonts && document.fonts.ready) void document.fonts.ready.then(onResize);
     return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      if (timer) window.clearTimeout(timer);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('cursordrop:viewport', onResize);
-      window.visualViewport?.removeEventListener('resize', onResize);
     };
   }, []);
 

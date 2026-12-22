@@ -397,6 +397,11 @@ header .unit-brand {
   line-height: 1;
 }
 
+/* Only promote the mobile stage to a translated layer while the visual viewport is offset. */
+html[data-app-top] .stage {
+  transform: translateY(var(--app-top, 0px));
+}
+
 /* Topbar controls (sound/theme/enter/language) fit 390px and 320px. */
 [data-sound-open],
 [data-theme-open],

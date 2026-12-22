@@ -39,8 +39,17 @@ export function TopbarControls({
           aria-hidden="true"
         >
           <path d="M4 9.5h3.2L12 6.2v11.6L7.2 14.5H4z" />
-          <path d="M15.4 9.3a3.8 3.8 0 0 1 0 5.4" />
-          <path d="M18 7a7.1 7.1 0 0 1 0 10" />
+          {soundOn ? (
+            <>
+              <path d="M15.4 9.3a3.8 3.8 0 0 1 0 5.4" />
+              <path d="M18 7a7.1 7.1 0 0 1 0 10" />
+            </>
+          ) : (
+            <>
+              <path d="M15.5 9.5l5 5" />
+              <path d="M20.5 9.5l-5 5" />
+            </>
+          )}
         </svg>
         <span data-sound-label>{soundLabel}</span>
       </button>
