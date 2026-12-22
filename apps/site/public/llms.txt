@@ -18,7 +18,7 @@ Cursor Drop (Chinese name: 落字 Cursor Drop; also written CursorDrop) turns a 
 - Audio recording: none. Dictation happens inside the phone's voice input method; Cursor Drop never touches or records audio
 - Phone side: plain static browser page opened by scanning a QR code. No phone app to install
 - Desktop side: menu-bar/tray app that pastes into the focused app at the cursor
-- Default theme: Streamline (流线)
+- Default theme: Nightflight (夜航)
 
 ## Key Links
 
@@ -47,7 +47,7 @@ It is not remote desktop: it does not switch windows or take over the mouse. It 
 - **Optional auto-enter**: press Return once after a successful paste, handy for submitting prompts in AI editors or terminal agents; never presses Return after a failed paste.
 - **Honest receipts**: if a paste fails, the phone says why (for example, missing Accessibility permission or Secure Input enabled), keeps the message in history, and lets you resend — it never pretends a paste succeeded.
 - **Local message history**: stored in a local SQLite database on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year. Kept forever by default with no count or length limit.
-- **Five built-in bilingual themes**: Streamline (default), Nightflight, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
+- **Five built-in bilingual themes**: Nightflight (default), Streamline, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
 - **Custom static themes**: one self-contained static folder per theme, zero external requests at runtime; build one by hand or with the AI theme authoring prompt.
 - **User-confirmed updates**: background checking of GitHub Releases is on by default, but nothing is downloaded or installed until the user confirms; SHA-256 is verified.
 
@@ -63,8 +63,8 @@ It is not remote desktop: it does not switch windows or take over the mouse. It 
 
 All five themes share pairing, API, history, sending, sound, theme switching, auto-enter, language persistence, and virtualized history; each keeps its own layout, copy, colors, and fonts. Every theme supports Simplified Chinese and English.
 
-- **Streamline (流线)** (default): Mist-green chat bubbles that glide to the cursor.
-- **Nightflight (夜航)**: A dark link console where every delivery and failure reads along one phone-to-computer rail.
+- **Nightflight (夜航)** (default): A dark link console where every delivery and failure reads along one phone-to-computer rail.
+- **Streamline (流线)**: Mist-green chat bubbles that glide to the cursor.
 - **Slip (笺)**: Warm paper, ink black, and a cinnabar seal: write a line and drop it at the cursor.
 - **Courier (速递)**: A saturated dispatch ticket: every send, stamp, and return feels like a proper errand.
 - **Type Deck (落字台)**: Warm gray deck, dark readout, signal-orange send key, and paper-strip receipts.

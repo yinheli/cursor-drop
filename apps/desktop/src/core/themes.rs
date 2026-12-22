@@ -390,8 +390,11 @@ pub(crate) fn scan_themes(custom_dir: &Path) -> (Vec<ThemeEntry>, Vec<ThemeIssue
 }
 
 pub(crate) fn fallback_theme_id(themes: &[ThemeEntry]) -> String {
-    if themes.iter().any(|entry| entry.view.id == "liuxian") {
-        return "liuxian".to_string();
+    if themes
+        .iter()
+        .any(|entry| entry.view.id == super::DEFAULT_THEME_ID)
+    {
+        return super::DEFAULT_THEME_ID.to_string();
     }
     if let Some(builtin) = themes.iter().find(|entry| entry.view.builtin) {
         return builtin.view.id.clone();

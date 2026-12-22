@@ -194,10 +194,12 @@ describe('ThemesSection', () => {
     );
     expect(picks).toHaveLength(5);
     const defaultPick = picks.find((button) => button.getAttribute('aria-pressed') === 'true');
-    expect(defaultPick?.textContent).toContain('流线');
+    expect(defaultPick?.textContent).toContain('夜航');
     expect(document.querySelector('.themes__phone img')?.getAttribute('src')).toBe(
-      './themes/liuxian/preview.png',
+      './themes/yehang/preview.png',
     );
+    expect(document.querySelector('.themes__info h3')?.textContent).toContain('夜航');
+    expect(document.querySelector('.themes__default')?.textContent).toBe('默认主题');
 
     fireEvent.click(screen.getByRole('button', { name: /速递/ }));
     expect(screen.getByRole('button', { name: /速递/ }).getAttribute('aria-pressed')).toBe('true');

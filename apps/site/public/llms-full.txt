@@ -47,8 +47,8 @@ It is not remote desktop: it does not switch windows or take over the mouse. It 
 
 Built-in themes share pairing, API, history, sending, sound, theme switching, auto-enter, language persistence, and virtualized history via the shared theme client; each keeps its own layout components, copy, colors, and fonts.
 
-- **Streamline (流线)** (default): Mist-green chat bubbles that glide to the cursor.
-- **Nightflight (夜航)**: A dark link console where every delivery and failure reads along one phone-to-computer rail.
+- **Nightflight (夜航)** (default): A dark link console where every delivery and failure reads along one phone-to-computer rail.
+- **Streamline (流线)**: Mist-green chat bubbles that glide to the cursor.
 - **Slip (笺)**: Warm paper, ink black, and a cinnabar seal: write a line and drop it at the cursor.
 - **Courier (速递)**: A saturated dispatch ticket: every send, stamp, and return feels like a proper errand.
 - **Type Deck (落字台)**: Warm gray deck, dark readout, signal-orange send key, and paper-strip receipts.

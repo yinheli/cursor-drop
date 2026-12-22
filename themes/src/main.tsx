@@ -17,8 +17,10 @@ const loaders: Record<ThemeId, () => Promise<{ default: ThemeDefinition }>> = {
 
 installViewportSync();
 
-const rawId = document.documentElement.dataset.theme || 'liuxian';
-const themeId: ThemeId = rawId in loaders ? (rawId as ThemeId) : 'liuxian';
+const DEFAULT_THEME_ID: ThemeId = 'yehang';
+const rawId = document.documentElement.dataset.theme || DEFAULT_THEME_ID;
+const themeId: ThemeId =
+  rawId in loaders ? (rawId as ThemeId) : DEFAULT_THEME_ID;
 const root = createRoot(document.getElementById('root')!);
 
 void loaders[themeId]()

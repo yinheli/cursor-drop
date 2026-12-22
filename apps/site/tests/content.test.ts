@@ -8,8 +8,11 @@ describe('site content contract', () => {
 
   it('loads the five built-in themes with a default', () => {
     expect(content.themes).toHaveLength(5);
-    expect(content.defaultThemeId).toBe('liuxian');
-    expect(content.themes.find((theme) => theme.isDefault)?.name.zh).toBe('流线');
+    expect(content.defaultThemeId).toBe('yehang');
+    expect(content.themes.find((theme) => theme.isDefault)?.name.zh).toBe('夜航');
+    expect(content.themes.filter((theme) => theme.featured).map((theme) => theme.id)).toEqual([
+      'yehang',
+    ]);
     for (const theme of content.themes) {
       expect(theme.previewUrl).toBe(`./themes/${theme.id}/preview.png`);
       expect(theme.previewWidth).toBeGreaterThan(0);
@@ -47,7 +50,7 @@ describe('site content contract', () => {
       defaultTheme: string;
       themes: Array<{ id: string }>;
     };
-    expect(parsed.defaultTheme).toBe('liuxian');
+    expect(parsed.defaultTheme).toBe('yehang');
     expect(parsed.themes.map((theme) => theme.id)).toContain('jian');
     expect(content.themesJson).not.toContain('previewFile');
     expect(content.themesJson).not.toContain('/themes/');

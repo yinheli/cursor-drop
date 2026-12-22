@@ -17,7 +17,7 @@ use super::history::MessageRecord;
 use super::{APP_ID, DEFAULT_PORT, Lang};
 
 pub(crate) fn default_selected_theme() -> String {
-    "liuxian".to_string()
+    super::DEFAULT_THEME_ID.to_string()
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

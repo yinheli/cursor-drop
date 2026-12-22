@@ -191,7 +191,7 @@ fn themes() -> Vec<ThemeView> {
             description_en: "Dark link console".into(),
             builtin: true,
             order: 2,
-            featured: false,
+            featured: true,
         },
         ThemeView {
             id: "sudi".into(),
@@ -211,7 +211,7 @@ fn themes() -> Vec<ThemeView> {
             description_en: "Mist-green chat bubbles".into(),
             builtin: true,
             order: 4,
-            featured: true,
+            featured: false,
         },
         ThemeView {
             id: "luozitai".into(),
@@ -269,7 +269,7 @@ fn fixture(lang: Lang) -> Snapshot {
         }],
         themes: themes(),
         theme_issues: Vec::new(),
-        selected_theme: "liuxian".into(),
+        selected_theme: "yehang".into(),
         custom_theme_dir: PathBuf::from(
             "/Users/test/Library/Application Support/io.github.yinheli.cursordrop/themes",
         ),
@@ -478,7 +478,7 @@ fn theme_switch_records_action() {
 fn accessibility_smoke() {
     let h = harness(fixture(Lang::Zh), false);
     assert!(h.find(Role::Button, "打开设置").is_some());
-    assert!(h.find(Role::RadioButton, "流线").is_some());
+    assert!(h.find(Role::RadioButton, "夜航").is_some());
     assert!(h.find(Role::TextInput, "监听端口").is_some());
     assert!(h.find(Role::Button, "复制链接").is_some());
 }

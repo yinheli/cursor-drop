@@ -30,6 +30,7 @@ mod tests;
 pub const APP_ID: &str = "io.github.yinheli.cursordrop";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 8787;
+pub const DEFAULT_THEME_ID: &str = "yehang";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {

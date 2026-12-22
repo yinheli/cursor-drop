@@ -12,7 +12,7 @@
   "entry": "index.html",
   "preview": "preview.png",
   "order": 2,
-  "featured": false,
+  "featured": true,
   "minAppVersion": "0.1.0",
   "tags": ["dark", "console", "developer"]
 }

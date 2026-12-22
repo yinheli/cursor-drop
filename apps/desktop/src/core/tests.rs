@@ -1114,7 +1114,7 @@ fn theme_switching_api_lists_and_applies_themes() {
         .map(|theme| theme["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, ["jian", "yehang", "sudi", "liuxian", "luozitai"]);
-    assert_eq!(body["selectedTheme"], "liuxian");
+    assert_eq!(body["selectedTheme"], "yehang");
     let jian = &body["themes"][0];
     assert_eq!(jian["nameZh"], "笺");
     assert_eq!(jian["nameEn"], "Slip");
@@ -1129,7 +1129,7 @@ fn theme_switching_api_lists_and_applies_themes() {
         let response = request(env.port, "POST", "/api/theme", &post_auth, Some(payload));
         assert_eq!(response.status, 400, "{payload}");
         assert_eq!(response.json()["error"]["code"], code, "{payload}");
-        assert_eq!(env.backend.snapshot().selected_theme, "liuxian");
+        assert_eq!(env.backend.snapshot().selected_theme, "yehang");
     }
 
     let switch = request(
@@ -1137,28 +1137,28 @@ fn theme_switching_api_lists_and_applies_themes() {
         "POST",
         "/api/theme",
         &post_auth,
-        Some(r#"{"themeId":"yehang"}"#),
+        Some(r#"{"themeId":"liuxian"}"#),
     );
     assert_eq!(switch.status, 200);
     assert_eq!(
         switch.json(),
-        json!({"ok": true, "selectedTheme": "yehang"})
+        json!({"ok": true, "selectedTheme": "liuxian"})
     );
-    assert_eq!(env.backend.snapshot().selected_theme, "yehang");
-    assert_eq!(read_config(&temp.0)["selectedTheme"], "yehang");
+    assert_eq!(env.backend.snapshot().selected_theme, "liuxian");
+    assert_eq!(read_config(&temp.0)["selectedTheme"], "liuxian");
     let index = request(env.port, "GET", "/", &[], None);
     assert_eq!(index.status, 200);
-    assert!(index.body_string().contains("落字 · 夜航"));
+    assert!(index.body_string().contains("落字 · 流线"));
 
     let same = request(
         env.port,
         "POST",
         "/api/theme",
         &post_auth,
-        Some(r#"{"themeId":"yehang"}"#),
+        Some(r#"{"themeId":"liuxian"}"#),
     );
     assert_eq!(same.status, 200);
-    assert_eq!(same.json(), json!({"ok": true, "selectedTheme": "yehang"}));
+    assert_eq!(same.json(), json!({"ok": true, "selectedTheme": "liuxian"}));
 
     write_theme(
         &temp.0.join("themes"),
@@ -1753,10 +1753,20 @@ fn builtin_themes_load_with_valid_metadata() {
         assert!(!theme.description_zh.is_empty());
         assert!(!theme.description_en.is_empty());
     }
-    if let Some(liuxian) = snapshot.themes.iter().find(|theme| theme.id == "liuxian") {
-        assert!(liuxian.builtin);
-        assert_eq!(snapshot.selected_theme, "liuxian");
-    }
+    let yehang = snapshot
+        .themes
+        .iter()
+        .find(|theme| theme.id == "yehang")
+        .expect("yehang built-in theme is present");
+    assert!(yehang.builtin);
+    assert!(yehang.featured);
+    assert_eq!(snapshot.selected_theme, "yehang");
+    let liuxian = snapshot
+        .themes
+        .iter()
+        .find(|theme| theme.id == "liuxian")
+        .expect("liuxian built-in theme is present");
+    assert!(!liuxian.featured);
 }
 
 fn first_stylesheet_path(html: &str) -> String {

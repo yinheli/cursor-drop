@@ -26,7 +26,7 @@
 - **可选自动回车**：粘贴成功后可选按一次 Return，适合直接提交 AI 编辑器或终端里的提示词；粘贴失败时不会误按回车。
 - **如实回执**：粘贴失败会说明原因（例如缺少辅助功能权限或安全输入开启），消息保留在历史里，可立即重发，不会假装成功。
 - **本地消息历史**：保存在电脑本地 SQLite 数据库；支持编辑、重发、重试、单条删除，以及按 6 个月或 1 年清理。
-- **五套内置主题，中英双语**：流线（默认）、夜航、笺、速递、落字台；支持自定义静态主题。
+- **五套内置主题，中英双语**：夜航（默认）、流线、笺、速递、落字台；支持自定义静态主题。
 - **用户确认的更新**：默认开启后台检查 GitHub Release 新版本，只有用户确认后才下载并安装，并校验 SHA-256。
 
 ## 工作方式
@@ -39,8 +39,8 @@
 
 ## 五套内置主题
 
-- **流线 Streamline**（默认）：海雾绿的气泡对话，轻轻滑到光标。
-- **夜航 Nightflight**：暗色链路台，状态沿着手机到电脑的链路一眼看清。
+- **夜航 Nightflight**（默认）：暗色链路台，状态沿着手机到电脑的链路一眼看清。
+- **流线 Streamline**：海雾绿的气泡对话，轻轻滑到光标。
 - **笺 Slip**：暖纸、墨黑与朱砂印，把一句话写成落到光标上的笺。
 - **速递 Courier**：高饱和投递单，发出、盖章、退回都像一件正经小事。
 - **落字台 Type Deck**：暖灰机身、深色读数窗、信号橙落字键与走纸回执。
@@ -117,7 +117,7 @@ It is not remote desktop: it does not switch windows or take over the mouse. It 
 - **Optional auto-enter**: press Return once after a successful paste, handy for submitting prompts in AI editors or terminal agents; never presses Return after a failed paste.
 - **Honest receipts**: if a paste fails, the phone says why (for example, missing Accessibility permission or Secure Input enabled), keeps the message in history, and lets you resend — it never pretends a paste succeeded.
 - **Local message history**: stored in a local SQLite database on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year.
-- **Five built-in bilingual themes**: Streamline (default), Nightflight, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
+- **Five built-in bilingual themes**: Nightflight (default), Streamline, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
 - **Custom static themes**: one self-contained static folder per theme, zero external requests; build one by hand or with the AI theme authoring prompt.
 - **User-confirmed updates**: background checking of GitHub Releases is on by default, but nothing is downloaded or installed until the user confirms; SHA-256 is verified.
 
@@ -131,8 +131,8 @@ It is not remote desktop: it does not switch windows or take over the mouse. It 
 
 ## Built-in themes
 
-- **Streamline** (default): Mist-green chat bubbles that glide to the cursor.
-- **Nightflight**: A dark link console where every delivery and failure reads along one phone-to-computer rail.
+- **Nightflight** (default): A dark link console where every delivery and failure reads along one phone-to-computer rail.
+- **Streamline**: Mist-green chat bubbles that glide to the cursor.
 - **Slip**: Warm paper, ink black, and a cinnabar seal: write a line and drop it at the cursor.
 - **Courier**: A saturated dispatch ticket: every send, stamp, and return feels like a proper errand.
 - **Type Deck**: Warm gray deck, dark readout, signal-orange send key, and paper-strip receipts.
