@@ -1,0 +1,57 @@
+name: Deploy official site
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/site/**'
+      - 'themes/**'
+      - 'schemas/**'
+      - '.github/workflows/deploy-site.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - name: Install theme dependencies
+        run: bun install --cwd themes --frozen-lockfile
+      - name: Typecheck and build built-in themes
+        run: |
+          bun run --cwd themes typecheck
+          bun run --cwd themes build
+      - name: Install site dependencies
+        run: bun install --cwd apps/site --frozen-lockfile
+      - name: Validate and build the official site
+        run: |
+          bun run --cwd apps/site check
+          bun run --cwd apps/site build
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/site/dist
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-26.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

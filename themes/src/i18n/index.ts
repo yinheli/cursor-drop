@@ -1,0 +1,607 @@
+export type Language = 'zh' | 'en';
+
+export const LANGUAGE_KEY = 'cursordrop.lang';
+
+interface MessageLike {
+  status?: string;
+  latencyMs?: number | null;
+  error?: string | null;
+  errorDetail?: string | null;
+}
+
+function normalizeLanguage(raw: string | null | undefined): Language | null {
+  if (!raw) return null;
+  const value = raw.toLowerCase();
+  if (value.startsWith('zh')) return 'zh';
+  if (value.startsWith('en')) return 'en';
+  return null;
+}
+
+function detectBrowserLanguage(): Language {
+  if (typeof navigator === 'undefined') return 'zh';
+  const candidates =
+    navigator.languages && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || ''];
+  for (const candidate of candidates) {
+    const normalized = normalizeLanguage(candidate);
+    if (normalized) return normalized;
+  }
+  return 'zh';
+}
+
+function readStoredLanguage(): Language | null {
+  try {
+    return normalizeLanguage(window.localStorage.getItem(LANGUAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
+let currentLanguage: Language =
+  typeof window === 'undefined' ? 'zh' : (readStoredLanguage() ?? detectBrowserLanguage());
+
+export function getLanguage(): Language {
+  return currentLanguage;
+}
+
+export function setLanguage(language: Language): void {
+  currentLanguage = language;
+  try {
+    window.localStorage.setItem(LANGUAGE_KEY, language);
+  } catch {
+    /* private mode / storage unavailable */
+  }
+}
+
+export interface GateCopy {
+  boot: { kicker: string; title: string; desc: string };
+  gateOffline: { kicker: string; title: string; desc: string };
+  gateHttp: { kicker: string; title: string; desc: string };
+  gateReauth: { kicker: string; title: string; desc: string; hint: string };
+  gateIdle: { kicker: string; title: string; desc: string; hint: string };
+  pairingStarting: { kicker: string; title: string; desc: string };
+  pairingPending: { kicker: string; title: string; desc: string; hint: string };
+  pairingApproved: { kicker: string; title: string; desc: string };
+  pairingDenied: { kicker: string; title: string; desc: string };
+  pairingExpired: { kicker: string; title: string; desc: string };
+  pairingInvalid: { kicker: string; title: string; desc: string };
+  pairingOffline: { kicker: string; title: string; desc: string };
+  pairingError: { kicker: string; title: string; desc: string };
+  actions: {
+    retry: string;
+    reload: string;
+    retryPair: string;
+    tryAgain: string;
+  };
+}
+
+export const gateCopy: Record<Language, GateCopy> = {
+  zh: {
+    boot: {
+      kicker: '连接中',
+      title: '正在连接电脑…',
+      desc: '正在检查这台设备的连接状态。',
+    },
+    gateOffline: {
+      kicker: '连接失败',
+      title: '连接不上电脑',
+      desc: '请确认手机和电脑在同一个 Wi-Fi，并且电脑上的落字正在运行。',
+    },
+    gateHttp: {
+      kicker: '连接失败',
+      title: '电脑返回了异常响应',
+      desc: '服务暂时不可用，请稍后重试。',
+    },
+    gateReauth: {
+      kicker: '需要重新配对',
+      title: '这台设备需要重新授权',
+      desc: '授权已失效或在电脑上被移除。请用手机相机扫描电脑面板上的当前二维码。',
+      hint: '扫码后页面会自动刷新并再次请求确认。',
+    },
+    gateIdle: {
+      kicker: '未配对',
+      title: '扫描电脑上的二维码',
+      desc: '在电脑上打开落字面板，用手机相机扫描面板上的当前二维码。扫码后回到这里，等待电脑确认。',
+      hint: '配对凭据只保存在这台手机和电脑上。',
+    },
+    pairingStarting: {
+      kicker: '连接中',
+      title: '正在向电脑发起连接请求…',
+      desc: '请稍候。',
+    },
+    pairingPending: {
+      kicker: '等待确认',
+      title: '等待在电脑上确认',
+      desc: '已向电脑发送连接请求，请在电脑面板点「允许」。',
+      hint: '允许后会自动进入，无需刷新页面。',
+    },
+    pairingApproved: {
+      kicker: '已允许',
+      title: '已获电脑允许',
+      desc: '正在进入输入板…',
+    },
+    pairingDenied: {
+      kicker: '已拒绝',
+      title: '电脑拒绝了这次连接',
+      desc: '可以在电脑面板重新允许后再发起请求；每次连接都需要在电脑上确认。',
+    },
+    pairingExpired: {
+      kicker: '已过期',
+      title: '连接请求已过期',
+      desc: '请求未在电脑上及时确认。请再发起一次；如果仍然过期，请重新扫描电脑面板上的当前二维码。',
+    },
+    pairingInvalid: {
+      kicker: '配对码无效',
+      title: '配对码已失效',
+      desc: '这台电脑不再接受当前的配对码。请用手机相机扫描电脑面板上的当前二维码。',
+    },
+    pairingOffline: {
+      kicker: '连接中断',
+      title: '连接不上电脑',
+      desc: '请确认手机和电脑在同一个 Wi-Fi，并且电脑上的落字正在运行。',
+    },
+    pairingError: {
+      kicker: '连接失败',
+      title: '无法发起连接请求',
+      desc: '电脑上的服务暂时不可用，请稍后重试。',
+    },
+    actions: {
+      retry: '重试',
+      reload: '重新检查',
+      retryPair: '重新发起请求',
+      tryAgain: '再试一次',
+    },
+  },
+  en: {
+    boot: {
+      kicker: 'Connecting',
+      title: 'Connecting to computer…',
+      desc: 'Checking this device’s connection status.',
+    },
+    gateOffline: {
+      kicker: 'Connection failed',
+      title: 'Cannot reach the computer',
+      desc: 'Make sure the phone and computer are on the same Wi-Fi and Cursor Drop is running on the computer.',
+    },
+    gateHttp: {
+      kicker: 'Connection failed',
+      title: 'The computer returned an unexpected response',
+      desc: 'Service temporarily unavailable. Please try again shortly.',
+    },
+    gateReauth: {
+      kicker: 'Pair again',
+      title: 'This device needs authorization again',
+      desc: 'Authorization expired or was removed on the computer. Scan the current QR code on the computer panel with your phone camera.',
+      hint: 'After scanning, the page refreshes and asks for confirmation again.',
+    },
+    gateIdle: {
+      kicker: 'Not paired',
+      title: 'Scan the QR code on the computer',
+      desc: 'Open Cursor Drop on the computer and scan the current QR code on the panel with your phone camera, then wait for confirmation.',
+      hint: 'Pairing credentials stay only on this phone and computer.',
+    },
+    pairingStarting: {
+      kicker: 'Connecting',
+      title: 'Sending a connection request to the computer…',
+      desc: 'Please wait.',
+    },
+    pairingPending: {
+      kicker: 'Waiting for confirmation',
+      title: 'Waiting for confirmation on the computer',
+      desc: 'Request sent. Tap “Allow” on the computer panel.',
+      hint: 'You will enter automatically after approval; no refresh needed.',
+    },
+    pairingApproved: {
+      kicker: 'Allowed',
+      title: 'Allowed by the computer',
+      desc: 'Opening the input panel…',
+    },
+    pairingDenied: {
+      kicker: 'Denied',
+      title: 'The computer denied this connection',
+      desc: 'Allow it again on the computer panel and send a new request; every connection must be confirmed on the computer.',
+    },
+    pairingExpired: {
+      kicker: 'Expired',
+      title: 'The connection request expired',
+      desc: 'The request was not confirmed in time. Send another one; if it still expires, scan the current QR code on the computer panel again.',
+    },
+    pairingInvalid: {
+      kicker: 'Invalid pairing code',
+      title: 'The pairing code has expired',
+      desc: 'This computer no longer accepts the current pairing code. Scan the current QR code on the computer panel with your phone camera.',
+    },
+    pairingOffline: {
+      kicker: 'Connection interrupted',
+      title: 'Cannot reach the computer',
+      desc: 'Make sure the phone and computer are on the same Wi-Fi and Cursor Drop is running on the computer.',
+    },
+    pairingError: {
+      kicker: 'Connection failed',
+      title: 'Could not send the connection request',
+      desc: 'The computer service is temporarily unavailable. Please try again shortly.',
+    },
+    actions: {
+      retry: 'Retry',
+      reload: 'Check again',
+      retryPair: 'Send request again',
+      tryAgain: 'Try again',
+    },
+  },
+};
+
+export interface UiMessages {
+  skipToInput: string;
+  charUnit: string;
+  topbar: {
+    sound: string;
+    soundOn: string;
+    soundOff: string;
+    soundSettingsAria(on: boolean): string;
+    theme: string;
+    themeSwitchAria: string;
+    themeSwitchCurrentAria(name: string): string;
+    autoEnterTitle(on: boolean): string;
+    autoEnterAria(on: boolean): string;
+    autoEnterOn: string;
+    autoEnterOff: string;
+  };
+  gate: {
+    deviceLabel: string;
+    fallbackDevice: string;
+  };
+  sound: {
+    kicker: string;
+    title: string;
+    closeAria: string;
+    switchLabel: string;
+    switchState(on: boolean): string;
+    switchAria: string;
+    volume: string;
+    softest: string;
+    clear: string;
+    preview: string;
+    previewOff: string;
+    foot: string;
+  };
+  themeDialog: {
+    kicker: string;
+    title: string;
+    closeAria: string;
+    desc: string;
+    foot: string;
+    groupAria: string;
+    unauthorized: string;
+    loading: string;
+    empty: string;
+    retry: string;
+    current: string;
+    custom: string;
+    applying: string;
+    selectionError(code: string): string;
+    listError(code: string): string;
+  };
+  language: {
+    title: string;
+    hint: string;
+    groupAria: string;
+    quickSwitch: string;
+  };
+  history: {
+    loadingMore: string;
+    loadOlder: string;
+    reload: string;
+    deleteTitle: string;
+    deleteDesc: string;
+    deleteCancel: string;
+    deleteConfirm: string;
+    deleteCloseAria: string;
+    deleteFailed: string;
+  };
+}
+
+export const ui: Record<Language, UiMessages> = {
+  zh: {
+    skipToInput: '跳到输入框',
+    charUnit: '字',
+    topbar: {
+      sound: '音效',
+      soundOn: '音效 开',
+      soundOff: '音效 关',
+      soundSettingsAria: (on) => '音效设置，当前' + (on ? '开启' : '关闭'),
+      theme: '主题',
+      themeSwitchAria: '切换手机端主题',
+      themeSwitchCurrentAria: (name) => '切换手机端主题，当前为' + name,
+      autoEnterTitle: (on) =>
+        on
+          ? '落字成功后自动按回车（AI 编辑器可直接发送）；点击关闭'
+          : '落字成功后自动按回车（AI 编辑器可直接发送）；点击开启',
+      autoEnterAria: (on) =>
+        on ? '自动回车已开启，点击关闭' : '自动回车已关闭，点击开启',
+      autoEnterOn: '回车 开',
+      autoEnterOff: '回车 关',
+    },
+    gate: {
+      deviceLabel: '这台设备',
+      fallbackDevice: '手机浏览器',
+    },
+    sound: {
+      kicker: '声音',
+      title: '操作音效',
+      closeAria: '关闭音效设置',
+      switchLabel: '提示音',
+      switchState: (on) => (on ? '已开启' : '已关闭'),
+      switchAria: '操作音效',
+      volume: '音量',
+      softest: '极轻',
+      clear: '清楚',
+      preview: '试听送达音',
+      previewOff: '音效已关闭',
+      foot: '默认开启。你的选择会保存在这台设备上。',
+    },
+    themeDialog: {
+      kicker: '外观',
+      title: '手机端主题',
+      closeAria: '关闭主题设置',
+      desc: '点选即应用，主题会同步保存在电脑上。',
+      foot: '切换后重载主题；草稿保留，无需重新扫码。',
+      groupAria: '可用主题',
+      unauthorized: '配对连接电脑后即可切换主题。',
+      loading: '正在读取主题列表…',
+      empty: '暂无可用主题',
+      retry: '重试',
+      current: '当前',
+      custom: '自定义',
+      applying: '正在应用…',
+      selectionError: (code) => {
+        if (code === 'network') return '切换失败：连接不上电脑，请检查同一局域网后重试';
+        if (code === 'unauthorized') return '授权已失效，请重新配对后再切换主题';
+        if (code === 'invalid_theme') return '这个主题已不可用，请关闭后重新打开主题列表';
+        if (code === 'server') return '电脑返回了异常响应，请重试';
+        return '切换主题失败，请重试';
+      },
+      listError: (code) => {
+        if (code === 'network') return '连接不上电脑，请检查同一局域网后重试';
+        if (code === 'unauthorized') return '授权已失效，请重新配对';
+        return '读取主题列表失败，请重试';
+      },
+    },
+    language: {
+      title: '界面语言',
+      hint: '保存在这台设备上',
+      groupAria: '界面语言',
+      quickSwitch: '切换到英文',
+    },
+    history: {
+      loadingMore: '正在加载…',
+      loadOlder: '加载更早',
+      reload: '重新载入',
+      deleteTitle: '删除这条消息？',
+      deleteDesc: '删除后无法恢复，其它设备刷新后也会消失。',
+      deleteCancel: '取消',
+      deleteConfirm: '删除',
+      deleteCloseAria: '关闭删除确认',
+      deleteFailed: '删除失败，请重试',
+    },
+  },
+  en: {
+    skipToInput: 'Skip to input',
+    charUnit: 'chars',
+    topbar: {
+      sound: 'Sound',
+      soundOn: 'Sound',
+      soundOff: 'Sound',
+      soundSettingsAria: (on) => 'Sound settings, currently ' + (on ? 'on' : 'off'),
+      theme: 'Theme',
+      themeSwitchAria: 'Switch phone theme',
+      themeSwitchCurrentAria: (name) => 'Switch phone theme, currently ' + name,
+      autoEnterTitle: (on) =>
+        on
+          ? 'Automatically press Enter after a successful drop (great for AI editors); click to turn off'
+          : 'Automatically press Enter after a successful drop (great for AI editors); click to turn on',
+      autoEnterAria: (on) =>
+        on ? 'Auto-enter is on, click to turn off' : 'Auto-enter is off, click to turn on',
+      autoEnterOn: 'Enter',
+      autoEnterOff: 'Enter',
+    },
+    gate: {
+      deviceLabel: 'This device',
+      fallbackDevice: 'Mobile browser',
+    },
+    sound: {
+      kicker: 'Sound',
+      title: 'Sound effects',
+      closeAria: 'Close sound settings',
+      switchLabel: 'Cues',
+      switchState: (on) => (on ? 'On' : 'Off'),
+      switchAria: 'Sound effects',
+      volume: 'Volume',
+      softest: 'Softest',
+      clear: 'Clear',
+      preview: 'Preview delivered sound',
+      previewOff: 'Sound is off',
+      foot: 'On by default. Your choice is saved on this device.',
+    },
+    themeDialog: {
+      kicker: 'Appearance',
+      title: 'Phone theme',
+      closeAria: 'Close theme settings',
+      desc: 'Select to apply; the theme is synced to your computer.',
+      foot: 'Switching reloads the theme; your draft is kept and no re-scan is needed.',
+      groupAria: 'Available themes',
+      unauthorized: 'Pair with your computer to switch themes.',
+      loading: 'Loading themes…',
+      empty: 'No themes available',
+      retry: 'Retry',
+      current: 'Current',
+      custom: 'Custom',
+      applying: 'Applying…',
+      selectionError: (code) => {
+        if (code === 'network') return 'Switch failed: cannot reach the computer. Check the local network and try again.';
+        if (code === 'unauthorized') return 'Authorization expired. Pair again before switching themes.';
+        if (code === 'invalid_theme') return 'This theme is no longer available. Close and reopen the theme list.';
+        if (code === 'server') return 'The computer returned an unexpected response. Please try again.';
+        return 'Failed to switch theme. Please try again.';
+      },
+      listError: (code) => {
+        if (code === 'network') return 'Cannot reach the computer. Check the local network and try again.';
+        if (code === 'unauthorized') return 'Authorization expired. Please pair again.';
+        return 'Failed to load themes. Please try again.';
+      },
+    },
+    language: {
+      title: 'Language',
+      hint: 'Saved on this device',
+      groupAria: 'Interface language',
+      quickSwitch: 'Switch to Chinese',
+    },
+    history: {
+      loadingMore: 'Loading…',
+      loadOlder: 'Load older',
+      reload: 'Reload',
+      deleteTitle: 'Delete this message?',
+      deleteDesc: 'This cannot be undone. Other devices will see it gone after refreshing.',
+      deleteCancel: 'Cancel',
+      deleteConfirm: 'Delete',
+      deleteCloseAria: 'Close delete confirmation',
+      deleteFailed: 'Delete failed. Please try again.',
+    },
+  },
+};
+
+const DEVICE_NAME_EQUIVALENTS: Array<[string, string]> = [
+  ['手机浏览器', 'Mobile browser'],
+  ['浏览器', 'Browser'],
+  ['iPhone · 浏览器', 'iPhone · Browser'],
+  ['iPad · 浏览器', 'iPad · Browser'],
+  ['Android · 浏览器', 'Android · Browser'],
+];
+
+/** Translate auto-detected default device names to the active language; custom names pass through. */
+export function localizeDeviceName(
+  name: string | null | undefined,
+  language?: Language,
+): string {
+  if (!name) return '';
+  const lang = language ?? currentLanguage;
+  for (const [zh, en] of DEVICE_NAME_EQUIVALENTS) {
+    if (name === zh || name === en) return lang === 'zh' ? zh : en;
+  }
+  return name;
+}
+
+const ERRORS: Record<Language, Record<string, string>> = {
+  zh: {
+    accessibility_missing: '电脑未授予辅助功能权限，无法粘贴',
+    secure_input: '电脑处于安全输入状态，无法模拟粘贴',
+    clipboard_read: '读取电脑剪贴板失败',
+    clipboard_write: '写入电脑剪贴板失败',
+    paste_failed: '模拟粘贴失败',
+    enter_failed: '文字已粘贴，但自动回车失败，请在电脑上按回车',
+    target_not_focused: '电脑上的落字面板仍在前台，请先切回要落字的窗口',
+    internal: '电脑端内部错误',
+    network: '连接不上电脑，请检查是否在同一局域网',
+    server: '电脑返回了异常响应',
+    invalid_request: '请求无效',
+    empty_text: '内容为空',
+    unauthorized: '授权已失效，需要重新配对',
+    busy: '上一条还在落字，请稍候',
+  },
+  en: {
+    accessibility_missing: 'Accessibility permission is not granted on the computer; cannot paste',
+    secure_input: 'Secure input is active on the computer; cannot simulate paste',
+    clipboard_read: 'Failed to read the computer clipboard',
+    clipboard_write: 'Failed to write to the computer clipboard',
+    paste_failed: 'Failed to simulate paste',
+    enter_failed: 'Text pasted, but auto-enter failed; press Enter on the computer',
+    target_not_focused: 'The drop panel is still in front on the computer; switch back to the target window first',
+    internal: 'Internal computer-side error',
+    network: 'Cannot reach the computer; check that both devices are on the same local network',
+    server: 'The computer returned an unexpected response',
+    invalid_request: 'Invalid request',
+    empty_text: 'Content is empty',
+    unauthorized: 'Authorization expired; pair again',
+    busy: 'The previous drop is still in progress; please wait',
+  },
+};
+
+const MONTHS_EN = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+export function formatTime(ts: number, now?: number, language?: Language): string {
+  const lang = language ?? currentLanguage;
+  const current = now || Date.now();
+  const d = new Date(ts);
+  const n = new Date(current);
+  const diff = Math.max(0, current - ts);
+  if (diff < 60000) return lang === 'zh' ? '刚刚' : 'just now';
+  if (diff < 3600000) {
+    const minutes = Math.floor(diff / 60000);
+    return lang === 'zh' ? minutes + ' 分钟前' : minutes + ' min ago';
+  }
+  const pad = (v: number) => (v < 10 ? '0' + v : '' + v);
+  const hm = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  const sameDay =
+    d.getFullYear() === n.getFullYear() &&
+    d.getMonth() === n.getMonth() &&
+    d.getDate() === n.getDate();
+  if (sameDay) return (lang === 'zh' ? '今天 ' : 'Today ') + hm;
+  const yesterday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
+  if (
+    d.getFullYear() === yesterday.getFullYear() &&
+    d.getMonth() === yesterday.getMonth() &&
+    d.getDate() === yesterday.getDate()
+  ) {
+    return (lang === 'zh' ? '昨天 ' : 'Yesterday ') + hm;
+  }
+  return lang === 'zh'
+    ? d.getMonth() + 1 + ' 月 ' + d.getDate() + ' 日'
+    : MONTHS_EN[d.getMonth()] + ' ' + d.getDate();
+}
+
+export function latencyText(message: MessageLike | null | undefined, language?: Language): string {
+  const lang = language ?? currentLanguage;
+  if (!message || message.status !== 'delivered') return '';
+  const ms = message.latencyMs;
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return '';
+  if (ms >= 1000) return (ms / 1000).toFixed(2) + (lang === 'zh' ? ' 秒' : ' s');
+  return Math.round(ms) + ' ms';
+}
+
+export function describeError(
+  code: string | null | undefined,
+  detail?: string | null,
+  language?: Language,
+): string {
+  const lang = language ?? currentLanguage;
+  let label = code ? ERRORS[lang][code] : undefined;
+  if (!label) {
+    label =
+      typeof code === 'string' && code && !/^[a-z0-9_]+$/.test(code)
+        ? code
+        : lang === 'zh'
+          ? '未落字，请重试'
+          : 'Not dropped. Please try again.';
+  }
+  if (detail) label += ' · ' + detail;
+  return label;
+}
+
+export function errorText(message: MessageLike | null | undefined, language?: Language): string {
+  const lang = language ?? currentLanguage;
+  if (!message) return lang === 'zh' ? '未落字，请重试' : 'Not dropped. Please try again.';
+  return describeError(message.error || 'internal', message.errorDetail || null, lang);
+}

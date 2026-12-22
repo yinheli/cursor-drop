@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "jian",
+  "name": { "zh": "笺", "en": "Slip" },
+  "description": {
+    "zh": "暖纸、墨黑与朱砂印；把一句话写成落到光标上的笺。",
+    "en": "Warm paper, ink black, and a cinnabar seal: write a line and drop it at the cursor."
+  },
+  "version": "0.1.0",
+  "author": "CursorDrop contributors",
+  "license": "MIT OR Apache-2.0",
+  "entry": "index.html",
+  "preview": "preview.png",
+  "order": 1,
+  "featured": false,
+  "minAppVersion": "0.1.0",
+  "tags": ["paper", "light", "minimal"]
+}

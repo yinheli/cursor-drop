@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "luozitai",
+  "name": { "zh": "落字台", "en": "Type Deck" },
+  "description": {
+    "zh": "暖灰机身、深色读数窗、信号橙落字键与走纸回执。",
+    "en": "Warm gray deck, dark readout, signal-orange send key, and paper-strip receipts."
+  },
+  "version": "0.1.0",
+  "author": "CursorDrop contributors",
+  "license": "MIT OR Apache-2.0",
+  "entry": "index.html",
+  "preview": "preview.png",
+  "order": 5,
+  "featured": false,
+  "minAppVersion": "0.1.0",
+  "tags": ["hardware", "light", "tactile"]
+}

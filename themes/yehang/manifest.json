@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "yehang",
+  "name": { "zh": "夜航", "en": "Nightflight" },
+  "description": {
+    "zh": "暗色链路台；状态沿着手机到电脑的链路一眼看清。",
+    "en": "A dark link console where every delivery and failure reads along one phone-to-computer rail."
+  },
+  "version": "0.1.0",
+  "author": "CursorDrop contributors",
+  "license": "MIT OR Apache-2.0",
+  "entry": "index.html",
+  "preview": "preview.png",
+  "order": 2,
+  "featured": false,
+  "minAppVersion": "0.1.0",
+  "tags": ["dark", "console", "developer"]
+}
