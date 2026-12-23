@@ -15,14 +15,33 @@ impl PasteFailure {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum PasteSuffix {
+    None,
+    Enter,
+    AltEnter,
+}
+
+impl PasteSuffix {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "none" => Some(Self::None),
+            "enter" => Some(Self::Enter),
+            "alt_enter" => Some(Self::AltEnter),
+            _ => None,
+        }
+    }
+}
+
 pub(crate) trait Paster: Send + Sync + 'static {
-    fn paste(&self, text: &str, auto_enter: bool) -> Result<(), PasteFailure>;
+    fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), PasteFailure>;
+    fn send_key(&self, chord: &super::keys::KeyChord) -> Result<(), PasteFailure>;
 }
 
 pub(crate) struct SystemPaster;
 
-impl Paster for SystemPaster {
-    fn paste(&self, text: &str, auto_enter: bool) -> Result<(), PasteFailure> {
+impl SystemPaster {
+    fn preflight() -> Result<(), PasteFailure> {
         let status = super::system::platform_paste_status();
         if !status.accessibility_granted {
             return Err(PasteFailure::new("accessibility_missing"));
@@ -33,21 +52,31 @@ impl Paster for SystemPaster {
         if super::system::frontmost_is_self_or_absent() {
             return Err(PasteFailure::new("target_not_focused"));
         }
+        Ok(())
+    }
+}
+
+impl Paster for SystemPaster {
+    fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), PasteFailure> {
+        Self::preflight()?;
 
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             paste_via_clipboard(text)?;
-            if auto_enter {
-                simulate_enter()?;
-            }
+            simulate_suffix_key(suffix)?;
             Ok(())
         }
 
         #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
-            let _ = (text, auto_enter);
+            let _ = (text, suffix);
             Err(PasteFailure::new("paste_failed"))
         }
+    }
+
+    fn send_key(&self, chord: &super::keys::KeyChord) -> Result<(), PasteFailure> {
+        Self::preflight()?;
+        super::keys::simulate_key_chord(chord)
     }
 }
 
@@ -501,25 +530,30 @@ fn simulate_paste_shortcut() -> Result<(), PasteFailure> {
     }
 }
 
-/// Sends a single Return/Enter key after a successful paste when the phone's auto-enter
-/// preference is on. It never runs when pasting failed, so it cannot submit stale content.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn simulate_enter() -> Result<(), PasteFailure> {
-    use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+fn simulate_suffix_key(suffix: PasteSuffix) -> Result<(), PasteFailure> {
     use std::thread;
     use std::time::Duration;
 
-    // Give the target editor a moment to ingest the pasted text before submitting it.
-    thread::sleep(Duration::from_millis(40));
-    let mut enigo = match Enigo::new(&Settings::default()) {
-        Ok(enigo) => enigo,
-        Err(error) => {
-            tracing::warn!("failed to initialize input simulation for Enter: {error}");
-            return Err(PasteFailure::new("enter_failed"));
-        }
+    use super::keys::{KeyChord, KeyId, Modifiers};
+
+    let chord = match suffix {
+        PasteSuffix::None => return Ok(()),
+        PasteSuffix::Enter => KeyChord {
+            key: KeyId::Enter,
+            modifiers: Modifiers::default(),
+        },
+        PasteSuffix::AltEnter => KeyChord {
+            key: KeyId::Enter,
+            modifiers: Modifiers {
+                alt: true,
+                ..Modifiers::default()
+            },
+        },
     };
-    if let Err(error) = enigo.key(Key::Return, Direction::Click) {
-        tracing::warn!("failed to simulate Enter key: {error}");
+    thread::sleep(Duration::from_millis(40));
+    if let Err(failure) = super::keys::simulate_key_chord(&chord) {
+        tracing::warn!("failed to simulate post-paste suffix key: {}", failure.code);
         return Err(PasteFailure::new("enter_failed"));
     }
     Ok(())

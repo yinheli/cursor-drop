@@ -199,14 +199,14 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 45px;
-  padding: 0 16px;
+  gap: 7px;
+  min-height: 41px;
+  padding: 0 14px;
   border: 1.5px solid var(--ink);
   border-radius: 7px;
   background: var(--cobalt);
   color: #fff;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: .01em;
   white-space: nowrap;
@@ -808,8 +808,8 @@ body {
   
 
   .send {
-    min-height: 46px;
-    padding: 0 14px;
+    min-height: 42px;
+    padding: 0 13px;
   }
 
   .notice {
@@ -870,8 +870,8 @@ body {
   }
 
   .send {
-    padding: 0 12px;
-    font-size: 13.5px;
+    padding: 0 11px;
+    font-size: 13px;
   }
 }
 
@@ -1115,4 +1115,86 @@ body {
 .theme-option.is-selected {
   border-color: var(--cobalt);
   box-shadow: 3px 3px 0 var(--cobalt);
+}
+
+:root {
+  --qb-ink: var(--ink);
+  --qb-muted: var(--muted);
+  --qb-dim: #5f5745;
+  --qb-line: rgba(16, 16, 16, .22);
+  --qb-line-strong: rgba(16, 16, 16, .34);
+  --qb-key-bg: #fffdf5;
+  --qb-key-ink: var(--ink);
+  --qb-key-soft: var(--muted);
+  --qb-key-shadow: 0 1px 0 rgba(16, 16, 16, .08);
+  --qb-key-hover: var(--cobalt);
+  --qb-accent: var(--cobalt);
+  --qb-accent-bg: rgba(31, 61, 224, .10);
+  --qb-accent-bg-active: rgba(31, 61, 224, .20);
+  --qb-accent-border: rgba(31, 61, 224, .38);
+  --qb-on-accent: #fff;
+  --qb-danger: var(--tomato-deep);
+  --qb-danger-bg: rgba(242, 85, 44, .12);
+  --qb-fade: var(--butter);
+  --qb-field-bg: var(--card);
+  --qb-hover-bg: rgba(16, 16, 16, .06);
+  --qb-placeholder: #7a7362;
+  --qb-focus: var(--cobalt);
+  --qb-focus-ring: rgba(31, 61, 224, .14);
+  --qb-suffix-bg: rgba(255, 253, 245, .55);
+  --qb-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.ticket-write .quickbar-wrap {
+  margin: 5px 0 0;
+}
+
+.ticket-write .q-key {
+  border: 1.5px solid var(--ink);
+  box-shadow: 2px 2px 0 rgba(16, 16, 16, .82);
+}
+.ticket-write .q-key:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 rgba(16, 16, 16, .82);
+}
+.ticket-write .q-key.is-fired {
+  border-color: var(--ink);
+  background: rgba(31, 61, 224, .16);
+  color: var(--cobalt);
+}
+.ticket-write .q-tpl {
+  border: 1.5px solid var(--cobalt);
+  background: var(--paper);
+  box-shadow: 2px 2px 0 rgba(31, 61, 224, .28);
+  font-weight: 600;
+}
+.ticket-write .q-tpl:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 rgba(31, 61, 224, .28);
+}
+.ticket-write .q-edit {
+  border: 1.5px dashed rgba(16, 16, 16, .55);
+  color: var(--ink);
+  font-weight: 600;
+}
+.ticket-bottom .suffix-ctl {
+  border: 1.5px solid rgba(16, 16, 16, .5);
+  background: rgba(255, 253, 245, .6);
+}
+.quick-editor .quick-add {
+  border: 1.5px dashed var(--ink);
+  border-radius: 8px;
+  font-weight: 600;
+}
+.quick-editor .quick-row {
+  border-top-width: 1.5px;
+}
+.quick-editor .quick-save {
+  border: 1.5px solid var(--ink);
+  border-radius: 7px;
+  box-shadow: 2px 2px 0 rgba(16, 16, 16, .85);
+}
+.quick-editor .quick-mod,
+.quick-editor .quick-key {
+  border: 1.5px solid var(--ink);
 }

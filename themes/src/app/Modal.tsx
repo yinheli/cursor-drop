@@ -5,10 +5,11 @@ interface ModalProps {
   id: string;
   className: string;
   onClose: () => void;
+  labelledBy?: string;
   children: React.ReactNode;
 }
 
-export function Modal({ open, id, className, onClose, children }: ModalProps) {
+export function Modal({ open, id, className, onClose, labelledBy, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -30,6 +31,7 @@ export function Modal({ open, id, className, onClose, children }: ModalProps) {
       ref={ref}
       id={id}
       className={className}
+      aria-labelledby={labelledBy}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

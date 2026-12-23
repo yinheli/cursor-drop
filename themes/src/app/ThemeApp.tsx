@@ -9,18 +9,31 @@ import {
   type ClientEventPayload,
   type ClientEventReason,
   type ClientState,
+  type KeyChordPayload,
   type Message,
   type SendOptions,
 } from '../core/client';
+import {
+  appendTemplateText,
+  clearQuickActions,
+  defaultQuickActions,
+  loadQuickActions,
+  normalizeQuickActionOrder,
+  persistQuickActions,
+  resolveQuickText,
+  type QuickAction,
+  type TemplateQuickAction,
+} from '../core/quickActions';
 import {
   captureFocus,
   createVirtualList,
   restoreFocus,
   type VirtualList,
 } from '../core/virtualList';
-import { errorText, getLanguage, setLanguage, ui, type Language } from '../i18n';
+import { describeError, errorText, getLanguage, setLanguage, ui, type Language } from '../i18n';
 
 import { Modal } from './Modal';
+import { QuickBarEditor } from './QuickBarEditor';
 import { SoundDialog } from './SoundDialog';
 import { ThemeDialog } from './ThemeDialog';
 import { AppContext, type AppContextValue, type NoticeState, type ThemeEvent } from './context';
@@ -32,12 +45,15 @@ const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
   'sound',
   'themes',
   'theme',
-  'autoenter',
+  'suffix',
 ]);
 
 type NoticeSource =
   | { kind: 'event'; reason: ClientEventReason; payload: ClientEventPayload }
   | { kind: 'emptySend' }
+  | { kind: 'quickKey'; ok: boolean; glyph: string; code?: string }
+  | { kind: 'quickTemplate'; label: string }
+  | { kind: 'quickStorageError' }
   | null;
 
 function noticeResponds(reason: ClientEventReason, payload: ClientEventPayload): boolean {
@@ -76,6 +92,9 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   const [themeOpen, setThemeOpen] = useState(false);
   const themeOpenRef = useRef(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [quickActions, setQuickActions] = useState<QuickAction[]>(() => loadQuickActions().actions);
+  const [quickEditorOpen, setQuickEditorOpen] = useState(false);
+  const quickKeySeqRef = useRef(0);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<HTMLDivElement>(null);
   const virtualRef = useRef<VirtualList<Message> | null>(null);
@@ -215,6 +234,21 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     if (!source) return { text: '', tone: '' };
     if (source.kind === 'emptySend') {
       return { text: current.emptySend, tone: current.emptySendTone };
+    }
+    if (source.kind === 'quickKey') {
+      if (source.ok) {
+        return { text: ui[language].quickbar.keySent(source.glyph), tone: 'ok' };
+      }
+      return {
+        text: describeError(source.code || 'internal', null, language),
+        tone: 'fail',
+      };
+    }
+    if (source.kind === 'quickTemplate') {
+      return { text: ui[language].quickbar.templateFilled(source.label), tone: '' };
+    }
+    if (source.kind === 'quickStorageError') {
+      return { text: ui[language].quickbar.storageError, tone: 'fail' };
     }
     return (
       computeNotice(source.reason, source.payload, language) ?? {
@@ -356,11 +390,15 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
         restoreDraftText(payload.text as string | null);
       }
 
-      if (state.phase !== 'authorized' && themeOpenRef.current) {
-        themeOpenRef.current = false;
-        setThemeOpen(false);
+      if (state.phase !== 'authorized') {
+        if (themeOpenRef.current) {
+          themeOpenRef.current = false;
+          setThemeOpen(false);
+        }
+        setDeleteId(null);
+        setQuickEditorOpen(false);
+        quickKeySeqRef.current += 1;
       }
-      if (state.phase !== 'authorized') setDeleteId(null);
       setVersion((value) => value + 1);
     });
     client.start();
@@ -471,6 +509,69 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     if (id) void client.deleteMessage(id);
   }
 
+  function storeQuickActions(next: QuickAction[]): void {
+    const normalized = normalizeQuickActionOrder(next);
+    const saved = persistQuickActions(normalized);
+    setQuickActions(normalized);
+    if (saved) {
+      setNoticeSource((current) => (current && current.kind === 'quickStorageError' ? null : current));
+    } else {
+      setNoticeSource({ kind: 'quickStorageError' });
+    }
+  }
+
+  function resetQuickActions(): void {
+    clearQuickActions();
+    setQuickActions(defaultQuickActions());
+  }
+
+  function openQuickEditor(): void {
+    setQuickEditorOpen(true);
+  }
+
+  function closeQuickEditor(): void {
+    setQuickEditorOpen(false);
+  }
+
+  function sendQuickAction(combo: KeyChordPayload, glyph: string): void {
+    if (client.getState().phase !== 'authorized') return;
+    const seq = ++quickKeySeqRef.current;
+    client.play('tap');
+    void client.sendKey(combo).then((result) => {
+      if (result.ok) {
+        if (seq !== quickKeySeqRef.current) return;
+        setNoticeSource({ kind: 'quickKey', ok: true, glyph });
+        client.play('delivered');
+        return;
+      }
+      const code = result.code || result.reason || 'internal';
+      if (code === 'unauthorized' || code === 'stale') return;
+      setNoticeSource({ kind: 'quickKey', ok: false, glyph, code });
+      client.play('failed');
+    });
+  }
+
+  function insertTemplate(action: TemplateQuickAction): void {
+    const content = resolveQuickText(action.content, lang);
+    if (!content) return;
+    const label = resolveQuickText(action.label, lang);
+    draftRetryIdRef.current = null;
+    setDraftValue(appendTemplateText(draftRef.current, content));
+    setNoticeSource({ kind: 'quickTemplate', label });
+    client.play('tap');
+    const composer = composerRef.current;
+    if (composer) {
+      composer.focus({ preventScroll: true });
+      window.requestAnimationFrame(() => {
+        const end = composer.value.length;
+        try {
+          composer.setSelectionRange(end, end);
+        } catch {}
+        revealComposer();
+      });
+    }
+  }
+
   const state = client.getState();
   const notice = resolveNotice(noticeSource, lang);
   const value: AppContextValue = {
@@ -497,6 +598,15 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     closeSound,
     openTheme,
     closeTheme,
+    platform: state.platform,
+    quickActions,
+    quickEditorOpen,
+    openQuickEditor,
+    closeQuickEditor,
+    saveQuickActions: storeQuickActions,
+    resetQuickActions,
+    sendQuickAction,
+    insertTemplate,
   };
 
   const Layout = definition.Layout;
@@ -507,6 +617,7 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
         <Layout />
         <SoundDialog />
         <ThemeDialog />
+        <QuickBarEditor />
         <Modal
           open={deleteId !== null}
           id="deleteDialog"

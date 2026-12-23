@@ -242,10 +242,65 @@ export interface UiMessages {
     theme: string;
     themeSwitchAria: string;
     themeSwitchCurrentAria(name: string): string;
-    autoEnterTitle(on: boolean): string;
-    autoEnterAria(on: boolean): string;
-    autoEnterOn: string;
-    autoEnterOff: string;
+  };
+  suffix: {
+    label: string;
+    groupAria: string;
+    none: string;
+    noneTitle: string;
+    enterTitle: string;
+    altEnterTitle: string;
+  };
+  quickbar: {
+    toolbarAria: string;
+    edit: string;
+    editTitle: string;
+    keyTitle(combo: string): string;
+    templateFilled(label: string): string;
+    keySent(combo: string): string;
+    storageError: string;
+  };
+  quickEditor: {
+    kicker: string;
+    title: string;
+    closeAria: string;
+    desc: string;
+    secKeys: string;
+    secKeysHint: string;
+    secTemplates: string;
+    secTemplatesHint: string;
+    emptyKeys: string;
+    emptyTemplates: string;
+    addKey: string;
+    addTemplate: string;
+    reset: string;
+    dragHandleAria(label: string): string;
+    editRowAria(label: string): string;
+    deleteRowAria(label: string): string;
+    deleteConfirmTitle: string;
+    deleteConfirmDesc(label: string): string;
+    resetConfirmTitle: string;
+    resetConfirmDesc: string;
+    resetConfirmConfirm: string;
+    limitReached: string;
+    newKeyTitle: string;
+    editKeyTitle: string;
+    newTemplateTitle: string;
+    editTemplateTitle: string;
+    backAria: string;
+    save: string;
+    templateLabelField: string;
+    templateLabelPh: string;
+    contentField: string;
+    contentPh: string;
+    templateHint: string;
+    keyLabelField: string;
+    keyLabelPh: string;
+    modifierCap: string;
+    keyCap: string;
+    spaceName: string;
+    previewCap: string;
+    previewEmpty: string;
   };
   gate: {
     deviceLabel: string;
@@ -313,14 +368,65 @@ export const ui: Record<Language, UiMessages> = {
       theme: '主题',
       themeSwitchAria: '切换手机端主题',
       themeSwitchCurrentAria: (name) => '切换手机端主题，当前为' + name,
-      autoEnterTitle: (on) =>
-        on
-          ? '落字成功后自动按回车（AI 编辑器可直接发送）；点击关闭'
-          : '落字成功后自动按回车（AI 编辑器可直接发送）；点击开启',
-      autoEnterAria: (on) =>
-        on ? '自动回车已开启，点击关闭' : '自动回车已关闭，点击开启',
-      autoEnterOn: '回车 开',
-      autoEnterOff: '回车 关',
+    },
+    suffix: {
+      label: '附加',
+      groupAria: '发送后附加的按键',
+      none: '无',
+      noneTitle: '只发送文字',
+      enterTitle: '发送文字后按回车',
+      altEnterTitle: '发送文字后按 Option/Alt+回车',
+    },
+    quickbar: {
+      toolbarAria: '快捷条：按键会直接发到电脑，模板会填入输入框',
+      edit: '编辑',
+      editTitle: '编辑快捷条',
+      keyTitle: (combo) => '直接向电脑发送 ' + combo,
+      templateFilled: (label) => '已填入模板「' + label + '」，未发送',
+      keySent: (combo) => '已向电脑发送 ' + combo,
+      storageError: '无法写入本机存储，快捷条修改可能在刷新后丢失',
+    },
+    quickEditor: {
+      kicker: '快捷条',
+      title: '编辑快捷条',
+      closeAria: '关闭快捷条编辑',
+      desc: '组合键点了直接发给电脑，模板点了填入输入框。点一项编辑，拖住前面的把手调整顺序。',
+      secKeys: '组合键',
+      secKeysHint: '点了直接发给电脑',
+      secTemplates: '模板',
+      secTemplatesHint: '点了填入输入框',
+      emptyKeys: '还没有组合键。',
+      emptyTemplates: '还没有模板。',
+      addKey: '＋ 新建组合键',
+      addTemplate: '＋ 新建模板',
+      reset: '恢复默认快捷条',
+      dragHandleAria: (label) => '拖拽排序：' + label + '，也可按上下方向键',
+      editRowAria: (label) => '编辑 ' + label,
+      deleteRowAria: (label) => '删除 ' + label,
+      deleteConfirmTitle: '删除这个快捷按钮？',
+      deleteConfirmDesc: (label) => '「' + label + '」删除后无法恢复。',
+      resetConfirmTitle: '恢复默认快捷条？',
+      resetConfirmDesc: '自定义的组合键和模板会被清空，无法恢复。',
+      resetConfirmConfirm: '恢复默认',
+      limitReached: '最多 100 个快捷按钮',
+      newKeyTitle: '新建组合键',
+      editKeyTitle: '编辑组合键',
+      newTemplateTitle: '新建模板',
+      editTemplateTitle: '编辑模板',
+      backAria: '返回快捷条列表',
+      save: '保存',
+      templateLabelField: '按钮文字',
+      templateLabelPh: '例如 /review 或 继续',
+      contentField: '填入内容',
+      contentPh: '点一下后填入输入框的文字',
+      templateHint: '点这个按钮时，上面的内容会追加进输入框，不会自动发送。',
+      keyLabelField: '按钮文字（可选）',
+      keyLabelPh: '例如 新建 Thread',
+      modifierCap: '修饰键',
+      keyCap: '按键',
+      spaceName: '空格',
+      previewCap: '将发送',
+      previewEmpty: '先选一个按键',
     },
     gate: {
       deviceLabel: '这台设备',
@@ -396,14 +502,65 @@ export const ui: Record<Language, UiMessages> = {
       theme: 'Theme',
       themeSwitchAria: 'Switch phone theme',
       themeSwitchCurrentAria: (name) => 'Switch phone theme, currently ' + name,
-      autoEnterTitle: (on) =>
-        on
-          ? 'Automatically press Enter after a successful drop (great for AI editors); click to turn off'
-          : 'Automatically press Enter after a successful drop (great for AI editors); click to turn on',
-      autoEnterAria: (on) =>
-        on ? 'Auto-enter is on, click to turn off' : 'Auto-enter is off, click to turn on',
-      autoEnterOn: 'Enter',
-      autoEnterOff: 'Enter',
+    },
+    suffix: {
+      label: 'After',
+      groupAria: 'Key sent after the text',
+      none: 'None',
+      noneTitle: 'Text only',
+      enterTitle: 'Press Enter after sending',
+      altEnterTitle: 'Press Option+Enter after sending (Alt+Enter on Windows)',
+    },
+    quickbar: {
+      toolbarAria: 'Quick bar: keys go straight to the computer, templates fill the input',
+      edit: 'Edit',
+      editTitle: 'Edit quick bar',
+      keyTitle: (combo) => 'Send ' + combo + ' to the computer',
+      templateFilled: (label) => 'Filled template “' + label + '” — not sent',
+      keySent: (combo) => 'Sent ' + combo + ' to the computer',
+      storageError: 'Could not save to this device — quick-bar edits may be lost after refresh',
+    },
+    quickEditor: {
+      kicker: 'Quick bar',
+      title: 'Edit quick bar',
+      closeAria: 'Close quick bar editor',
+      desc: 'Key combos go straight to the computer; templates fill the input. Tap an item to edit, drag the handle to reorder.',
+      secKeys: 'Key combos',
+      secKeysHint: 'Tap to send to the computer',
+      secTemplates: 'Templates',
+      secTemplatesHint: 'Tap to fill the input',
+      emptyKeys: 'No key combos yet.',
+      emptyTemplates: 'No templates yet.',
+      addKey: '＋ New key combo',
+      addTemplate: '＋ New template',
+      reset: 'Reset to defaults',
+      dragHandleAria: (label) => 'Reorder ' + label + '; drag or press Up/Down arrows',
+      editRowAria: (label) => 'Edit ' + label,
+      deleteRowAria: (label) => 'Delete ' + label,
+      deleteConfirmTitle: 'Delete this quick action?',
+      deleteConfirmDesc: (label) => '“' + label + '” will be permanently removed.',
+      resetConfirmTitle: 'Reset quick bar to defaults?',
+      resetConfirmDesc: 'Your custom key combos and templates will be removed permanently.',
+      resetConfirmConfirm: 'Reset',
+      limitReached: 'Up to 100 quick actions',
+      newKeyTitle: 'New key combo',
+      editKeyTitle: 'Edit key combo',
+      newTemplateTitle: 'New template',
+      editTemplateTitle: 'Edit template',
+      backAria: 'Back to quick bar list',
+      save: 'Save',
+      templateLabelField: 'Button label',
+      templateLabelPh: 'e.g. /review or Continue',
+      contentField: 'Text to insert',
+      contentPh: 'Text appended to the input when tapped',
+      templateHint: 'Tapping appends this text to the input — it is not sent automatically.',
+      keyLabelField: 'Button label (optional)',
+      keyLabelPh: 'e.g. New thread',
+      modifierCap: 'Modifiers',
+      keyCap: 'Key',
+      spaceName: 'Space',
+      previewCap: 'Will send',
+      previewEmpty: 'Pick a key first',
     },
     gate: {
       deviceLabel: 'This device',
@@ -498,7 +655,8 @@ const ERRORS: Record<Language, Record<string, string>> = {
     clipboard_read: '读取电脑剪贴板失败',
     clipboard_write: '写入电脑剪贴板失败',
     paste_failed: '模拟粘贴失败',
-    enter_failed: '文字已粘贴，但自动回车失败，请在电脑上按回车',
+    key_failed: '模拟按键失败，请检查电脑的辅助功能权限',
+    enter_failed: '文字已粘贴，但附加按键失败，请在电脑上手动操作',
     target_not_focused: '电脑上的落字面板仍在前台，请先切回要落字的窗口',
     internal: '电脑端内部错误',
     network: '连接不上电脑，请检查是否在同一局域网',
@@ -514,7 +672,8 @@ const ERRORS: Record<Language, Record<string, string>> = {
     clipboard_read: 'Failed to read the computer clipboard',
     clipboard_write: 'Failed to write to the computer clipboard',
     paste_failed: 'Failed to simulate paste',
-    enter_failed: 'Text pasted, but auto-enter failed; press Enter on the computer',
+    key_failed: 'Failed to simulate the key press; check Accessibility permission on the computer',
+    enter_failed: 'Text pasted, but the follow-up key failed; press it on the computer',
     target_not_focused: 'The drop panel is still in front on the computer; switch back to the target window first',
     internal: 'Internal computer-side error',
     network: 'Cannot reach the computer; check that both devices are on the same local network',

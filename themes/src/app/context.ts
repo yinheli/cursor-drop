@@ -6,7 +6,10 @@ import type {
   ClientEventPayload,
   ClientEventReason,
   ClientState,
+  HostPlatform,
+  KeyChordPayload,
 } from '../core/client';
+import type { QuickAction, TemplateQuickAction } from '../core/quickActions';
 import { ui, type Language, type UiMessages } from '../i18n';
 import type { ThemeCopy, ThemeDefinition } from './types';
 
@@ -45,6 +48,15 @@ export interface AppContextValue {
   closeSound(): void;
   openTheme(): void;
   closeTheme(): void;
+  platform: HostPlatform;
+  quickActions: QuickAction[];
+  quickEditorOpen: boolean;
+  openQuickEditor(): void;
+  closeQuickEditor(): void;
+  saveQuickActions(actions: QuickAction[]): void;
+  resetQuickActions(): void;
+  sendQuickAction(combo: KeyChordPayload, glyph: string): void;
+  insertTemplate(action: TemplateQuickAction): void;
 }
 
 export const AppContext = createContext<AppContextValue | null>(null);

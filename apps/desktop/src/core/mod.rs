@@ -17,6 +17,7 @@ use tokio::runtime::Runtime;
 mod config;
 mod history;
 mod history_migrations;
+mod keys;
 mod net;
 mod paste;
 mod server;
@@ -31,6 +32,21 @@ pub const APP_ID: &str = "io.github.yinheli.cursordrop";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 8787;
 pub const DEFAULT_THEME_ID: &str = "yehang";
+
+pub(crate) fn platform_name() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        "macos"
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "windows"
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        "other"
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lang {
@@ -286,11 +302,7 @@ pub(crate) struct Inner {
     pub(crate) autostart: Arc<dyn system::Autostart>,
     pub(crate) paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
     pub(crate) resolved_ttl: Duration,
-    /// Serializes the paste pipeline across all devices: simulated keystrokes must never
-    /// interleave, so concurrent sends queue up here (each hold is ~200 ms of clipboard
-    /// swap/simulate/restore). Message history writes are also serialized by this lock so
-    /// `(device_id, client_id)` idempotency checks cannot race.
-    pub(crate) send_lock: tokio::sync::Mutex<()>,
+    pub(crate) send_gate: Arc<tokio::sync::Semaphore>,
     pub(crate) server_task: Mutex<Option<server::ServerHandle>>,
     pub(crate) port_lock: Mutex<()>,
     /// Background release of the previous listener; joined before the next bind.
@@ -610,7 +622,7 @@ impl Backend {
             autostart,
             paste_status_provider,
             resolved_ttl,
-            send_lock: tokio::sync::Mutex::new(()),
+            send_gate: Arc::new(tokio::sync::Semaphore::new(1)),
             server_task: Mutex::new(None),
             port_lock: Mutex::new(()),
             pending_stop: Mutex::new(None),

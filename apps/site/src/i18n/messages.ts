@@ -7,7 +7,7 @@ export const zh = {
   meta: {
     homeTitle: '落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标',
     homeDescription:
-      '落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史与可选自动回车。',
+      '落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史、发送后缀与快捷条。',
     promptTitle: '落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题',
     promptDescription:
       '落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。',
@@ -72,7 +72,7 @@ export const zh = {
       '给登录逻辑补一个边界测试，只改必要的地方。',
     ],
     transcriptAsk: '看看首页 hero 现在写了什么',
-    delivered: '已送达',
+    delivered: '已落',
     retry: '再试试',
     clock: '02:14',
     browserTitle: '落字 · 手机浏览器',
@@ -260,7 +260,7 @@ export const zh = {
       },
       {
         title: '耳语，整理，发送',
-        text: '用手机语音输入法听写或直接打字，点发送；字落进此刻焦点所在的光标。历史里留着每条消息，点一下就能重发。',
+        text: '用手机语音输入法听写或直接打字，点发送；字落进此刻焦点所在的光标。发送时可附加回车或 Option+回车（Windows 为 Alt+回车）；输入框上方的快捷条还能一键发送组合键，或把常用语句填入输入框。历史里留着每条消息，点一下就能重发。',
       },
     ],
     footStrong: '它不是远程桌面。',
@@ -347,6 +347,10 @@ export const zh = {
       {
         q: '可以换成自己的手机界面吗？',
         a: '可以。内置五套中英双语主题；也可以在数据目录放入静态自定义主题，或按主题制作提示词让 AI 帮你生成一套。',
+      },
+      {
+        q: '可以在手机上按回车或组合键吗？',
+        a: '可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序，只保存在这台手机的浏览器里。',
       },
     ],
   },
@@ -475,7 +479,7 @@ export const en: Messages = {
       'Add a boundary test for login, only where it’s needed.',
     ],
     transcriptAsk: 'See what the homepage hero says now',
-    delivered: 'Delivered',
+    delivered: 'Dropped',
     retry: 'Try again',
     clock: '02:14',
     browserTitle: 'Cursor Drop · Phone browser',
@@ -665,7 +669,7 @@ export const en: Messages = {
       },
       {
         title: 'Whisper, tidy, send',
-        text: 'Dictate with phone voice input or just type, then hit send. Text lands at whichever cursor is focused. Every message stays in history for one-tap resending.',
+        text: 'Dictate with phone voice input or just type, then hit send. Text lands at whichever cursor is focused; optionally append Enter or Option+Enter (Alt+Enter on Windows) to each send. The quick bar above the input sends key combos with one tap or fills the input with a saved snippet. Every message stays in history for one-tap resending.',
       },
     ],
     footStrong: 'It isn’t remote desktop.',
@@ -675,7 +679,7 @@ export const en: Messages = {
   honest: {
     titleLine1: 'If it didn’t land,',
     titleLine2: 'it says so.',
-    lead: 'When a paste fails, the phone never sees “Delivered”. The reason is spelled out, the message stays in history, and you can resend right away; no animation hides a paste that never happened.',
+    lead: 'When a paste fails, the phone never sees “Dropped”. The reason is spelled out, the message stays in history, and you can resend right away; no animation hides a paste that never happened.',
     rowsAria: 'Example delivery results',
     rows: [
       {
@@ -756,6 +760,10 @@ export const en: Messages = {
       {
         q: 'Can I replace the phone interface?',
         a: 'Yes. Five built-in bilingual themes are included; you can drop a static custom theme into the data folder or use the theme authoring prompt to have AI build one.',
+      },
+      {
+        q: 'Can I press Enter or shortcuts from the phone?',
+        a: 'Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar is edited and stored only in this phone’s browser.',
       },
     ],
   },

@@ -90,7 +90,7 @@ describe('DemoStage', () => {
     expect(document.getElementById('phoneCount')?.textContent).toBe('0');
     expect(hint?.textContent).toBe('已落进电脑当前光标，历史可重发。');
     expect(document.querySelectorAll('.phone__bubble')).toHaveLength(2);
-    expect(document.querySelector('.phone__bubble small')?.textContent).toBe('已送达');
+    expect(document.querySelector('.phone__bubble small')?.textContent).toBe('已落');
     const autoReplay = screen.getByRole('button', { name: /再试试/ });
     expect(autoReplay.id).toBe('retryBtn');
     expect(autoReplay.classList.contains('desk__replay')).toBe(true);
@@ -144,7 +144,7 @@ describe('DemoStage', () => {
     expect(document.getElementById('phoneCount')?.textContent).toBe('0');
     const bubbles = document.querySelectorAll('.phone__bubble');
     expect(bubbles).toHaveLength(2);
-    expect(bubbles[1]?.querySelector('small')?.textContent).toBe('已送达');
+    expect(bubbles[1]?.querySelector('small')?.textContent).toBe('已落');
     expect(screen.getByRole('button', { name: /再试试/ }).id).toBe('retryBtn');
 
     fireEvent.click(screen.getByRole('button', { name: /再试试/ }));

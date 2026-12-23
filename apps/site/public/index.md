@@ -1,6 +1,6 @@
 # 落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标
 
-> 落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史与可选自动回车。
+> 落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史、发送后缀与快捷条。
 
 - 官网：https://yinheli.com/cursor-drop/
 - 源码：https://github.com/yinheli/cursor-drop
@@ -23,7 +23,7 @@
 - **手机浏览器即用**：扫描电脑面板上的二维码即可打开输入页，不安装手机 App，不注册账号。
 - **配合手机语音输入法**：豆包、微信等输入法负责听写、加标点、整理口癖；落字不抢麦克风，也不录音。
 - **文字落进当前光标**：粘贴到 macOS 或 Windows 当前聚焦的输入框，支持终端 Agent、文档和聊天框。
-- **可选自动回车**：粘贴成功后可选按一次 Return，适合直接提交 AI 编辑器或终端里的提示词；粘贴失败时不会误按回车。
+- **发送后缀与快捷条**：每次粘贴后可选择不附加、回车或 Option/Alt+回车，粘贴失败时不会误按附加键；输入框上方可一键发送组合键（回车、Option+回车、Esc、Tab、⌘N、F1–F12 等），也可把常用语句填入输入框（不会自动发送）；常用按钮可在手机上编辑、排序并保存在本机浏览器。
 - **如实回执**：粘贴失败会说明原因（例如缺少辅助功能权限或安全输入开启），消息保留在历史里，可立即重发，不会假装成功。
 - **本地消息历史**：保存在电脑本地 SQLite 数据库；支持编辑、重发、重试、单条删除，以及按 6 个月或 1 年清理。
 - **五套内置主题，中英双语**：夜航（默认）、流线、笺、速递、落字台；支持自定义静态主题。
@@ -34,7 +34,7 @@
 1. 在电脑菜单栏/托盘打开落字，面板显示同一局域网内的二维码与访问地址。
 2. 手机扫码，浏览器直接进入输入页，无需安装 App 或注册账号。
 3. 新设备首次连接会发来请求：电脑通知并询问允许或拒绝；允许过的设备可以记住，也能随时移除。
-4. 在手机语音输入法里听写或直接打字，修改后点发送；文字落进此刻焦点所在的光标，历史里保留每条消息，点一下就能重发。
+4. 在手机语音输入法里听写或直接打字，修改后点发送；文字落进此刻焦点所在的光标。发送时可附加回车或 Option/Alt+回车，输入框上方快捷条可一键发送组合键或填入常用语句；历史里保留每条消息，点一下就能重发。
 5. 发送后如果切了窗口，文字会落在新的前台焦点，发送前请确认光标位置。粘贴完成后原剪贴板会恢复（仅在未被其他应用改动时）。
 
 ## 五套内置主题
@@ -45,7 +45,7 @@
 - **速递 Courier**：高饱和投递单，发出、盖章、退回都像一件正经小事。
 - **落字台 Type Deck**：暖灰机身、深色读数窗、信号橙落字键与走纸回执。
 
-内置主题共享配对、API、历史、发送、声音、主题切换、自动回车与虚拟滚动历史；每套主题保留自己的布局、文案、配色与字体。五套主题都支持简体中文与英文。
+内置主题共享配对、API、历史、发送、声音、主题切换、发送后缀、快捷条与虚拟滚动历史；每套主题保留自己的布局、文案、配色与字体。五套主题都支持简体中文与英文。
 
 ## 隐私与安全
 
@@ -82,6 +82,10 @@
 
 可以。内置五套中英双语主题；也可以在数据目录放入静态自定义主题，或按主题制作提示词让 AI 帮你生成一套。
 
+### 可以在手机上按回车或组合键吗？
+
+可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序，只保存在这台手机的浏览器里。
+
 ## Custom themes
 
 自定义主题是数据目录 `<data_dir>/themes/<id>/` 下的静态文件夹，包含 `manifest.json`、`index.html`、`preview.png`，可选 `style.css`、`app.js` 与 `assets/`；目录名必须等于 manifest 的 `id`，运行时零外部请求。`manifest.json` 严格遵循 `schemas/theme.schema.json`（schemaVersion 1，不允许未知字段）。
@@ -93,7 +97,7 @@
 
 # Cursor Drop — Whisper on your phone, land at the cursor
 
-> Cursor Drop is a local-first phone-to-computer input tool: whisper or type with your phone's voice input, and send tidied text straight to the focused cursor on macOS or Windows over your local network. No app, no account, no cloud, no recording. Five built-in themes, local message history, and optional auto-enter.
+> Cursor Drop is a local-first phone-to-computer input tool: whisper or type with your phone's voice input, and send tidied text straight to the focused cursor on macOS or Windows over your local network. No app, no account, no cloud, no recording. Five built-in themes, local message history, send suffix, and a quick bar for key combos and snippets.
 
 - Website: https://yinheli.com/cursor-drop/
 - Source: https://github.com/yinheli/cursor-drop
@@ -114,7 +118,7 @@ It is not remote desktop: it does not switch windows or take over the mouse. It 
 
 - **Phone in, text at your cursor**: use the phone keyboard or voice dictation; send and it pastes into the app you are using on your computer.
 - **Works with phone voice input**: voice input such as Doubao or WeChat handles dictation, punctuation, and tidying; Cursor Drop never grabs the mic or records audio.
-- **Optional auto-enter**: press Return once after a successful paste, handy for submitting prompts in AI editors or terminal agents; never presses Return after a failed paste.
+- **Send suffix & quick bar**: follow each paste with nothing, Enter, or Option/Alt+Enter (never after a failed paste); above the input, one-tap key combos (Enter, Option+Enter, Esc, Tab, ⌘N, F1–F12, …) send keys directly and editable text snippets fill the input without sending; both can be reordered and kept in local browser storage.
 - **Honest receipts**: if a paste fails, the phone says why (for example, missing Accessibility permission or Secure Input enabled), keeps the message in history, and lets you resend — it never pretends a paste succeeded.
 - **Local message history**: stored in a local SQLite database on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year.
 - **Five built-in bilingual themes**: Nightflight (default), Streamline, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
@@ -126,7 +130,7 @@ It is not remote desktop: it does not switch windows or take over the mouse. It 
 1. Open Cursor Drop from the menu bar/tray. The panel shows a QR code and local-network address.
 2. Scan the QR code with your phone browser. The input page opens directly — no app install and no account.
 3. A new phone's first connection sends a request: the computer notifies you and the panel asks Allow or Deny. Allowed devices can be remembered and removed at any time.
-4. Dictate with phone voice input or type, edit if needed, then tap send. Text lands at whichever cursor is focused. Every message stays in history for one-tap resending.
+4. Dictate with phone voice input or type, edit if needed, then tap send. Text lands at whichever cursor is focused; optionally append Enter or Option/Alt+Enter, or use the quick bar above the input to send key combos or fill a saved snippet. Every message stays in history for one-tap resending.
 5. If you switch windows after sending, text lands at the new foreground focus — check the cursor before sending. After pasting, the previous clipboard is restored (only if another app has not changed it).
 
 ## Built-in themes
@@ -178,3 +182,6 @@ Dictate and tidy inside your phone voice input, then tap send. Cursor Drop only 
 
 **Can I replace the phone interface?**
 Yes. Five built-in bilingual themes are included; you can drop a static custom theme into the data folder or use the theme authoring prompt to have AI build one.
+
+**Can I press Enter or shortcuts from the phone?**
+Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar is edited and stored only in this phone’s browser.

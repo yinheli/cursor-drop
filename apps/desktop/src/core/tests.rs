@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::paste::{PasteFailure, Paster};
+use super::keys::{KeyChord, KeyId, Modifiers};
+use super::paste::{PasteFailure, PasteSuffix, Paster};
 use super::system::Autostart;
 use super::{APP_VERSION, Backend, Lang, PasteStatus, PortError, PortFallback, ServiceError};
 
@@ -58,9 +59,13 @@ fn wait_until_port_released(port: u16) {
 struct FakePaster {
     calls: AtomicUsize,
     texts: Mutex<Vec<String>>,
-    auto_enters: Mutex<Vec<bool>>,
+    suffixes: Mutex<Vec<PasteSuffix>>,
+    key_chords: Mutex<Vec<KeyChord>>,
     failures: Mutex<VecDeque<PasteFailure>>,
+    key_failures: Mutex<VecDeque<PasteFailure>>,
     delay_ms: AtomicU64,
+    panic_on_key: std::sync::atomic::AtomicBool,
+    events: Mutex<Vec<&'static str>>,
 }
 
 impl FakePaster {
@@ -72,21 +77,49 @@ impl FakePaster {
         }
     }
 
+    fn set_key_failure(&self, failure: Option<PasteFailure>) {
+        let mut failures = self.key_failures.lock().unwrap();
+        failures.clear();
+        if let Some(failure) = failure {
+            failures.push_back(failure);
+        }
+    }
+
     fn set_delay_ms(&self, delay_ms: u64) {
         self.delay_ms.store(delay_ms, Ordering::SeqCst);
+    }
+
+    fn set_panic_on_key(&self, panic: bool) {
+        self.panic_on_key.store(panic, Ordering::SeqCst);
     }
 }
 
 impl Paster for FakePaster {
-    fn paste(&self, text: &str, auto_enter: bool) -> Result<(), PasteFailure> {
+    fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), PasteFailure> {
         self.calls.fetch_add(1, Ordering::SeqCst);
+        self.events.lock().unwrap().push("paste-start");
         self.texts.lock().unwrap().push(text.to_string());
-        self.auto_enters.lock().unwrap().push(auto_enter);
+        self.suffixes.lock().unwrap().push(suffix);
         let delay = self.delay_ms.load(Ordering::SeqCst);
         if delay > 0 {
             std::thread::sleep(Duration::from_millis(delay));
         }
         let failure = self.failures.lock().unwrap().pop_front();
+        self.events.lock().unwrap().push("paste-end");
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn send_key(&self, chord: &KeyChord) -> Result<(), PasteFailure> {
+        self.events.lock().unwrap().push("key-start");
+        self.key_chords.lock().unwrap().push(*chord);
+        if self.panic_on_key.load(Ordering::SeqCst) {
+            panic!("simulated key task panic");
+        }
+        let failure = self.key_failures.lock().unwrap().pop_front();
+        self.events.lock().unwrap().push("key-end");
         match failure {
             Some(failure) => Err(failure),
             None => Ok(()),
@@ -391,6 +424,17 @@ fn post_message(port: u16, token: &str, payload: Value) -> HttpResponse {
     )
 }
 
+fn post_key(port: u16, token: &str, payload: Value) -> HttpResponse {
+    let authorization = bearer_header(token);
+    request(
+        port,
+        "POST",
+        "/api/keys",
+        &[("Authorization", authorization.as_str())],
+        Some(&payload.to_string()),
+    )
+}
+
 fn get_messages(port: u16, token: &str, path: &str) -> HttpResponse {
     let authorization = bearer_header(token);
     request(
@@ -558,7 +602,8 @@ fn pairing_allow_remembered_flow() {
         json!({
             "authorized": true,
             "device": {"id": "device-0001", "name": "Renamed"},
-            "remembered": true
+            "remembered": true,
+            "platform": super::platform_name()
         })
     );
 
@@ -655,6 +700,9 @@ fn pairing_remember_off_uses_ephemeral_session() {
     );
     assert_eq!(message.status, 200);
     assert_eq!(message.json()["ok"], true);
+    let ephemeral_key = post_key(env.port, &token, json!({"key": "enter"}));
+    assert_eq!(ephemeral_key.status, 200);
+    assert_eq!(ephemeral_key.json()["ok"], true);
     assert_eq!(env.backend.snapshot().devices.len(), 1);
     assert!(!env.backend.snapshot().devices[0].remembered);
 
@@ -1017,7 +1065,7 @@ fn message_delete_is_authenticated_idempotent_and_shared() {
 }
 
 #[test]
-fn auto_enter_flag_is_validated_and_forwarded() {
+fn suffix_option_is_validated_and_forwarded() {
     let temp = temp_dir();
     let env = TestEnv::new(&temp.0, free_port());
     let token = pair_and_approve(&env, "device-enter-1", "Enter Phone");
@@ -1029,20 +1077,66 @@ fn auto_enter_flag_is_validated_and_forwarded() {
     );
     assert_eq!(plain.status, 200);
     assert_eq!(plain.json()["ok"], true);
-    assert_eq!(env.paster.auto_enters.lock().unwrap().as_slice(), &[false]);
+    assert_eq!(
+        env.paster.suffixes.lock().unwrap().as_slice(),
+        &[PasteSuffix::None]
+    );
 
     let with_enter = post_message(
         env.port,
         &token,
-        json!({"clientId": "c-enter-1", "text": "send this prompt", "autoEnter": true}),
+        json!({"clientId": "c-enter-1", "text": "send this prompt", "suffix": "enter"}),
     );
     assert_eq!(with_enter.status, 200);
     assert_eq!(with_enter.json()["ok"], true);
+
+    let with_alt_enter = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-enter-2", "text": "newline please", "suffix": "alt_enter"}),
+    );
+    assert_eq!(with_alt_enter.status, 200);
+    assert_eq!(with_alt_enter.json()["ok"], true);
+
+    let legacy = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-enter-3", "text": "legacy", "autoEnter": true}),
+    );
+    assert_eq!(legacy.status, 200);
     assert_eq!(
-        env.paster.auto_enters.lock().unwrap().as_slice(),
-        &[false, true]
+        env.paster.suffixes.lock().unwrap().as_slice(),
+        &[
+            PasteSuffix::None,
+            PasteSuffix::Enter,
+            PasteSuffix::AltEnter,
+            PasteSuffix::Enter
+        ]
     );
 
+    for value in [json!(1), json!({}), json!([]), json!(true)] {
+        let response = post_message(
+            env.port,
+            &token,
+            json!({"clientId": "c-suffix-type", "text": "x", "suffix": value}),
+        );
+        assert_eq!(response.status, 400);
+        assert_eq!(response.json()["error"]["code"], "invalid_request");
+    }
+    for value in [
+        json!("cmd_enter"),
+        json!("ALT_ENTER"),
+        json!(""),
+        json!("none "),
+    ] {
+        let response = post_message(
+            env.port,
+            &token,
+            json!({"clientId": "c-suffix-bad", "text": "x", "suffix": value}),
+        );
+        assert_eq!(response.status, 400, "suffix {value} must be rejected");
+        assert_eq!(response.json()["error"]["code"], "invalid_request");
+    }
     for (index, value) in [json!("yes"), json!(1), json!({})].into_iter().enumerate() {
         let response = post_message(
             env.port,
@@ -1052,14 +1146,14 @@ fn auto_enter_flag_is_validated_and_forwarded() {
         assert_eq!(response.status, 400);
         assert_eq!(response.json()["error"]["code"], "invalid_request");
     }
-    assert_eq!(env.paster.calls.load(Ordering::SeqCst), 2);
+    assert_eq!(env.paster.calls.load(Ordering::SeqCst), 4);
 
     env.paster
         .set_failure(Some(PasteFailure::new("enter_failed")));
     let failed = post_message(
         env.port,
         &token,
-        json!({"clientId": "c-enter-2", "text": "partial", "autoEnter": true}),
+        json!({"clientId": "c-enter-failed", "text": "partial", "suffix": "enter"}),
     );
     assert_eq!(failed.status, 200);
     let body = failed.json();
@@ -1070,12 +1164,307 @@ fn auto_enter_flag_is_validated_and_forwarded() {
     assert!(
         body["error"]
             .as_str()
-            .is_some_and(|message| message.contains("automatic Enter"))
+            .is_some_and(|message| message.contains("follow-up key"))
     );
     assert_eq!(
-        env.paster.auto_enters.lock().unwrap().last().copied(),
-        Some(true)
+        env.paster.suffixes.lock().unwrap().last().copied(),
+        Some(PasteSuffix::Enter)
     );
+}
+
+#[test]
+fn suffix_precedence_and_idempotent_replay() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-suffix-1", "Suffix Phone");
+
+    let provided_none = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-prec-1", "text": "x", "suffix": "none", "autoEnter": true}),
+    );
+    assert_eq!(provided_none.status, 200);
+    assert_eq!(provided_none.json()["ok"], true);
+
+    let provided_alt = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-prec-2", "text": "x", "suffix": "alt_enter", "autoEnter": "ignored"}),
+    );
+    assert_eq!(provided_alt.status, 200);
+    assert_eq!(provided_alt.json()["ok"], true);
+
+    let null_suffix = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-prec-3", "text": "x", "suffix": null, "autoEnter": true}),
+    );
+    assert_eq!(null_suffix.status, 200);
+    assert_eq!(null_suffix.json()["ok"], true);
+
+    let calls_before = env.paster.calls.load(Ordering::SeqCst);
+    let bad_suffix_type = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-prec-4", "text": "x", "suffix": 5, "autoEnter": true}),
+    );
+    assert_eq!(bad_suffix_type.status, 400);
+    assert_eq!(bad_suffix_type.json()["error"]["code"], "invalid_request");
+    assert_eq!(env.paster.calls.load(Ordering::SeqCst), calls_before);
+
+    assert_eq!(
+        env.paster.suffixes.lock().unwrap().as_slice(),
+        &[PasteSuffix::None, PasteSuffix::AltEnter, PasteSuffix::Enter]
+    );
+
+    let first = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-replay-suffix", "text": "replay me", "suffix": "enter"}),
+    );
+    assert_eq!(first.status, 200);
+    assert_eq!(first.json()["ok"], true);
+    let record_id = first.json()["message"]["id"].as_str().unwrap().to_string();
+    let calls_after_first = env.paster.calls.load(Ordering::SeqCst);
+    let suffixes_after_first = env.paster.suffixes.lock().unwrap().len();
+
+    let replay = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-replay-suffix", "text": "replay me", "suffix": "enter"}),
+    );
+    assert_eq!(replay.status, 200);
+    assert_eq!(replay.json()["ok"], true);
+    assert_eq!(replay.json()["message"]["id"].as_str().unwrap(), record_id);
+    assert_eq!(env.paster.calls.load(Ordering::SeqCst), calls_after_first);
+    assert_eq!(
+        env.paster.suffixes.lock().unwrap().len(),
+        suffixes_after_first
+    );
+    assert_eq!(
+        env.paster.suffixes.lock().unwrap().last().copied(),
+        Some(PasteSuffix::Enter)
+    );
+}
+
+#[test]
+fn key_chord_waits_for_in_flight_paste_to_finish() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-serial-1", "Serial Phone");
+    env.paster.set_delay_ms(120);
+
+    let port = env.port;
+    let thread_token = token.clone();
+    let message_thread = std::thread::spawn(move || {
+        post_message(
+            port,
+            &thread_token,
+            json!({"clientId": "c-serial-1", "text": "slow paste", "suffix": "enter"}),
+        )
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        if env.paster.events.lock().unwrap().contains(&"paste-start") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "paste did not start in time");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+
+    let key = post_key(env.port, &token, json!({"key": "enter"}));
+    assert_eq!(key.status, 200);
+    assert_eq!(key.json()["ok"], true);
+
+    let message = message_thread.join().expect("message thread");
+    assert_eq!(message.status, 200);
+    assert_eq!(message.json()["ok"], true);
+
+    let events = env.paster.events.lock().unwrap().clone();
+    assert_eq!(
+        events,
+        vec!["paste-start", "paste-end", "key-start", "key-end"]
+    );
+}
+
+#[test]
+fn key_endpoint_validates_and_sends_chords_without_history() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-key-1", "Key Phone");
+
+    let unauth = request(
+        env.port,
+        "POST",
+        "/api/keys",
+        &[("Content-Type", "application/json")],
+        Some(r#"{"key":"enter"}"#),
+    );
+    assert_eq!(unauth.status, 401);
+    assert_eq!(unauth.header("cache-control"), Some("no-store"));
+
+    let bad_token = post_key(env.port, "bad-token", json!({"key": "enter"}));
+    assert_eq!(bad_token.status, 401);
+
+    let ok_enter = post_key(env.port, &token, json!({"key": "enter"}));
+    assert_eq!(ok_enter.status, 200);
+    assert_eq!(ok_enter.json()["ok"], true);
+
+    let ok_combo = post_key(
+        env.port,
+        &token,
+        json!({"key": "p", "modifiers": ["primary", "shift"]}),
+    );
+    assert_eq!(ok_combo.status, 200);
+    assert_eq!(ok_combo.json()["ok"], true);
+
+    let ok_f5 = post_key(
+        env.port,
+        &token,
+        json!({"key": "f5", "modifiers": ["control"]}),
+    );
+    assert_eq!(ok_f5.status, 200);
+
+    assert_eq!(
+        env.paster.key_chords.lock().unwrap().as_slice(),
+        &[
+            KeyChord {
+                key: KeyId::Enter,
+                modifiers: Modifiers::default()
+            },
+            KeyChord {
+                key: KeyId::Letter(b'p'),
+                modifiers: Modifiers {
+                    primary: true,
+                    shift: true,
+                    ..Modifiers::default()
+                }
+            },
+            KeyChord {
+                key: KeyId::Function(5),
+                modifiers: Modifiers {
+                    control: true,
+                    ..Modifiers::default()
+                }
+            }
+        ]
+    );
+
+    for payload in [
+        json!({}),
+        json!({"key": "enter", "modifiers": "shift"}),
+        json!({"key": "enter", "modifiers": ["meta"]}),
+        json!({"key": "enter", "modifiers": ["shift", "shift"]}),
+        json!({"key": "f13"}),
+        json!({"key": "ab"}),
+        json!({"key": 7}),
+        json!({"key": "enter", "modifiers": ["primary", "control", "alt", "shift", "shift"]}),
+    ] {
+        let response = post_key(env.port, &token, payload);
+        assert_eq!(response.status, 400);
+        assert_eq!(response.json()["error"]["code"], "invalid_request");
+    }
+    assert_eq!(env.paster.key_chords.lock().unwrap().len(), 3);
+
+    env.paster
+        .set_key_failure(Some(PasteFailure::new("target_not_focused")));
+    let failed = post_key(env.port, &token, json!({"key": "enter"}));
+    assert_eq!(failed.status, 200);
+    let body = failed.json();
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["code"], "target_not_focused");
+    assert!(body["error"].as_str().unwrap().contains("in front"));
+
+    env.paster
+        .set_key_failure(Some(PasteFailure::new("key_failed")));
+    let failed = post_key(env.port, &token, json!({"key": "esc"}));
+    assert_eq!(failed.status, 200);
+    assert_eq!(failed.json()["code"], "key_failed");
+    assert!(
+        failed.json()["error"]
+            .as_str()
+            .unwrap()
+            .contains("key press")
+    );
+
+    let unknown_field = post_key(env.port, &token, json!({"key": "enter", "extra": 1}));
+    assert_eq!(unknown_field.status, 400);
+    assert_eq!(unknown_field.json()["error"]["code"], "invalid_request");
+    assert_eq!(unknown_field.header("cache-control"), Some("no-store"));
+
+    let ok_header = post_key(env.port, &token, json!({"key": "enter"}));
+    assert_eq!(ok_header.status, 200);
+    assert_eq!(ok_header.header("cache-control"), Some("no-store"));
+
+    let bearer = bearer_header(&token);
+    for body in ["{not json", "[1,2]", "\"enter\""] {
+        let malformed = request(
+            env.port,
+            "POST",
+            "/api/keys",
+            &[
+                ("Authorization", bearer.as_str()),
+                ("Content-Type", "application/json"),
+            ],
+            Some(body),
+        );
+        assert_eq!(malformed.status, 400, "body {body}");
+        assert_eq!(malformed.json()["error"]["code"], "invalid_request");
+    }
+    let wrong_method = request(
+        env.port,
+        "GET",
+        "/api/keys",
+        &[("Authorization", bearer.as_str())],
+        None,
+    );
+    assert_eq!(wrong_method.status, 405);
+    assert_eq!(wrong_method.json()["error"]["code"], "method_not_allowed");
+
+    let chords_before = env.paster.key_chords.lock().unwrap().len();
+    env.paster.set_panic_on_key(true);
+    let panicked = post_key(env.port, &token, json!({"key": "enter"}));
+    assert_eq!(panicked.status, 500);
+    assert_eq!(panicked.json()["error"]["code"], "internal");
+    env.paster.set_panic_on_key(false);
+    let recovered = post_key(env.port, &token, json!({"key": "enter"}));
+    assert_eq!(recovered.status, 200);
+    assert_eq!(recovered.json()["ok"], true);
+    assert_eq!(
+        env.paster.key_chords.lock().unwrap().len(),
+        chords_before + 2
+    );
+
+    let history = get_messages(env.port, &token, "/api/messages").json();
+    assert_eq!(history["messages"].as_array().unwrap().len(), 0);
+    assert_eq!(env.paster.calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn session_and_approved_pairing_report_host_platform() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let response = pair_request(
+        env.port,
+        TEST_PAIR_TOKEN,
+        "device-platform-1",
+        "Platform Phone",
+    );
+    assert_eq!(response.status, 200);
+    let request_id = response.json()["requestId"].as_str().unwrap().to_string();
+    env.backend.resolve_pending(&request_id, true);
+    let status = pair_status(env.port, &request_id).json();
+    assert_eq!(status["status"], "approved");
+    assert_eq!(status["platform"], super::platform_name());
+    let token = status["deviceToken"].as_str().unwrap();
+    let session_body = session(env.port, token).json();
+    assert_eq!(session_body["authorized"], true);
+    assert_eq!(session_body["platform"], super::platform_name());
+    assert!(matches!(
+        session_body["platform"].as_str(),
+        Some("macos" | "windows" | "other")
+    ));
 }
 
 #[test]

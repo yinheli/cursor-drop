@@ -1,6 +1,8 @@
 import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
+import { QuickBar } from '../src/app/QuickBar';
+import { SendSuffixControl } from '../src/app/SendSuffixControl';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -221,8 +223,10 @@ function Layout() {
               {notice.text}
             </p>
 
+            <QuickBar />
             <section className="dock" aria-label={L.dockAria}>
               <div className="dock-top">
+                <SendSuffixControl />
                 <span className="count">
                   <span data-count>{charCount(draft)}</span> {t.charUnit}
                 </span>
@@ -242,8 +246,8 @@ function Layout() {
                 >
                   <svg
                     viewBox="0 0 24 24"
-                    width="20"
-                    height="20"
+                    width="18"
+                    height="18"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2"

@@ -1,6 +1,8 @@
 import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
+import { QuickBar } from '../src/app/QuickBar';
+import { SendSuffixControl } from '../src/app/SendSuffixControl';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -178,6 +180,7 @@ function Layout() {
               <header className="ticket-top">
                 <span className="ticket-label">{L.ticketLabel}</span>
               </header>
+              <QuickBar />
               <label className="sr-only" htmlFor="composer">
                 {L.composerLabel}
               </label>
@@ -186,6 +189,7 @@ function Layout() {
                 <span className="count">
                   <span data-count>{charCount(draft)}</span> {t.charUnit}
                 </span>
+                <SendSuffixControl />
                 <button
                   className="send"
                   id="sendBtn"
@@ -197,8 +201,8 @@ function Layout() {
                   <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
                   <svg
                     viewBox="0 0 24 24"
-                    width="17"
-                    height="17"
+                    width="16"
+                    height="16"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2.1"

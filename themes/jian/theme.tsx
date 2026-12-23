@@ -1,6 +1,8 @@
 import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
+import { QuickBar } from '../src/app/QuickBar';
+import { SendSuffixControl } from '../src/app/SendSuffixControl';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -51,7 +53,7 @@ const labels: Record<Language, Labels> = {
     placeholder: '写下要落过去的话…',
     sendAriaIdle: '落字到电脑',
     sendAriaBusy: '正在落字到电脑',
-    sendSeal: ['落', '字'],
+    sendSeal: ['落'],
     lettersTitle: '笺录',
     pendingMeta: '正在落字…',
     resend: '重发',
@@ -203,6 +205,7 @@ function Layout() {
                   {todayLabel(lang)}
                 </span>
               </div>
+              <QuickBar />
               <label className="sr-only" htmlFor="composer">
                 {L.sheetLabel}
               </label>
@@ -211,6 +214,7 @@ function Layout() {
                 <span className="count">
                   <span data-count>{charCount(draft)}</span> {t.charUnit}
                 </span>
+                <SendSuffixControl />
                 <button
                   className={'seal-btn' + (busy ? ' is-sending' : '')}
                   id="sendBtn"

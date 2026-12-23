@@ -28,9 +28,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - name: Install theme dependencies
         run: bun install --cwd themes --frozen-lockfile
-      - name: Typecheck and build built-in themes
+      - name: Typecheck, test and build built-in themes
         run: |
           bun run --cwd themes typecheck
+          bun run --cwd themes test
           bun run --cwd themes build
       - name: Install site dependencies
         run: bun install --cwd apps/site --frozen-lockfile

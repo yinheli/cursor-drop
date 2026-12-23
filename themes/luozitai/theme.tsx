@@ -1,6 +1,8 @@
 import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
+import { QuickBar } from '../src/app/QuickBar';
+import { SendSuffixControl } from '../src/app/SendSuffixControl';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -24,9 +26,6 @@ interface Labels {
   sendTrayAria: string;
   sendIdle: string;
   sendBusy: string;
-  sendSubBusy: string;
-  sendSubAutoEnter: string;
-  sendSubNoAutoEnter: string;
   sendAriaIdle: string;
   sendAriaBusy: string;
   printTitle: string;
@@ -55,9 +54,6 @@ const labels: Record<Language, Labels> = {
     sendTrayAria: '落字键',
     sendIdle: '发送',
     sendBusy: '发送中',
-    sendSubBusy: '正在发送…',
-    sendSubAutoEnter: '自动回车 开',
-    sendSubNoAutoEnter: '自动回车 关',
     sendAriaIdle: '落字到电脑当前光标',
     sendAriaBusy: '正在落字到电脑',
     printTitle: '落字条',
@@ -84,9 +80,6 @@ const labels: Record<Language, Labels> = {
     sendTrayAria: 'Drop key',
     sendIdle: 'Send',
     sendBusy: 'Sending',
-    sendSubBusy: 'Sending…',
-    sendSubAutoEnter: 'Auto-enter on',
-    sendSubNoAutoEnter: 'Auto-enter off',
     sendAriaIdle: 'Drop to the computer cursor',
     sendAriaBusy: 'Dropping to the computer',
     printTitle: 'Slips',
@@ -202,10 +195,12 @@ function Layout() {
                   <span data-count>{charCount(draft)}</span> {t.charUnit}
                 </span>
               </div>
+              <QuickBar />
               <ComposerTextarea rows={3} placeholder={L.placeholder} />
             </section>
 
             <section className="send-tray" aria-label={L.sendTrayAria}>
+              <SendSuffixControl />
               <button
                 className="send-key"
                 id="sendBtn"
@@ -218,8 +213,8 @@ function Layout() {
                   <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
                   <svg
                     viewBox="0 0 24 24"
-                    width="18"
-                    height="18"
+                    width="16"
+                    height="16"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2.1"
@@ -229,13 +224,6 @@ function Layout() {
                   >
                     <path d="M4.5 12h14M12.5 6l6 6-6 6" />
                   </svg>
-                </span>
-                <span className="send-sub" data-send-sub>
-                  {busy
-                    ? L.sendSubBusy
-                    : state.autoEnter
-                      ? L.sendSubAutoEnter
-                      : L.sendSubNoAutoEnter}
                 </span>
               </button>
             </section>

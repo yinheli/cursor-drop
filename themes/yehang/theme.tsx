@@ -1,6 +1,8 @@
 import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
+import { QuickBar } from '../src/app/QuickBar';
+import { SendSuffixControl } from '../src/app/SendSuffixControl';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -162,8 +164,10 @@ function Layout() {
                   <span data-count>{charCount(draft)}</span> {t.charUnit}
                 </span>
               </div>
+              <QuickBar />
               <ComposerTextarea rows={3} placeholder={L.placeholder} />
               <div className="compose-foot">
+                <SendSuffixControl />
                 <button
                   className="send"
                   id="sendBtn"
@@ -176,8 +180,8 @@ function Layout() {
                   <kbd aria-hidden="true">⌘↵</kbd>
                   <svg
                     viewBox="0 0 24 24"
-                    width="16"
-                    height="16"
+                    width="15"
+                    height="15"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="1.9"

@@ -24,6 +24,7 @@ cargo test --workspace --locked
 # Built-in themes
 bun install --cwd themes --frozen-lockfile
 bun run --cwd themes typecheck
+bun run --cwd themes test
 bun run --cwd themes build
 
 # Official website

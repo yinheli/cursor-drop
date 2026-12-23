@@ -13,11 +13,12 @@
 
 ## Features
 
-- **Phone in, text at your cursor** — use your phone keyboard or voice dictation; send and it pastes into the app you're using on your computer.
-- **Optional auto-enter** — press Return once after a successful paste, handy for submitting prompts in AI editors.
-- **Five built-in themes, Chinese and English** — switch themes or interface language on the phone; your draft is kept.
-- **Local message history** — stored on your computer; delete single entries from your phone or clear by age from the desktop panel.
-- **Local-first and private** — traffic stays on your local network; no account, cloud, relay, or telemetry.
+- **Phone input** — type or use voice input on your phone, then send it to the cursor on your computer.
+- **Quick buttons** — key combos like Enter or Esc go straight to the computer; saved phrases fill the input for editing.
+- **Send suffix** — optionally follow a message with Enter or Option/Alt+Enter.
+- **Themes** — five built-in themes in Chinese and English; switching keeps your draft.
+- **History** — stored locally; delete one message on the phone or clear older ones on the desktop.
+- **Local only** — no account, no cloud relay, no telemetry.
 
 ## License
 

@@ -22,10 +22,12 @@ use tokio::task::JoinHandle;
 
 use super::config;
 use super::history::MessageRecord;
+use super::keys;
+use super::paste::PasteSuffix;
 use super::themes;
 use super::{
     Inner, Lang, Notice, PendingRequest, ResolvedOutcome, ResolvedPair, ct_eq, lock_notices,
-    lock_state, persist_config, refresh_themes_inner, select_theme_inner, wake,
+    lock_state, persist_config, platform_name, refresh_themes_inner, select_theme_inner, wake,
 };
 
 const LAST_SEEN_PERSIST_INTERVAL_MS: u64 = 5_000;
@@ -143,6 +145,7 @@ fn build_router(inner: Arc<Inner>) -> Router {
         .route("/api/session", get(session_handler))
         .route("/api/messages", get(list_messages).post(send_message))
         .route("/api/messages/{id}", delete(delete_message))
+        .route("/api/keys", post(send_key_chord))
         .route("/api/themes", get(list_themes))
         .route("/api/theme", post(select_theme))
         .fallback(fallback_handler)
@@ -181,7 +184,8 @@ fn failure_message(code: &str) -> &'static str {
         "clipboard_read" => "Failed to read clipboard",
         "clipboard_write" => "Failed to write clipboard",
         "paste_failed" => "Failed to simulate paste",
-        "enter_failed" => "Text was pasted, but automatic Enter failed",
+        "enter_failed" => "Text was pasted, but the follow-up key failed",
+        "key_failed" => "Failed to simulate key press",
         "target_not_focused" => "Cursor Drop is in front; focus the target text field first",
         _ => "Internal paste error",
     }
@@ -479,7 +483,8 @@ async fn pair_status(State(inner): State<Arc<Inner>>, uri: Uri) -> Response {
                 } => json!({
                     "status": "approved",
                     "deviceToken": token,
-                    "device": { "id": device_id, "name": device_name }
+                    "device": { "id": device_id, "name": device_name },
+                    "platform": platform_name()
                 }),
                 ResolvedOutcome::Denied => json!({ "status": "denied" }),
             }
@@ -516,7 +521,8 @@ async fn session_handler(State(inner): State<Arc<Inner>>, headers: HeaderMap) ->
                 let body = json!({
                     "authorized": true,
                     "device": { "id": device.id, "name": device.name },
-                    "remembered": true
+                    "remembered": true,
+                    "platform": platform_name()
                 });
                 let auth = MessageAuth {
                     device_id: device.id.clone(),
@@ -788,24 +794,86 @@ async fn send_message(
         }
     };
 
-    let auto_enter = match map.get("autoEnter") {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(value)) => *value,
+    let suffix = match map.get("suffix") {
+        Some(Value::String(value)) => match PasteSuffix::parse(value) {
+            Some(suffix) => suffix,
+            None => {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    "suffix must be none, enter or alt_enter",
+                );
+            }
+        },
+        Some(Value::Null) | None => match map.get("autoEnter") {
+            None | Some(Value::Null) => PasteSuffix::None,
+            Some(Value::Bool(true)) => PasteSuffix::Enter,
+            Some(Value::Bool(false)) => PasteSuffix::None,
+            Some(_) => {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    "autoEnter must be a boolean",
+                );
+            }
+        },
         Some(_) => {
             return json_error(
                 StatusCode::BAD_REQUEST,
                 "invalid_request",
-                "autoEnter must be a boolean",
+                "suffix must be none, enter or alt_enter",
             );
         }
     };
 
-    let text_owned = text.to_string();
-    let source_owned = source.to_string();
+    let pending = PendingMessage {
+        auth,
+        client_id,
+        text: text.to_string(),
+        source: source.to_string(),
+        suffix,
+    };
+    let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+    let task_inner = inner.clone();
+    tokio::spawn(async move {
+        let permit = match task_inner.send_gate.clone().acquire_owned().await {
+            Ok(permit) => permit,
+            Err(_) => {
+                let _ = reply_tx.send(json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "internal",
+                    "Send queue is unavailable",
+                ));
+                return;
+            }
+        };
+        let response = finish_message(task_inner, pending).await;
+        drop(permit);
+        let _ = reply_tx.send(response);
+    });
+    match reply_rx.await {
+        Ok(response) => response,
+        Err(_) => json_error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "internal",
+            "Send task did not complete",
+        ),
+    }
+}
 
-    let send_guard = inner.send_lock.lock().await;
+struct PendingMessage {
+    auth: MessageAuth,
+    client_id: String,
+    text: String,
+    source: String,
+    suffix: PasteSuffix,
+}
 
-    let existing = match inner.history.find_by_client(&auth.device_id, &client_id) {
+async fn finish_message(inner: Arc<Inner>, pending: PendingMessage) -> Response {
+    let existing = match inner
+        .history
+        .find_by_client(&pending.auth.device_id, &pending.client_id)
+    {
         Ok(record) => record,
         Err(error) => {
             tracing::warn!("failed to look up idempotent message: {error}");
@@ -817,15 +885,14 @@ async fn send_message(
         }
     };
     if let Some(record) = existing {
-        drop(send_guard);
         return message_response(record);
     }
 
     let started = Instant::now();
     let paster = inner.paster.clone();
-    let paste_text = text_owned.clone();
-    let paste_result =
-        tokio::task::spawn_blocking(move || paster.paste(&paste_text, auto_enter)).await;
+    let paste_text = pending.text.clone();
+    let suffix = pending.suffix;
+    let paste_result = tokio::task::spawn_blocking(move || paster.paste(&paste_text, suffix)).await;
     let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
     let (status, error, error_detail) = match paste_result {
@@ -847,25 +914,81 @@ async fn send_message(
 
     let record = MessageRecord {
         id: config::generate_message_id(),
-        client_id,
-        text: text_owned,
-        source: source_owned,
+        client_id: pending.client_id,
+        text: pending.text,
+        source: pending.source,
         created_at: config::now_epoch_ms(),
         status,
         error,
         error_detail,
         latency_ms,
-        device_id: auth.device_id,
-        device_name: auth.device_name,
+        device_id: pending.auth.device_id,
+        device_name: pending.auth.device_name,
     };
 
     if let Err(error) = inner.history.insert(&record) {
         tracing::warn!("failed to store message history: {error}");
     }
-    drop(send_guard);
     wake(&inner);
 
     message_response(record)
+}
+
+async fn send_key_chord(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Response {
+    if let Err(response) = authorize_api_device(&inner, &headers) {
+        return response;
+    }
+    let map = match parse_json_map(body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let chord = match keys::KeyChord::parse(&map) {
+        Ok(chord) => chord,
+        Err(message) => {
+            return json_error(StatusCode::BAD_REQUEST, "invalid_request", message);
+        }
+    };
+
+    let permit = match inner.send_gate.clone().acquire_owned().await {
+        Ok(permit) => permit,
+        Err(_) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "internal",
+                "Send queue is unavailable",
+            );
+        }
+    };
+    let paster = inner.paster.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        paster.send_key(&chord)
+    })
+    .await;
+    match result {
+        Ok(Ok(())) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
+        Ok(Err(failure)) => {
+            let code = failure.code;
+            let error = failure_message(code);
+            let mut body = json!({ "ok": false, "code": code, "error": error });
+            if let Some(detail) = failure.detail {
+                body["errorDetail"] = Value::String(detail);
+            }
+            (StatusCode::OK, Json(body)).into_response()
+        }
+        Err(join_error) => {
+            tracing::warn!("key simulation task did not complete: {join_error}");
+            json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "Key simulation task failed",
+            )
+        }
+    }
 }
 
 async fn delete_message(

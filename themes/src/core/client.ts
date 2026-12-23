@@ -24,6 +24,20 @@ export interface SoundSettings {
   level: number;
 }
 
+export type SendSuffix = 'none' | 'enter' | 'alt_enter';
+export type HostPlatform = 'macos' | 'windows' | 'other';
+
+export interface KeyChordPayload {
+  key: string;
+  modifiers: string[];
+}
+
+export interface SendKeyResult {
+  ok: boolean;
+  reason?: string;
+  code?: string;
+}
+
 export type SoundKind = 'tap' | 'send' | 'delivered' | 'failed';
 export type SoundProfile = 'jian' | 'night' | 'dispatch' | 'flow' | 'desk';
 
@@ -63,7 +77,8 @@ export interface ClientState {
   historyError: 'offline' | 'http' | null;
   sendingClientId: string | null;
   sound: SoundSettings;
-  autoEnter: boolean;
+  sendSuffix: SendSuffix;
+  platform: HostPlatform;
   themes: ThemeInfo[];
   themesStatus: ThemesStatus;
   themeError: string;
@@ -87,7 +102,7 @@ export type ClientEventReason =
   | 'failed'
   | 'invalid'
   | 'sound'
-  | 'autoenter'
+  | 'suffix'
   | 'themes'
   | 'theme';
 
@@ -112,6 +127,7 @@ export type ClientListener = (
 export interface SendOptions {
   after?: string;
   clientId?: string;
+  suffix?: SendSuffix;
 }
 
 export interface SendResult {
@@ -154,7 +170,8 @@ export interface Client {
   loadThemes(): Promise<ThemeListResult>;
   selectTheme(themeId: string): Promise<SelectThemeResult>;
   setSound(patch: Partial<SoundSettings>): SoundSettings;
-  setAutoEnter(on: boolean): boolean;
+  setSendSuffix(suffix: SendSuffix): SendSuffix;
+  sendKey(chord: KeyChordPayload): Promise<SendKeyResult>;
   play(kind: SoundKind): void;
   gateKey(): string;
   themeId: string;
@@ -196,7 +213,9 @@ const KEYS = {
 
 const THEME_DRAFT_KEY = 'cursordrop.themeDraft';
 const THEME_SWITCH_KEY = 'cursordrop.themeSwitch';
-const AUTO_ENTER_KEY = 'cursordrop.autoEnter';
+const SEND_SUFFIX_KEY = 'cursordrop.sendSuffix';
+const LEGACY_AUTO_ENTER_KEY = 'cursordrop.autoEnter';
+const PLATFORM_KEY = 'cursordrop.platform';
 
 function clamp01(n: unknown): number {
   const value = Number(n);
@@ -261,6 +280,42 @@ function storageRemove(key: string): void {
   } catch {
     /* ignore */
   }
+}
+
+function isSendSuffix(value: unknown): value is SendSuffix {
+  return value === 'none' || value === 'enter' || value === 'alt_enter';
+}
+
+function loadSendSuffix(): SendSuffix {
+  const stored = storageGet(SEND_SUFFIX_KEY);
+  if (isSendSuffix(stored)) return stored;
+  const legacy = storageGet(LEGACY_AUTO_ENTER_KEY);
+  if (legacy !== null) {
+    const migrated: SendSuffix = legacy === '1' ? 'enter' : 'none';
+    storageSet(SEND_SUFFIX_KEY, migrated);
+    storageRemove(LEGACY_AUTO_ENTER_KEY);
+    return migrated;
+  }
+  return 'none';
+}
+
+function writeSendSuffix(suffix: SendSuffix): void {
+  storageSet(SEND_SUFFIX_KEY, suffix);
+  storageRemove(LEGACY_AUTO_ENTER_KEY);
+}
+
+function parsePlatform(value: unknown): HostPlatform | null {
+  return value === 'macos' || value === 'windows' || value === 'other' ? value : null;
+}
+
+function readPlatform(): HostPlatform {
+  return parsePlatform(storageGet(PLATFORM_KEY)) || 'macos';
+}
+
+function rememberPlatform(value: unknown): HostPlatform | null {
+  const platform = parsePlatform(value);
+  if (platform) storageSet(PLATFORM_KEY, platform);
+  return platform;
 }
 
 function readPairToken(): string {
@@ -723,7 +778,8 @@ export function createClient(options: ClientOptions): Client {
     historyError: null,
     sendingClientId: null,
     sound: { on: true, level: 0.35 },
-    autoEnter: false,
+    sendSuffix: 'none',
+    platform: 'macos',
     themes: [],
     themesStatus: 'idle',
     themeError: '',
@@ -745,7 +801,8 @@ export function createClient(options: ClientOptions): Client {
     /* keep defaults */
   }
 
-  state.autoEnter = storageGet(AUTO_ENTER_KEY) === '1';
+  state.sendSuffix = loadSendSuffix();
+  state.platform = readPlatform();
 
   let deviceToken = storageGet(KEYS.deviceToken) || '';
   let authorizedToken = '';
@@ -794,11 +851,11 @@ export function createClient(options: ClientOptions): Client {
     return state.sound;
   }
 
-  function setAutoEnter(on: boolean): boolean {
-    state.autoEnter = Boolean(on);
-    storageSet(AUTO_ENTER_KEY, state.autoEnter ? '1' : '0');
-    notify('autoenter', { on: state.autoEnter });
-    return state.autoEnter;
+  function setSendSuffix(suffix: SendSuffix): SendSuffix {
+    state.sendSuffix = isSendSuffix(suffix) ? suffix : 'none';
+    writeSendSuffix(state.sendSuffix);
+    notify('suffix', { suffix: state.sendSuffix });
+    return state.sendSuffix;
   }
 
   function api(
@@ -1029,6 +1086,8 @@ export function createClient(options: ClientOptions): Client {
         state.device = dataDevice
           ? (dataDevice as DeviceInfo)
           : { id: state.deviceId, name: state.deviceName };
+        const reportedPlatform = rememberPlatform(data.platform);
+        if (reportedPlatform) state.platform = reportedPlatform;
         updatePairing('approved', null);
         enterAuthorized('pair');
         return;
@@ -1100,6 +1159,8 @@ export function createClient(options: ClientOptions): Client {
           storageSet(KEYS.deviceName, state.deviceName);
         }
         state.device = device ? (device as DeviceInfo) : { id: state.deviceId, name: state.deviceName };
+        const reportedPlatform = rememberPlatform(json.platform);
+        if (reportedPlatform) state.platform = reportedPlatform;
         enterAuthorized('session');
         return;
       }
@@ -1395,7 +1456,7 @@ export function createClient(options: ClientOptions): Client {
         clientId,
         text,
         source: 'text',
-        autoEnter: Boolean(state.autoEnter),
+        suffix: sendOptions.suffix || state.sendSuffix,
       }),
       auth: true,
     }).then((res) => {
@@ -1486,6 +1547,42 @@ export function createClient(options: ClientOptions): Client {
       notify('failed', { message, after, code });
       play('failed');
       return { ok: false, message, code };
+    });
+  }
+
+  function sendKey(chord: KeyChordPayload): Promise<SendKeyResult> {
+    if (state.phase !== 'authorized' || !deviceToken) {
+      return Promise.resolve({ ok: false, reason: 'unauthorized', code: 'unauthorized' });
+    }
+    const epoch = authEpoch;
+    return api('/api/keys', {
+      method: 'POST',
+      body: JSON.stringify({ key: chord.key, modifiers: chord.modifiers }),
+      auth: true,
+    }).then((res) => {
+      if (epoch !== authEpoch) return { ok: false, reason: 'stale' };
+      if (res.networkError) return { ok: false, reason: 'network', code: 'network' };
+      if (res.status === 401) {
+        handleUnauthorized(null, 'key');
+        return { ok: false, reason: 'unauthorized', code: 'unauthorized' };
+      }
+      const error =
+        res.json && res.json.error && typeof res.json.error === 'object'
+          ? (res.json.error as Record<string, unknown>)
+          : null;
+      if (res.status === 400) {
+        const code = (error && typeof error.code === 'string' && error.code) || 'invalid_request';
+        return { ok: false, reason: code, code };
+      }
+      if (res.status !== 200 || !res.json || typeof res.json.ok !== 'boolean') {
+        return { ok: false, reason: 'server', code: 'server' };
+      }
+      if (res.json.ok === true) return { ok: true };
+      const code =
+        (typeof res.json.code === 'string' && res.json.code) ||
+        (error && typeof error.code === 'string' && error.code) ||
+        'internal';
+      return { ok: false, reason: code, code };
     });
   }
 
@@ -1696,7 +1793,8 @@ export function createClient(options: ClientOptions): Client {
     loadThemes,
     selectTheme,
     setSound,
-    setAutoEnter,
+    setSendSuffix,
+    sendKey,
     play,
     gateKey: () => gateKey(state),
     themeId,

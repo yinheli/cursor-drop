@@ -403,8 +403,8 @@ body {
 .send {
   position: relative;
   flex: none;
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -797,8 +797,8 @@ body {
   }
 
   .send {
-    width: 44px;
-    height: 44px;
+    width: 40px;
+    height: 40px;
   }
 }
 
@@ -1038,4 +1038,41 @@ body {
 .theme-option.is-selected {
   border-color: var(--teal);
   box-shadow: inset 0 0 0 1px var(--teal);
+}
+
+:root {
+  --qb-ink: var(--ink);
+  --qb-muted: var(--muted);
+  --qb-dim: #556e6b;
+  --qb-line: var(--line);
+  --qb-line-strong: rgba(22, 49, 47, .24);
+  --qb-key-bg: rgba(255, 255, 255, .62);
+  --qb-key-ink: var(--ink);
+  --qb-key-soft: var(--muted);
+  --qb-key-shadow: inset 0 1px 0 rgba(255, 255, 255, .8);
+  --qb-key-hover: rgba(30, 111, 103, .45);
+  --qb-accent: var(--teal);
+  --qb-accent-bg: rgba(30, 111, 103, .09);
+  --qb-accent-bg-active: rgba(30, 111, 103, .18);
+  --qb-accent-border: rgba(30, 111, 103, .28);
+  --qb-on-accent: #fff;
+  --qb-danger: var(--coral-deep);
+  --qb-danger-bg: rgba(221, 100, 67, .10);
+  --qb-fade: #edf5f3;
+  --qb-field-bg: rgba(255, 255, 255, .72);
+  --qb-hover-bg: rgba(22, 49, 47, .05);
+  --qb-placeholder: #6a827f;
+  --qb-focus: var(--teal);
+  --qb-focus-ring: rgba(30, 111, 103, .14);
+  --qb-suffix-bg: rgba(255, 255, 255, .55);
+  --qb-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.app-body > .quickbar-wrap {
+  margin: 5px 4px 0;
+}
+
+.dock-top {
+  justify-content: space-between;
+  padding: 1px 3px 4px 1px;
 }

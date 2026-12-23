@@ -11,9 +11,8 @@ export function TopbarControls({
   buttonClassName,
   iconSize = 17,
 }: TopbarControlsProps) {
-  const { state, client, lang, t, setLanguage, openSound, openTheme } = useApp();
+  const { state, lang, t, setLanguage, openSound, openTheme } = useApp();
   const soundOn = state.sound.on;
-  const autoEnter = Boolean(state.autoEnter);
   const soundLabel = soundOn ? t.topbar.soundOn : t.topbar.soundOff;
 
   return (
@@ -79,37 +78,6 @@ export function TopbarControls({
           <path d="M12 20.4c1.4 0 2.4-1 2.4-2.2 0-1.4-1.3-1.7-2.4-1.7-.9 0-1.5-.6-1.5-1.4 0-1.1 1-1.6 2.2-1.6" />
         </svg>
         <span>{t.topbar.theme}</span>
-      </button>
-      <button
-        className={`${buttonClassName} autoenter-btn`}
-        type="button"
-        data-autoenter-toggle
-        aria-pressed={autoEnter ? 'true' : 'false'}
-        aria-label={t.topbar.autoEnterAria(autoEnter)}
-        title={t.topbar.autoEnterTitle(autoEnter)}
-        onClick={() => {
-          const next = !client.getState().autoEnter;
-          client.setAutoEnter(next);
-          client.play('tap');
-        }}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width={iconSize}
-          height={iconSize}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M19 5v6a4 4 0 0 1-4 4H6" />
-          <path d="M9.5 11.5L6 15l3.5 3.5" />
-        </svg>
-        <span data-autoenter-label>
-          {autoEnter ? t.topbar.autoEnterOn : t.topbar.autoEnterOff}
-        </span>
       </button>
       <button
         className={`${buttonClassName} lang-toggle`}
