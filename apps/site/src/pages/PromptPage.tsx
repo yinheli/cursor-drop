@@ -93,30 +93,31 @@ export function PromptPage() {
               <h2 id="manifest-ref-title">{t.manifestTitle}</h2>
               <p dangerouslySetInnerHTML={{ __html: t.manifestLead }} />
             </div>
-            <div
-              className="ref-table-wrap"
-              role="region"
-              aria-label={t.tableAria}
-              tabIndex={0}
-            >
-              <table className="ref-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{t.colField}</th>
-                    <th scope="col">{t.colRequired}</th>
-                    <th scope="col">{t.colConstraint}</th>
-                    <th scope="col">{t.colNote}</th>
+            <div className="ref-table-wrap" role="region" aria-label={t.tableAria}>
+              <table className="ref-table" role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">{t.colField}</th>
+                    <th role="columnheader" scope="col">{t.colRequired}</th>
+                    <th role="columnheader" scope="col">{t.colConstraint}</th>
+                    <th role="columnheader" scope="col">{t.colNote}</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {schemaRows.map((row) => (
-                    <tr key={row.name}>
-                      <td>
+                    <tr key={row.name} role="row">
+                      <td role="cell" data-label={t.colField}>
                         <code>{row.name}</code>
                       </td>
-                      <td>{row.required ? t.yes : t.no}</td>
-                      <td className="ref-constraint">{row.constraint[lang]}</td>
-                      <td>{row.note[lang]}</td>
+                      <td role="cell" data-label={t.colRequired}>
+                        {row.required ? t.yes : t.no}
+                      </td>
+                      <td role="cell" data-label={t.colConstraint} className="ref-constraint">
+                        {row.constraint[lang]}
+                      </td>
+                      <td role="cell" data-label={t.colNote}>
+                        {row.note[lang]}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

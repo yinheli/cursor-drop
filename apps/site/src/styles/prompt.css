@@ -91,6 +91,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   tab-size: 2;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .prompt-shortcard pre:focus-visible { outline-offset: -2px; }
 
@@ -157,11 +159,40 @@
   .prompt-shortcard { max-width: 620px; }
 }
 
+@media (max-width: 860px) {
+  .ref-table-wrap { overflow: visible; border: 0; border-radius: 0; background: transparent; }
+  .ref-table { display: block; width: 100%; min-width: 0; font-size: 13px; }
+  .ref-table thead {
+    position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden;
+    clip: rect(0, 0, 0, 0); white-space: nowrap;
+  }
+  .ref-table tbody { display: grid; gap: 10px; }
+  .ref-table tr {
+    display: block; overflow: hidden;
+    border: 1px solid var(--line); border-radius: 14px; background: #080d0b;
+  }
+  .ref-table td {
+    display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 10px;
+    align-items: start; padding: 10px 12px; border-bottom: 1px solid var(--line);
+    white-space: normal; overflow-wrap: anywhere; word-break: break-word;
+  }
+  .ref-table tr:last-child td { border-bottom: 1px solid var(--line); }
+  .ref-table tr:last-child td:last-child { border-bottom: 0; }
+  .ref-table td::before {
+    content: attr(data-label); color: var(--dim); font-family: var(--mono);
+    font-size: 9.5px; line-height: 1.85; letter-spacing: 0.03em;
+  }
+  .ref-table td:first-child code { white-space: normal; overflow-wrap: anywhere; }
+  .ref-table td:nth-child(2) { white-space: normal; color: var(--muted); }
+  .ref-table td.ref-constraint { min-width: 0; font-size: 11px; line-height: 1.7; }
+}
+
 @media (max-width: 640px) {
   .prompt-hero { padding-top: 34px; }
   .prompt-title { font-size: clamp(34px, 10.4vw, 46px); }
   .prompt-lede { font-size: 15px; }
   .prompt-shortcard { padding: 12px; }
-  .prompt-shortcard pre { padding: 13px 13px; font-size: 12.5px; }
+  .prompt-shortcard pre { max-height: min(52vh, 420px); padding: 13px 13px; font-size: 12.5px; }
   .prompt-actions .btn { flex: 1 1 auto; }
+  .specimen-head span:last-child { white-space: normal; }
 }
