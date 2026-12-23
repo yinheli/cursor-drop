@@ -1,7 +1,7 @@
 {
   "name": "@cursordrop/site",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Official website for 落字 / CursorDrop, built with Vite, React and TypeScript.",
   "type": "module",
   "scripts": {

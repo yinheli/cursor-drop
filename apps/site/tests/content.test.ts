@@ -58,10 +58,10 @@ describe('site content contract', () => {
 
   it('infers release download URLs and Homebrew tap from repo layout and CI', () => {
     expect(SITE.downloads.macos).toBe(
-      'https://github.com/yinheli/cursor-drop/releases/download/v0.1.1/CursorDrop_0.1.1_universal.dmg',
+      'https://github.com/yinheli/cursor-drop/releases/download/v0.1.2/CursorDrop_0.1.2_universal.dmg',
     );
     expect(SITE.downloads.windows).toBe(
-      'https://github.com/yinheli/cursor-drop/releases/download/v0.1.1/cursordrop_0.1.1_x64_en-US.msi',
+      'https://github.com/yinheli/cursor-drop/releases/download/v0.1.2/cursordrop_0.1.2_x64_en-US.msi',
     );
     expect(SITE.downloads.brew).toBe(
       'brew tap yinheli/cursor-drop && brew install --cask cursordrop',
