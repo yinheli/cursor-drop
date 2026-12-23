@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 import { SITE } from '../data/site';
 import { useI18n } from '../i18n/hooks';
@@ -7,10 +7,18 @@ import { detectNavigatorOs, osNoteText, type OsKind } from '../lib/os';
 
 type CopyState = 'idle' | 'ok' | 'fail';
 
+const subscribeOs = () => () => {};
+function clientOs(): OsKind {
+  return detectNavigatorOs();
+}
+function serverOs(): OsKind {
+  return 'other';
+}
+
 export function GetSection() {
   const { lang, copy } = useI18n();
   const t = copy.get;
-  const [os] = useState<OsKind>(() => detectNavigatorOs());
+  const os = useSyncExternalStore(subscribeOs, clientOs, serverOs);
   const [copyState, setCopyState] = useState<CopyState>('idle');
   const codeRef = useRef<HTMLElement>(null);
   const timerRef = useRef<number | null>(null);

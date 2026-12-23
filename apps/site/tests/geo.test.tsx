@@ -9,6 +9,12 @@ import { SITE } from '../src/data/site';
 import { I18nProvider } from '../src/i18n/I18nProvider';
 import { usePageMeta } from '../src/i18n/hooks';
 import { messages } from '../src/i18n/messages';
+import {
+  buildJsonLd,
+  readSiteBuildInfo,
+  renderHeadMetadata,
+  renderSitemap,
+} from '../scripts/lib/site-meta';
 
 const SITE_DIR = path.resolve(import.meta.dir, '..');
 const PUBLIC_DIR = path.join(SITE_DIR, 'public');
@@ -20,6 +26,10 @@ function read(file: string, base = SITE_DIR): string {
 
 function parseHtml(file: string): Document {
   return new DOMParser().parseFromString(read(file), 'text/html');
+}
+
+function parseHtmlString(html: string): Document {
+  return new DOMParser().parseFromString(html, 'text/html');
 }
 
 function metaContent(doc: Document, attr: 'name' | 'property', key: string): string {
@@ -51,6 +61,18 @@ function nodeOfType(
   return node as Record<string, unknown>;
 }
 
+function withoutDates(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutDates);
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .filter(([key]) => key !== 'dateModified')
+        .map(([key, item]) => [key, withoutDates(item)]),
+    );
+  }
+  return value;
+}
+
 afterEach(() => {
   cleanup();
   document.head.innerHTML = '';
@@ -73,7 +95,7 @@ describe('GEO metadata', () => {
       (link) => [link.getAttribute('hreflang'), link.getAttribute('href')],
     );
     expect(alternates).toContainEqual(['zh-CN', SITE_URL]);
-    expect(alternates).toContainEqual(['en', `${SITE_URL}?lang=en`]);
+    expect(alternates).toContainEqual(['en', `${SITE_URL}en/`]);
     expect(alternates).toContainEqual(['x-default', SITE_URL]);
 
     expect(
@@ -107,6 +129,11 @@ describe('GEO metadata', () => {
     expect(
       [...doc.querySelectorAll('link[rel="alternate"][hreflang]')].length,
     ).toBeGreaterThanOrEqual(3);
+    const alternates = [...doc.querySelectorAll('link[rel="alternate"][hreflang]')].map(
+      (link) => [link.getAttribute('hreflang'), link.getAttribute('href')],
+    );
+    expect(alternates).toContainEqual(['zh-CN', `${SITE_URL}prompt.html`]);
+    expect(alternates).toContainEqual(['en', `${SITE_URL}en/prompt.html`]);
   });
 
   it('keeps zh and en titles and descriptions at search-friendly lengths', () => {
@@ -127,6 +154,100 @@ describe('GEO metadata', () => {
         expect(value.length, `${lang}.${key}`).toBeLessThanOrEqual(160);
       }
     }
+  });
+});
+
+describe('generated localized metadata', () => {
+  it('emits self-canonical English pages with matching hreflang and localized JSON-LD', () => {
+    const info = readSiteBuildInfo();
+    expect(info.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(info.dateModified).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+
+    const doc = parseHtmlString(`<head>${renderHeadMetadata('home', 'en', info)}</head>`);
+    expect(doc.querySelector('title')?.textContent).toBe(messages.en.meta.homeTitle);
+    expect(metaContent(doc, 'name', 'description')).toBe(messages.en.meta.homeDescription);
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${SITE_URL}en/`,
+    );
+    expect(metaContent(doc, 'property', 'og:url')).toBe(`${SITE_URL}en/`);
+    expect(metaContent(doc, 'property', 'og:locale')).toBe('en_US');
+    const alternates = [...doc.querySelectorAll('link[rel="alternate"][hreflang]')].map(
+      (link) => [link.getAttribute('hreflang'), link.getAttribute('href')],
+    );
+    expect(alternates).toContainEqual(['zh-CN', SITE_URL]);
+    expect(alternates).toContainEqual(['en', `${SITE_URL}en/`]);
+    expect(alternates).toContainEqual(['x-default', SITE_URL]);
+
+    const graph = jsonLdGraph(doc);
+    const software = nodeOfType(graph, 'SoftwareApplication');
+    expect(software.softwareVersion).toBe(info.version);
+    const webpage = nodeOfType(graph, 'WebPage');
+    expect(webpage.url).toBe(`${SITE_URL}en/`);
+    expect(webpage.inLanguage).toBe('en');
+    const faq = nodeOfType(graph, 'FAQPage');
+    const questions = faq.mainEntity as Array<{
+      name: string;
+      acceptedAnswer: { text: string };
+    }>;
+    expect(questions).toHaveLength(messages.en.faq.items.length);
+    expect(questions.map((question) => question.name)).toEqual(
+      messages.en.faq.items.map((item) => item.q),
+    );
+
+    const promptDoc = parseHtmlString(`<head>${renderHeadMetadata('prompt', 'en', info)}</head>`);
+    expect(promptDoc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(
+      `${SITE_URL}en/prompt.html`,
+    );
+    expect(metaContent(promptDoc, 'property', 'og:url')).toBe(`${SITE_URL}en/prompt.html`);
+    const promptGraph = jsonLdGraph(promptDoc);
+    expect(nodeOfType(promptGraph, 'TechArticle').mainEntityOfPage).toEqual({
+      '@id': `${SITE_URL}en/prompt.html#webpage`,
+    });
+  });
+
+  it('keeps source zh head metadata in sync with generated output', () => {
+    const info = readSiteBuildInfo();
+    for (const [file, page] of [
+      ['index.html', 'home'],
+      ['prompt.html', 'prompt'],
+    ] as const) {
+      const source = parseHtml(file);
+      const generated = parseHtmlString(
+        `<head>${renderHeadMetadata(page, 'zh', info)}</head>`,
+      );
+      expect(source.querySelector('title')?.textContent).toBe(
+        generated.querySelector('title')?.textContent,
+      );
+      expect(metaContent(source, 'name', 'description')).toBe(
+        metaContent(generated, 'name', 'description'),
+      );
+      expect(metaContent(source, 'name', 'keywords')).toBe(
+        metaContent(generated, 'name', 'keywords'),
+      );
+      const links = (doc: Document) =>
+        Object.fromEntries(
+          [...doc.querySelectorAll('link[rel="canonical"], link[rel="alternate"][hreflang]')].map(
+            (link) => [
+              `${link.getAttribute('rel')}|${link.getAttribute('hreflang') ?? ''}`,
+              link.getAttribute('href'),
+            ],
+          ),
+        );
+      expect(links(source)).toEqual(links(generated));
+      expect(withoutDates(jsonLdGraph(source))).toEqual(withoutDates(jsonLdGraph(generated)));
+    }
+  });
+
+  it('keeps zh and en JSON-LD graphs in sync with the page language', () => {
+    const info = readSiteBuildInfo();
+    const zh = buildJsonLd('home', 'zh', info);
+    const en = buildJsonLd('home', 'en', info);
+    const zhGraph = (zh['@graph'] as Array<Record<string, unknown>>) ?? [];
+    const enGraph = (en['@graph'] as Array<Record<string, unknown>>) ?? [];
+    expect(nodeOfType(zhGraph, 'WebPage').inLanguage).toBe('zh-CN');
+    expect(nodeOfType(enGraph, 'WebPage').inLanguage).toBe('en');
+    expect(nodeOfType(zhGraph, 'FAQPage')['@id']).toBe(`${SITE_URL}#faq`);
+    expect(nodeOfType(enGraph, 'FAQPage')['@id']).toBe(`${SITE_URL}en/#faq`);
   });
 });
 
@@ -193,10 +314,14 @@ describe('llms.txt and Markdown dual-stack assets', () => {
     }
     expect(robots).toContain(`Sitemap: ${SITE_URL}sitemap.xml`);
 
-    const sitemap = read('sitemap.xml', PUBLIC_DIR);
+    const info = readSiteBuildInfo();
+    const sitemap = renderSitemap(info);
     expect(sitemap).toContain(`<loc>${SITE_URL}</loc>`);
+    expect(sitemap).toContain(`<loc>${SITE_URL}en/</loc>`);
     expect(sitemap).toContain(`<loc>${SITE_URL}prompt.html</loc>`);
-    expect(sitemap).toContain(`hreflang="en" href="${SITE_URL}?lang=en"`);
+    expect(sitemap).toContain(`<loc>${SITE_URL}en/prompt.html</loc>`);
+    expect(sitemap).toContain(`hreflang="en" href="${SITE_URL}en/"`);
+    expect(sitemap).toContain(`<lastmod>${info.dateModified}</lastmod>`);
 
     const llms = read('llms.txt', PUBLIC_DIR);
     expect(llms.startsWith('# Cursor Drop')).toBe(true);

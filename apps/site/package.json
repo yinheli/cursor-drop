@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "bun --bun vite",
-    "build": "bun run validate && bun --bun tsc --noEmit && bun --bun vite build",
+    "build": "bun run validate && bun --bun tsc --noEmit && bun scripts/build.ts",
     "preview": "bun --bun vite preview",
     "validate": "bun scripts/validate-themes.ts",
     "typecheck": "bun --bun tsc --noEmit",

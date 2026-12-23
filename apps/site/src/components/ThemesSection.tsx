@@ -4,6 +4,7 @@ import type { SiteTheme } from '../types';
 import { getThemeDisplay } from '../data/theme-display';
 import { useI18n } from '../i18n/hooks';
 import { formatMessage } from '../i18n/messages';
+import { siteAssetUrl } from '../lib/sitePaths';
 
 export function ThemesSection({
   themes,
@@ -47,7 +48,7 @@ export function ThemesSection({
             <div className="themes__phone">
               <img
                 key={selected.id}
-                src={selected.previewUrl}
+                src={siteAssetUrl(selected.previewUrl, lang)}
                 width={selected.previewWidth}
                 height={selected.previewHeight}
                 alt={formatMessage(t.previewAlt, {
@@ -77,7 +78,7 @@ export function ThemesSection({
                   >
                     <span className="themes__thumb">
                       <img
-                        src={theme.previewUrl}
+                        src={siteAssetUrl(theme.previewUrl, lang)}
                         width={theme.previewWidth}
                         height={theme.previewHeight}
                         alt=""

@@ -13,10 +13,10 @@ const HOME_LINKS = [
 ] as const;
 
 const PROMPT_LINKS = [
-  ['./index.html#demo', 'demo'],
-  ['./index.html#why', 'why'],
-  ['./index.html#ime', 'ime'],
-  ['./index.html#themes', 'themes'],
+  ['./#demo', 'demo'],
+  ['./#why', 'why'],
+  ['./#ime', 'ime'],
+  ['./#themes', 'themes'],
   ['./prompt.html', 'prompt'],
 ] as const;
 
@@ -24,8 +24,8 @@ export function SiteHeader({ variant }: { variant: 'home' | 'prompt' }) {
   const { lang, copy, toggleLang } = useI18n();
   const isHome = variant === 'home';
   const links = isHome ? HOME_LINKS : PROMPT_LINKS;
-  const homeHref = isHome ? '#top' : './index.html';
-  const downloadHref = isHome ? '#get' : './index.html#get';
+  const homeHref = isHome ? '#top' : './';
+  const downloadHref = isHome ? '#get' : './#get';
   const brandLabel = isHome ? copy.common.brandHomeAria : copy.common.brandPromptAria;
   const targetLang = lang === 'zh' ? 'en' : 'zh';
   const switchLabel = lang === 'zh' ? copy.common.switchToEnglish : copy.common.switchToChinese;

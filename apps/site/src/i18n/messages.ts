@@ -12,6 +12,44 @@ export const zh = {
     promptDescription:
       '落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。',
   },
+  seo: {
+    keywords: {
+      home: '落字, Cursor Drop, CursorDrop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, 剪贴板工具, macOS, Windows, Claude Code',
+      prompt: '落字 Cursor Drop, 主题制作提示词, 手机主题, manifest.json, AI 编程助手, 静态主题, 自定义界面',
+      software: '落字, Cursor Drop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, macOS, Windows',
+    },
+    ogImageAlt: {
+      home: '落字 Cursor Drop — 手机语音输入，文字落进电脑光标',
+      prompt: '落字 Cursor Drop 主题制作提示词',
+    },
+    twitter: {
+      homeDescription:
+        '本地优先的手机到电脑输入工具：手机语音输入法耳语一句，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。无账号、无云端、不录音。',
+      promptDescription:
+        '把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题。',
+    },
+    organizationDescription:
+      '落字 Cursor Drop 是本地优先的手机到电脑输入工具，用手机语音输入法或键盘把文字通过局域网送进 macOS 与 Windows 当前光标。',
+    websiteDescription:
+      '落字 Cursor Drop 官方网站：手机语音输入法耳语一句，整理好的文字直接落进电脑当前光标。',
+    applicationSubCategory: 'Phone-to-computer text input and dictation utility',
+    applicationDescription:
+      '本地优先的手机到电脑输入工具：用手机语音输入法听写或打字，通过局域网把文字直接粘贴到 macOS 或 Windows 当前聚焦光标。手机端无需安装 App，无账号、无云端、无遥测、不录音。',
+    featureList: [
+      '手机浏览器扫码配对，手机端无需安装 App 或注册账号',
+      '配合手机语音输入法听写，电脑端不需要麦克风，落字不录音',
+      '局域网直连，把文字粘贴到 macOS 与 Windows 当前聚焦光标',
+      '粘贴成功后可附加回车或 Option/Alt+Enter，也可用快捷条一键发送组合键或把常用语句填入输入框，失败时如实报告原因并可重试',
+      '五套内置中英双语主题，支持纯静态自定义主题',
+      '本地消息历史，支持编辑、重发、重试与单条删除',
+      '本地优先：无账号、无云端、无公网中继、无遥测',
+    ],
+    audienceType: 'macOS and Windows users who want local phone-to-computer text input',
+    articleDescription:
+      '把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题，并按 JSON Schema 校验 manifest。',
+    articleSection: 'Theme authoring',
+    breadcrumbPrompt: '主题制作提示词',
+  },
   common: {
     brandPrimary: '落字',
     brandSecondary: 'Cursor Drop',
@@ -418,6 +456,44 @@ export const en: Messages = {
     promptTitle: 'Cursor Drop theme prompt — let AI build a phone theme',
     promptDescription:
       'Cursor Drop theme prompt for AI coding assistants: manifest fields, APIs, offline rules, UI requirements, and a self-test checklist to build a phone theme.',
+  },
+  seo: {
+    keywords: {
+      home: 'Cursor Drop, CursorDrop, phone voice input, phone to computer input, LAN input, voice dictation, clipboard tool, macOS, Windows, Claude Code',
+      prompt: 'Cursor Drop, theme authoring prompt, phone theme, manifest.json, AI coding assistant, static theme, custom interface',
+      software: 'Cursor Drop, phone voice input, phone to computer input, LAN input, voice dictation, macOS, Windows',
+    },
+    ogImageAlt: {
+      home: 'Cursor Drop — phone voice input lands at your computer’s cursor',
+      prompt: 'Cursor Drop theme authoring prompt',
+    },
+    twitter: {
+      homeDescription:
+        'A local-first phone-to-computer input tool: whisper with your phone voice input and land the tidied text at the cursor on macOS and Windows over your LAN. No account, cloud, or recording.',
+      promptDescription:
+        'Hand the short prompt to an AI coding assistant — it reads the full theme spec on GitHub and builds a self-contained, offline Cursor Drop phone theme.',
+    },
+    organizationDescription:
+      'Cursor Drop is a local-first phone-to-computer input tool that sends text from phone voice input or typing straight to the focused cursor on macOS and Windows over your local network.',
+    websiteDescription:
+      'Cursor Drop official site: whisper a line with your phone voice input and land the tidied text at your computer’s cursor.',
+    applicationSubCategory: 'Phone-to-computer text input and dictation utility',
+    applicationDescription:
+      'Local-first phone-to-computer input tool: dictate or type with phone voice input and paste text straight into the focused cursor on macOS or Windows over your LAN. No phone app, account, cloud, or telemetry.',
+    featureList: [
+      'Pair by scanning a QR code in the phone browser — no phone app to install and no account to register',
+      'Dictate with your phone voice input; no microphone needed on the computer, and Cursor Drop never records audio',
+      'Direct LAN connection pastes text at the focused cursor on macOS and Windows',
+      'Optionally follow a successful paste with Enter or Option/Alt+Enter, or use the quick bar to send key combos or fill the input with saved phrases; failures are reported honestly and can be retried',
+      'Five built-in bilingual themes plus static custom themes',
+      'Local message history with edit, resend, retry, and single-message delete',
+      'Local-first: no account, cloud, public relay, or telemetry',
+    ],
+    audienceType: 'macOS and Windows users who want local phone-to-computer text input',
+    articleDescription:
+      'Hand the short prompt to an AI coding assistant; it reads the full theme spec on GitHub, builds a self-contained offline Cursor Drop phone theme, and validates the manifest against the JSON Schema.',
+    articleSection: 'Theme authoring',
+    breadcrumbPrompt: 'Theme prompt',
   },
   common: {
     brandPrimary: 'Cursor Drop',

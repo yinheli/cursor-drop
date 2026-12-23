@@ -5,20 +5,24 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#050807" />
-    <title>落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题</title>
-    <meta
-      name="description"
-      content="落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。"
+    <script>
+      document.documentElement.classList.add('js');
+    </script>
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7.5' fill='%230b110f'/%3E%3Cg transform='translate(16 16) scale(.9) translate(-16 -16)'%3E%3Cpath d='M9.4 6.6h8.2M13.5 6.6v18.8M9.4 25.4h8.2' fill='none' stroke='%23f6f3ea' stroke-width='2.65' stroke-linecap='round'/%3E%3Ccircle cx='23.9' cy='22.3' r='3.2' fill='%23b8f56a'/%3E%3C/g%3E%3C/svg%3E"
     />
+    <!-- seo:start -->
+    <title>落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题</title>
+    <meta name="description" content="落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。" />
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="author" content="yinheli" />
-    <meta
-      name="keywords"
-      content="落字 Cursor Drop, 主题制作提示词, 手机主题, manifest.json, AI 编程助手, 静态主题, 自定义界面"
-    />
+    <meta name="keywords" content="落字 Cursor Drop, 主题制作提示词, 手机主题, manifest.json, AI 编程助手, 静态主题, 自定义界面" />
     <link rel="canonical" href="https://yinheli.com/cursor-drop/prompt.html" />
     <link rel="alternate" hreflang="zh-CN" href="https://yinheli.com/cursor-drop/prompt.html" />
-    <link rel="alternate" hreflang="en" href="https://yinheli.com/cursor-drop/prompt.html?lang=en" />
+    <link rel="alternate" hreflang="en" href="https://yinheli.com/cursor-drop/en/prompt.html" />
     <link rel="alternate" hreflang="x-default" href="https://yinheli.com/cursor-drop/prompt.html" />
     <link rel="alternate" type="text/markdown" href="https://yinheli.com/cursor-drop/prompt.md" title="Markdown" />
     <meta property="og:type" content="article" />
@@ -26,10 +30,7 @@
     <meta property="og:locale" content="zh_CN" />
     <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:title" content="落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题" />
-    <meta
-      property="og:description"
-      content="落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。"
-    />
+    <meta property="og:description" content="落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。" />
     <meta property="og:url" content="https://yinheli.com/cursor-drop/prompt.html" />
     <meta property="og:image" content="https://yinheli.com/cursor-drop/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -38,106 +39,129 @@
     <meta property="og:image:alt" content="落字 Cursor Drop 主题制作提示词" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题" />
-    <meta
-      name="twitter:description"
-      content="把短提示词交给 AI 编程助手，读取 GitHub 上的完整规范，制作自包含、离线可用的落字手机主题。"
-    />
+    <meta name="twitter:description" content="把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题。" />
     <meta name="twitter:image" content="https://yinheli.com/cursor-drop/og-image.png" />
     <meta name="twitter:image:alt" content="落字 Cursor Drop 主题制作提示词" />
-    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
-    <link
-      rel="icon"
-      type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7.5' fill='%230b110f'/%3E%3Cg transform='translate(16 16) scale(.9) translate(-16 -16)'%3E%3Cpath d='M9.4 6.6h8.2M13.5 6.6v18.8M9.4 25.4h8.2' fill='none' stroke='%23f6f3ea' stroke-width='2.65' stroke-linecap='round'/%3E%3Ccircle cx='23.9' cy='22.3' r='3.2' fill='%23b8f56a'/%3E%3C/g%3E%3C/svg%3E"
-    />
-    <script>
-      document.documentElement.classList.add('js');
-    </script>
     <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "Organization",
-            "@id": "https://yinheli.com/cursor-drop/#organization",
-            "name": "落字 Cursor Drop",
-            "alternateName": ["Cursor Drop", "落字", "CursorDrop"],
-            "url": "https://yinheli.com/cursor-drop/",
-            "logo": {
-              "@type": "ImageObject",
-              "url": "https://yinheli.com/cursor-drop/icon-512.png",
-              "width": 512,
-              "height": 512
-            },
-            "sameAs": ["https://github.com/yinheli/cursor-drop"]
-          },
-          {
-            "@type": "WebSite",
-            "@id": "https://yinheli.com/cursor-drop/#website",
-            "url": "https://yinheli.com/cursor-drop/",
-            "name": "落字 Cursor Drop",
-            "inLanguage": ["zh-CN", "en"],
-            "publisher": { "@id": "https://yinheli.com/cursor-drop/#organization" }
-          },
-          {
-            "@type": "WebPage",
-            "@id": "https://yinheli.com/cursor-drop/prompt.html#webpage",
-            "url": "https://yinheli.com/cursor-drop/prompt.html",
-            "name": "落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题",
-            "description": "落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。",
-            "isPartOf": { "@id": "https://yinheli.com/cursor-drop/#website" },
-            "primaryImageOfPage": {
-              "@type": "ImageObject",
-              "url": "https://yinheli.com/cursor-drop/og-image.png",
-              "width": 1200,
-              "height": 630
-            },
-            "inLanguage": ["zh-CN", "en"],
-            "dateModified": "2026-12-23",
-            "breadcrumb": { "@id": "https://yinheli.com/cursor-drop/prompt.html#breadcrumb" }
-          },
-          {
-            "@type": "BreadcrumbList",
-            "@id": "https://yinheli.com/cursor-drop/prompt.html#breadcrumb",
-            "itemListElement": [
-              {
-                "@type": "ListItem",
-                "position": 1,
-                "name": "落字 Cursor Drop",
-                "item": "https://yinheli.com/cursor-drop/"
-              },
-              {
-                "@type": "ListItem",
-                "position": 2,
-                "name": "主题制作提示词",
-                "item": "https://yinheli.com/cursor-drop/prompt.html"
-              }
-            ]
-          },
-          {
-            "@type": "TechArticle",
-            "@id": "https://yinheli.com/cursor-drop/prompt.html#article",
-            "headline": "落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题",
-            "description": "把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题，并按 JSON Schema 校验 manifest。",
-            "articleSection": "Theme authoring",
-            "inLanguage": ["zh-CN", "en"],
-            "dateModified": "2026-12-23",
-            "author": { "@id": "https://yinheli.com/cursor-drop/#organization" },
-            "publisher": { "@id": "https://yinheli.com/cursor-drop/#organization" },
-            "mainEntityOfPage": { "@id": "https://yinheli.com/cursor-drop/prompt.html#webpage" },
-            "about": {
-              "@type": "SoftwareApplication",
-              "name": "落字 Cursor Drop",
-              "url": "https://yinheli.com/cursor-drop/"
-            },
-            "keywords": "落字 Cursor Drop, 主题制作提示词, manifest.json, 手机主题, AI 编程助手, 静态主题"
-          }
-        ]
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://yinheli.com/cursor-drop/#organization",
+      "name": "落字 Cursor Drop",
+      "alternateName": [
+        "Cursor Drop",
+        "落字",
+        "CursorDrop"
+      ],
+      "url": "https://yinheli.com/cursor-drop/",
+      "logo": {
+        "@type": "ImageObject",
+        "url": "https://yinheli.com/cursor-drop/icon-512.png",
+        "width": 512,
+        "height": 512
+      },
+      "image": "https://yinheli.com/cursor-drop/og-image.png",
+      "description": "落字 Cursor Drop 是本地优先的手机到电脑输入工具，用手机语音输入法或键盘把文字通过局域网送进 macOS 与 Windows 当前光标。",
+      "sameAs": [
+        "https://github.com/yinheli/cursor-drop"
+      ],
+      "founder": {
+        "@type": "Person",
+        "name": "yinheli",
+        "url": "https://github.com/yinheli"
       }
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://yinheli.com/cursor-drop/#website",
+      "url": "https://yinheli.com/cursor-drop/",
+      "name": "落字 Cursor Drop",
+      "alternateName": [
+        "Cursor Drop",
+        "落字",
+        "CursorDrop"
+      ],
+      "description": "落字 Cursor Drop 官方网站：手机语音输入法耳语一句，整理好的文字直接落进电脑当前光标。",
+      "inLanguage": [
+        "zh-CN",
+        "en"
+      ],
+      "publisher": {
+        "@id": "https://yinheli.com/cursor-drop/#organization"
+      }
+    },
+    {
+      "@type": "WebPage",
+      "@id": "https://yinheli.com/cursor-drop/prompt.html#webpage",
+      "url": "https://yinheli.com/cursor-drop/prompt.html",
+      "name": "落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题",
+      "description": "落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。",
+      "isPartOf": {
+        "@id": "https://yinheli.com/cursor-drop/#website"
+      },
+      "primaryImageOfPage": {
+        "@type": "ImageObject",
+        "url": "https://yinheli.com/cursor-drop/og-image.png",
+        "width": 1200,
+        "height": 630
+      },
+      "inLanguage": "zh-CN",
+      "dateModified": "2026-12-23",
+      "breadcrumb": {
+        "@id": "https://yinheli.com/cursor-drop/prompt.html#breadcrumb"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "@id": "https://yinheli.com/cursor-drop/prompt.html#breadcrumb",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "落字 Cursor Drop",
+          "item": "https://yinheli.com/cursor-drop/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "主题制作提示词",
+          "item": "https://yinheli.com/cursor-drop/prompt.html"
+        }
+      ]
+    },
+    {
+      "@type": "TechArticle",
+      "@id": "https://yinheli.com/cursor-drop/prompt.html#article",
+      "headline": "落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题",
+      "description": "把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题，并按 JSON Schema 校验 manifest。",
+      "articleSection": "Theme authoring",
+      "inLanguage": "zh-CN",
+      "dateModified": "2026-12-23",
+      "author": {
+        "@id": "https://yinheli.com/cursor-drop/#organization"
+      },
+      "publisher": {
+        "@id": "https://yinheli.com/cursor-drop/#organization"
+      },
+      "mainEntityOfPage": {
+        "@id": "https://yinheli.com/cursor-drop/prompt.html#webpage"
+      },
+      "about": {
+        "@type": "SoftwareApplication",
+        "name": "落字 Cursor Drop",
+        "url": "https://yinheli.com/cursor-drop/"
+      },
+      "keywords": "落字 Cursor Drop, 主题制作提示词, 手机主题, manifest.json, AI 编程助手, 静态主题, 自定义界面"
+    }
+  ]
+}
     </script>
+    <!-- seo:end -->
   </head>
   <body>
-    <div id="root">
+    <div id="root"><!-- app:start -->
       <main class="seo-fallback" aria-label="落字 Cursor Drop 主题制作提示词">
         <p><strong>落字 Cursor Drop</strong> · 主题制作</p>
         <h1>落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题</h1>
@@ -146,11 +170,11 @@
         </p>
         <p>
           <a href="https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md">GitHub 原始规范</a> ·
-          <a href="./index.html">返回首页</a> ·
+          <a href="./">返回首页</a> ·
           <a href="./prompt.md">Markdown 版</a>
         </p>
       </main>
-    </div>
+    <!-- app:end --></div>
     <script type="module" src="./src/prompt-main.tsx"></script>
   </body>
 </html>

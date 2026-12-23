@@ -13,7 +13,7 @@ type CopyState = 'idle' | 'ok' | 'fail';
 export function PromptPage() {
   const { lang, copy } = useI18n();
   const t = copy.prompt;
-  usePageMeta(copy.meta.promptTitle, copy.meta.promptDescription, lang);
+  usePageMeta(copy.meta.promptTitle, copy.meta.promptDescription, lang, 'prompt');
 
   const { schemaRows } = siteContent;
   const prompt = getShortThemePrompt(lang);

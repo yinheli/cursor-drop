@@ -12,6 +12,7 @@ import {
   loadSiteContent,
   type SiteContentBundle,
 } from './lib/site-content.ts';
+import { readSiteBuildInfo, renderSitemap } from './lib/site-meta.ts';
 import type { SiteContent } from '../src/types';
 
 export const VIRTUAL_SITE_CONTENT_ID = 'virtual:site-content';
@@ -43,6 +44,7 @@ function payloadOf(bundle: SiteContentBundle): SiteContent {
 
 export function siteContentPlugin(): Plugin {
   let bundle: SiteContentBundle = loadSiteContent();
+  let isSsr = false;
 
   const watchedFiles = (): string[] => [
     PROMPT_PATH,
@@ -61,8 +63,9 @@ export function siteContentPlugin(): Plugin {
     name: 'cursordrop-site-content',
     enforce: 'pre',
 
-    configResolved() {
+    configResolved(config) {
       bundle = loadSiteContent();
+      isSsr = Boolean(config.build.ssr);
     },
 
     resolveId(id) {
@@ -102,6 +105,24 @@ export function siteContentPlugin(): Plugin {
           return;
         }
 
+        // Dev only: English pages are prerendered at build time; keep dev refreshes
+        // working by routing them through the language override on the root page.
+        if (pathname === '/en' || pathname === '/en/' || pathname === '/en/index.html') {
+          res.writeHead(302, { Location: '/?lang=en' });
+          res.end();
+          return;
+        }
+        if (pathname === '/en/prompt.html') {
+          res.writeHead(302, { Location: '/prompt.html?lang=en' });
+          res.end();
+          return;
+        }
+
+        if (pathname === '/sitemap.xml') {
+          send(res, 200, 'application/xml; charset=utf-8', renderSitemap(readSiteBuildInfo()));
+          return;
+        }
+
         if (pathname === '/themes.json') {
           send(res, 200, 'application/json; charset=utf-8', bundle.themesJson);
           return;
@@ -133,6 +154,7 @@ export function siteContentPlugin(): Plugin {
     },
 
     generateBundle() {
+      if (isSsr) return;
       this.emitFile({
         type: 'asset',
         fileName: 'themes.json',

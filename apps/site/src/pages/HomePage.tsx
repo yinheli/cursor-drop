@@ -17,7 +17,7 @@ import { GetSection } from '../components/GetSection';
 
 export function HomePage() {
   const { lang, copy } = useI18n();
-  usePageMeta(copy.meta.homeTitle, copy.meta.homeDescription, lang);
+  usePageMeta(copy.meta.homeTitle, copy.meta.homeDescription, lang, 'home');
 
   return (
     <>

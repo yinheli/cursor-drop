@@ -1,10 +1,11 @@
 import { SITE } from '../data/site';
 import { useI18n } from '../i18n/hooks';
+import { siteAssetUrl } from '../lib/sitePaths';
 
 export function SiteFooter({ variant }: { variant: 'home' | 'prompt' }) {
-  const { copy } = useI18n();
+  const { lang, copy } = useI18n();
   const isHome = variant === 'home';
-  const homeHref = (hash: string) => (isHome ? hash : `./index.html${hash}`);
+  const homeHref = (hash: string) => (isHome ? hash : `./${hash}`);
 
   return (
     <footer className="footer">
@@ -24,7 +25,7 @@ export function SiteFooter({ variant }: { variant: 'home' | 'prompt' }) {
         </nav>
         <span className="footer__small">
           MIT OR Apache-2.0 ·{' '}
-          <a href="./assets/fonts/OFL-familjen-grotesk.txt" target="_blank" rel="noreferrer">
+          <a href={siteAssetUrl('assets/fonts/OFL-familjen-grotesk.txt', lang)} target="_blank" rel="noreferrer">
             {copy.footer.fontLink}
           </a>
         </span>
