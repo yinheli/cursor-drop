@@ -8,6 +8,7 @@ One folder named `<id>` (the manifest `id`): required `manifest.json`, `index.ht
 
 - Relative paths only (`./style.css`); no leading `/`, `..`, `\`, control chars, `:`, hidden segments (`.` prefix), or symlinks.
 - Offline: no external requests or remote assets; static files are public, so no tokens or private data.
+- Security (enforced by the host's CSP): all scripts must be external relative files (for example `./app.js`); inline `<script>` blocks and inline event handlers (`onclick=...`) are blocked by `script-src 'self'`. Never use `eval`, `new Function`, or write untrusted text with `innerHTML`/`outerHTML`/`insertAdjacentHTML` — render message/history text with `textContent` or strict HTML escaping. Make no cross-origin requests (`fetch`, XHR, WebSocket, `sendBeacon`, `new Image`, `<img>`, `<link>`, CSS `url()`): only same-origin relative paths and inline `data:` images/icons are allowed. Read/write only the documented localStorage keys; never print tokens or message text to the console, title, URL, or external requests. The host serves themes with: `default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`. Inline style attributes are allowed; inline scripts are not.
 - `preview.png`: valid PNG, real first-screen screenshot; recommended 780×1688 (2× 390×844).
 - Install under `<data dir>/themes/<id>/`: macOS `~/Library/Application Support/io.github.yinheli.cursordrop/themes/<id>/`; Windows `%APPDATA%\io.github.yinheli.cursordrop\themes\<id>\`. Rescan happens on startup/panel open; invalid themes are skipped. Keep third-party licenses; state `author`/`license` truthfully.
 
@@ -78,6 +79,7 @@ Verify before delivering; report anything unverifiable:
 - [ ] Themes/suffix/quick bar: `GET /api/themes` list + current marker; selection applies immediately and reloads keeping draft/tokens/pairing; current closes only; overlay errors/retry/401; send suffix defaults to `none`, persists in `cursordrop.sendSuffix`, is sent on every request as `suffix`, and shows state at 320; quick bar keys/templates behave as above, edits persist only in `cursordrop.quickActions`, reorder works by drag and keyboard; no 320 overflow.
 - [ ] Responsive/a11y: no horizontal scroll 320/360/390; first-screen send 390×844; targets ≥44px, input ≥16px; labels/focus/keyboard/live regions/reduced motion; contrast ≥4.5:1; non-color state; overlay usable at 320×568.
 - [ ] Privacy/preview: no tokens/text/clipboard in console/title/URLs/external requests; `preview.png` real capture.
+- [ ] Security/CSP: no external URLs or cross-origin requests (`fetch`, XHR, WebSocket, `sendBeacon`, `new Image`, remote `<img>`/`<link>`/CSS `url()`), no `eval`/`new Function`, no unescaped `innerHTML`/`outerHTML`/`insertAdjacentHTML`, no inline `<script>` or inline event handlers; all scripts are external relative files; only documented localStorage keys are used; no tokens/message text in console, title, URL, or storage keys other than those documented; the page works under the host CSP above.
 
 ## 6. Output
 

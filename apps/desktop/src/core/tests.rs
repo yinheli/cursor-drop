@@ -458,7 +458,8 @@ fn delete_message(port: u16, token: &str, id: &str) -> HttpResponse {
 }
 
 fn pair_and_approve(env: &TestEnv, device_id: &str, name: &str) -> String {
-    let response = pair_request(env.port, TEST_PAIR_TOKEN, device_id, name);
+    let pair_token = env.backend.snapshot().pair_token;
+    let response = pair_request(env.port, &pair_token, device_id, name);
     assert_eq!(response.status, 200, "{}", response.body_string());
     let body = response.json();
     let request_id = body["requestId"].as_str().unwrap().to_string();
@@ -720,6 +721,200 @@ fn pairing_remember_off_uses_ephemeral_session() {
         json!({"clientId": "c-after", "text": "should fail"}),
     );
     assert_eq!(rejected.status, 401);
+}
+
+#[test]
+fn pair_token_rotates_after_approval_only() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+
+    let pending = pair_request(env.port, TEST_PAIR_TOKEN, "device-rotate-1", "Rotate Phone");
+    assert_eq!(pending.status, 200);
+    let request_id = pending.json()["requestId"].as_str().unwrap().to_string();
+    env.backend.resolve_pending(&request_id, false);
+    assert_eq!(env.backend.snapshot().pair_token, TEST_PAIR_TOKEN);
+
+    let pending = pair_request(env.port, TEST_PAIR_TOKEN, "device-rotate-2", "Rotate Phone");
+    assert_eq!(pending.status, 200);
+    let request_id = pending.json()["requestId"].as_str().unwrap().to_string();
+    env.backend.resolve_pending(&request_id, true);
+    let rotated = env.backend.snapshot().pair_token;
+    assert_ne!(rotated, TEST_PAIR_TOKEN);
+    assert!(rotated.len() >= 22);
+    assert_eq!(read_config(&temp.0)["pairToken"], rotated);
+
+    let old_token = pair_request(env.port, TEST_PAIR_TOKEN, "device-rotate-3", "Old QR");
+    assert_eq!(old_token.status, 403);
+    assert_eq!(old_token.json()["error"]["code"], "invalid_pair_token");
+
+    let new_token = pair_request(env.port, &rotated, "device-rotate-3", "New QR");
+    assert_eq!(new_token.status, 200);
+    let new_request_id = new_token.json()["requestId"].as_str().unwrap().to_string();
+    env.backend.resolve_pending(&new_request_id, true);
+    assert_ne!(env.backend.snapshot().pair_token, rotated);
+}
+
+#[test]
+fn pending_requests_expire_after_ttl() {
+    let temp = temp_dir();
+    let env = TestEnv::new_with_ttl(&temp.0, free_port(), Duration::from_millis(400));
+    let response = pair_request(env.port, TEST_PAIR_TOKEN, "device-expire-1", "Expire Phone");
+    assert_eq!(response.status, 200);
+    let request_id = response.json()["requestId"].as_str().unwrap().to_string();
+    assert_eq!(env.backend.snapshot().pending.len(), 1);
+
+    std::thread::sleep(Duration::from_millis(900));
+    assert_eq!(
+        pair_status(env.port, &request_id).json(),
+        json!({"status": "expired"})
+    );
+    assert!(env.backend.snapshot().pending.is_empty());
+    assert_eq!(env.backend.snapshot().pair_token, TEST_PAIR_TOKEN);
+
+    let retry = pair_request(env.port, TEST_PAIR_TOKEN, "device-expire-2", "Expire Phone");
+    assert_eq!(retry.status, 200);
+}
+
+#[test]
+fn expired_pending_requests_release_the_pending_cap() {
+    let temp = temp_dir();
+    let env = TestEnv::new_with_ttl(&temp.0, free_port(), Duration::from_millis(1_000));
+    for index in 0..32 {
+        let response = pair_request(
+            env.port,
+            TEST_PAIR_TOKEN,
+            &format!("device-cap-exp-{index:02}"),
+            "Cap Phone",
+        );
+        assert_eq!(response.status, 200);
+    }
+    let extra = pair_request(env.port, TEST_PAIR_TOKEN, "device-cap-exp-over", "Too Many");
+    assert_eq!(extra.status, 429);
+
+    std::thread::sleep(Duration::from_millis(1_500));
+    let after_expiry = pair_request(
+        env.port,
+        TEST_PAIR_TOKEN,
+        "device-cap-exp-over",
+        "After Expiry",
+    );
+    assert_eq!(after_expiry.status, 200);
+    assert_eq!(env.backend.snapshot().pending.len(), 1);
+}
+
+#[test]
+fn resolving_an_expired_pending_request_issues_nothing() {
+    let temp = temp_dir();
+    let env = TestEnv::new_with_ttl(&temp.0, free_port(), Duration::from_millis(400));
+    let response = pair_request(
+        env.port,
+        TEST_PAIR_TOKEN,
+        "device-resolve-exp",
+        "Late Phone",
+    );
+    assert_eq!(response.status, 200);
+    let request_id = response.json()["requestId"].as_str().unwrap().to_string();
+
+    std::thread::sleep(Duration::from_millis(900));
+    // Call resolve_pending directly before any snapshot/pair_status prunes the entry.
+    env.backend.resolve_pending(&request_id, true);
+
+    assert!(env.backend.snapshot().pending.is_empty());
+    assert!(env.backend.snapshot().devices.is_empty());
+    assert_eq!(env.backend.snapshot().pair_token, TEST_PAIR_TOKEN);
+    assert_eq!(
+        pair_status(env.port, &request_id).json(),
+        json!({"status": "expired"})
+    );
+}
+
+#[test]
+fn inactive_remembered_devices_expire_and_are_removed() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-idle-1", "Idle Phone");
+    assert_eq!(session(env.port, &token).status, 200);
+
+    {
+        let mut state = super::lock_state(&env.backend.inner);
+        state.device_idle_timeout_ms = 100;
+        let device = &mut state.config.devices[0];
+        device.last_seen_ms = super::config::now_epoch_ms().saturating_sub(1_000);
+    }
+
+    let expired = session(env.port, &token);
+    assert_eq!(expired.status, 401);
+    assert_eq!(expired.json()["error"]["code"], "unauthorized");
+    assert!(env.backend.snapshot().devices.is_empty());
+    assert!(
+        read_config(&temp.0)["devices"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[test]
+fn inactive_ephemeral_sessions_expire_and_hide_from_snapshot() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    env.backend.set_remember_devices(false);
+    let pending = pair_request(env.port, TEST_PAIR_TOKEN, "device-ephem-idle", "Temp Idle");
+    let request_id = pending.json()["requestId"].as_str().unwrap().to_string();
+    env.backend.resolve_pending(&request_id, true);
+    let token = pair_status(env.port, &request_id).json()["deviceToken"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert_eq!(env.backend.snapshot().devices.len(), 1);
+
+    {
+        let mut state = super::lock_state(&env.backend.inner);
+        state.device_idle_timeout_ms = 100;
+        let session = state.ephemeral.values_mut().next().unwrap();
+        session.last_seen_ms = super::config::now_epoch_ms().saturating_sub(1_000);
+    }
+    assert!(env.backend.snapshot().devices.is_empty());
+
+    let rejected = post_message(
+        env.port,
+        &token,
+        json!({"clientId": "c-ephem-idle", "text": "too late"}),
+    );
+    assert_eq!(rejected.status, 401);
+    assert_eq!(rejected.json()["error"]["code"], "unauthorized");
+    assert!(env.backend.snapshot().devices.is_empty());
+}
+
+#[test]
+fn startup_removes_inactive_remembered_devices() {
+    let temp = temp_dir();
+    let port = free_port();
+    let old = super::config::now_epoch_ms().saturating_sub(super::DEVICE_IDLE_TIMEOUT_MS + 60_000);
+    fs::write(
+        temp.0.join("config.json"),
+        serde_json::to_vec_pretty(&json!({
+            "pairToken": TEST_PAIR_TOKEN,
+            "port": port,
+            "devices": [{
+                "id": "device-old-1",
+                "name": "Old Phone",
+                "ip": "127.0.0.1",
+                "lastSeenMs": old,
+                "token": "dt_old_token"
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let env = TestEnv::existing(&temp.0);
+    assert!(env.backend.snapshot().devices.is_empty());
+    assert!(
+        read_config(&temp.0)["devices"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -1689,7 +1884,8 @@ fn state_persists_across_restart() {
     let env2 = TestEnv::existing(&temp.0);
     let snapshot = env2.backend.snapshot();
     assert_eq!(snapshot.port, new_port);
-    assert_eq!(snapshot.pair_token, TEST_PAIR_TOKEN);
+    assert_ne!(snapshot.pair_token, TEST_PAIR_TOKEN);
+    assert_eq!(read_config(&temp.0)["pairToken"], snapshot.pair_token);
     assert_eq!(snapshot.language, Lang::En);
     assert_eq!(snapshot.devices.len(), 1);
     assert_eq!(snapshot.devices[0].id, "device-persist-1");
@@ -2054,6 +2250,12 @@ fn themes_validation_selection_serving_and_traversal() {
             .starts_with("text/html")
     );
     assert_eq!(index.header("cache-control"), Some("no-store"));
+    assert_eq!(index.header("x-frame-options"), Some("DENY"));
+    assert_eq!(index.header("referrer-policy"), Some("no-referrer"));
+    assert_eq!(
+        index.header("content-security-policy"),
+        Some(super::server::THEME_CSP)
+    );
     assert!(index.body_string().contains("demo-theme"));
 
     let index_file = request(env.port, "GET", "/index.html", &[], None);
@@ -2068,6 +2270,7 @@ fn themes_validation_selection_serving_and_traversal() {
             .starts_with("text/css")
     );
     assert_eq!(css.header("cache-control"), Some("no-cache"));
+    assert!(css.header("content-security-policy").is_some());
     assert!(css.body_string().contains("demo-theme"));
 
     let js = request(env.port, "GET", "/assets/app.js", &[], None);

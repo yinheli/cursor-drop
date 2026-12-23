@@ -27,6 +27,7 @@ pub(crate) struct StoredDevice {
     pub(crate) name: String,
     pub(crate) ip: String,
     pub(crate) last_seen_ms: u64,
+    pub(crate) last_seen_persisted_ms: u64,
     pub(crate) token: String,
 }
 

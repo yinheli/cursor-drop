@@ -32,6 +32,11 @@ pub const APP_ID: &str = "io.github.yinheli.cursordrop";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const DEFAULT_PORT: u16 = 8787;
 pub const DEFAULT_THEME_ID: &str = "yehang";
+pub(crate) const DEVICE_IDLE_TIMEOUT_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+
+pub(crate) fn device_idle_expired(last_seen_ms: u64, now_ms: u64, timeout_ms: u64) -> bool {
+    last_seen_ms != 0 && now_ms.saturating_sub(last_seen_ms) > timeout_ms
+}
 
 pub(crate) fn platform_name() -> &'static str {
     #[cfg(target_os = "macos")]
@@ -282,6 +287,7 @@ pub(crate) struct State {
     pub(crate) pending: Vec<PendingRequest>,
     pub(crate) resolved: HashMap<String, ResolvedPair>,
     pub(crate) ephemeral: HashMap<String, EphemeralSession>,
+    pub(crate) device_idle_timeout_ms: u64,
     pub(crate) paste_status: PasteStatus,
     pub(crate) autostart: bool,
     pub(crate) service_running: bool,
@@ -302,6 +308,7 @@ pub(crate) struct Inner {
     pub(crate) autostart: Arc<dyn system::Autostart>,
     pub(crate) paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
     pub(crate) resolved_ttl: Duration,
+    pub(crate) pending_ttl: Duration,
     pub(crate) send_gate: Arc<tokio::sync::Semaphore>,
     pub(crate) server_task: Mutex<Option<server::ServerHandle>>,
     pub(crate) port_lock: Mutex<()>,
@@ -353,6 +360,25 @@ pub(crate) fn wake(inner: &Inner) {
     if let Some(callback) = callback {
         callback();
     }
+}
+
+/// Removes pending pairing requests older than `pending_ttl`, notifying the UI/listeners
+/// when anything was dropped. Returns whether at least one request expired.
+pub(crate) fn prune_expired_pending(inner: &Inner) -> bool {
+    let now_ms = config::now_epoch_ms();
+    let ttl_ms = u64::try_from(inner.pending_ttl.as_millis()).unwrap_or(u64::MAX);
+    let removed = {
+        let mut state = lock_state(inner);
+        let before = state.pending.len();
+        state
+            .pending
+            .retain(|request| now_ms.saturating_sub(request.created_at_ms) < ttl_ms);
+        before != state.pending.len()
+    };
+    if removed {
+        wake(inner);
+    }
+    removed
 }
 
 pub(crate) fn persist_config(inner: &Inner) {
@@ -546,6 +572,15 @@ impl Backend {
             }
         }
 
+        let now_ms = config::now_epoch_ms();
+        let devices_before = config.devices.len();
+        config.devices.retain(|device| {
+            !device_idle_expired(device.last_seen_ms, now_ms, DEVICE_IDLE_TIMEOUT_MS)
+        });
+        if config.devices.len() != devices_before {
+            config_dirty = true;
+        }
+
         let interfaces = net::scan_interfaces();
         if !interfaces
             .iter()
@@ -602,6 +637,7 @@ impl Backend {
             pending: Vec::new(),
             resolved: HashMap::new(),
             ephemeral: HashMap::new(),
+            device_idle_timeout_ms: DEVICE_IDLE_TIMEOUT_MS,
             paste_status,
             autostart: autostart_state,
             service_running: false,
@@ -622,6 +658,7 @@ impl Backend {
             autostart,
             paste_status_provider,
             resolved_ttl,
+            pending_ttl: resolved_ttl,
             send_gate: Arc::new(tokio::sync::Semaphore::new(1)),
             server_task: Mutex::new(None),
             port_lock: Mutex::new(()),
@@ -690,8 +727,11 @@ impl Backend {
     }
 
     pub fn snapshot(&self) -> Snapshot {
+        prune_expired_pending(&self.inner);
         let state = lock_state(&self.inner);
         let language = Lang::parse(&state.config.language).unwrap_or(Lang::Zh);
+        let now_ms = config::now_epoch_ms();
+        let timeout_ms = state.device_idle_timeout_ms;
         let mut devices: Vec<DeviceView> = state
             .config
             .devices
@@ -705,14 +745,21 @@ impl Backend {
             })
             .collect();
         // Active "this session only" approvals are listed too so they can be removed from
-        // the panel; they disappear when the process exits.
-        devices.extend(state.ephemeral.values().map(|session| DeviceView {
-            id: session.device_id.clone(),
-            name: session.name.clone(),
-            ip: session.ip.clone(),
-            last_seen_ms: session.last_seen_ms,
-            remembered: false,
-        }));
+        // the panel; they disappear when the process exits. Hide ones that already crossed
+        // the idle timeout even before a request lazily removes them.
+        devices.extend(
+            state
+                .ephemeral
+                .values()
+                .filter(|session| !device_idle_expired(session.last_seen_ms, now_ms, timeout_ms))
+                .map(|session| DeviceView {
+                    id: session.device_id.clone(),
+                    name: session.name.clone(),
+                    ip: session.ip.clone(),
+                    last_seen_ms: session.last_seen_ms,
+                    remembered: false,
+                }),
+        );
         let pending = state.pending.iter().map(PendingRequest::view).collect();
         let theme_views = state
             .themes
@@ -877,8 +924,9 @@ impl Backend {
         let now = Instant::now();
         let resolved_ttl = self.inner.resolved_ttl;
         let mut should_persist = false;
+        let ttl_ms = u64::try_from(self.inner.pending_ttl.as_millis()).unwrap_or(u64::MAX);
 
-        {
+        let expired_request = {
             let mut state = lock_state(&self.inner);
             let Some(index) = state
                 .pending
@@ -889,64 +937,77 @@ impl Backend {
             };
             let pending = state.pending.remove(index);
             state.resolved.retain(|_, pair| pair.expires_at > now);
+            let expired = now_ms.saturating_sub(pending.created_at_ms) >= ttl_ms;
+            // Drop an expired request without issuing a token or rotating pair_token.
+            if !expired {
+                let resolved = if allow {
+                    let token = config::generate_device_token();
+                    // Rotate the QR pairing token after every successful approval so a previously
+                    // photographed/shared QR cannot start new pairing requests. Existing device
+                    // tokens are unaffected.
+                    state.config.pair_token = config::generate_pair_token();
 
-            let resolved = if allow {
-                let token = config::generate_device_token();
-
-                // Invalidate any previous active tokens for the same device. Phones re-pair
-                // after changing the server port because localStorage is per-origin; replace
-                // a remembered device with the same name+IP so the list does not accumulate
-                // duplicates for the same phone.
-                let pending_name = pending.device_name.clone();
-                let pending_ip = pending.ip.clone();
-                state.config.devices.retain(|device| {
-                    device.id != pending.device_id
-                        && !(device.name == pending_name && device.ip == pending_ip)
-                });
-                state
-                    .ephemeral
-                    .retain(|_, session| session.device_id != pending.device_id);
-
-                if state.config.remember_devices {
-                    state.config.devices.push(config::StoredDevice {
-                        id: pending.device_id.clone(),
-                        name: pending.device_name.clone(),
-                        ip: pending.ip.clone(),
-                        last_seen_ms: now_ms,
-                        token: token.clone(),
+                    // Invalidate any previous active tokens for the same device. Phones re-pair
+                    // after changing the server port because localStorage is per-origin; replace
+                    // a remembered device with the same name+IP so the list does not accumulate
+                    // duplicates for the same phone.
+                    let pending_name = pending.device_name.clone();
+                    let pending_ip = pending.ip.clone();
+                    state.config.devices.retain(|device| {
+                        device.id != pending.device_id
+                            && !(device.name == pending_name && device.ip == pending_ip)
                     });
-                    should_persist = true;
-                } else {
-                    state.ephemeral.insert(
-                        token.clone(),
-                        EphemeralSession {
-                            device_id: pending.device_id.clone(),
+                    state
+                        .ephemeral
+                        .retain(|_, session| session.device_id != pending.device_id);
+
+                    if state.config.remember_devices {
+                        state.config.devices.push(config::StoredDevice {
+                            id: pending.device_id.clone(),
                             name: pending.device_name.clone(),
                             ip: pending.ip.clone(),
                             last_seen_ms: now_ms,
+                            last_seen_persisted_ms: now_ms,
+                            token: token.clone(),
+                        });
+                        should_persist = true;
+                    } else {
+                        state.ephemeral.insert(
+                            token.clone(),
+                            EphemeralSession {
+                                device_id: pending.device_id.clone(),
+                                name: pending.device_name.clone(),
+                                ip: pending.ip.clone(),
+                                last_seen_ms: now_ms,
+                            },
+                        );
+                        should_persist = true;
+                    }
+
+                    ResolvedPair {
+                        outcome: ResolvedOutcome::Approved {
+                            token,
+                            device_id: pending.device_id,
+                            device_name: pending.device_name,
                         },
-                    );
-                    should_persist = true;
-                }
+                        expires_at: now + resolved_ttl,
+                    }
+                } else {
+                    ResolvedPair {
+                        outcome: ResolvedOutcome::Denied,
+                        expires_at: now + resolved_ttl,
+                    }
+                };
 
-                ResolvedPair {
-                    outcome: ResolvedOutcome::Approved {
-                        token,
-                        device_id: pending.device_id,
-                        device_name: pending.device_name,
-                    },
-                    expires_at: now + resolved_ttl,
-                }
-            } else {
-                ResolvedPair {
-                    outcome: ResolvedOutcome::Denied,
-                    expires_at: now + resolved_ttl,
-                }
-            };
+                state.resolved.insert(request_id.to_string(), resolved);
+            }
+            expired
+        };
 
-            state.resolved.insert(request_id.to_string(), resolved);
+        if expired_request {
+            wake(&self.inner);
+            return;
         }
-
         if should_persist {
             persist_config(&self.inner);
         }
@@ -1103,6 +1164,17 @@ impl Backend {
 
 impl Drop for Backend {
     fn drop(&mut self) {
+        // Best-effort flush of remembered devices' latest activity on a normal exit. A kill
+        // loses at most the last persistence interval, which is harmless for idle expiry.
+        {
+            let mut state = lock_state(&self.inner);
+            for device in &mut state.config.devices {
+                if device.last_seen_ms != 0 {
+                    device.last_seen_persisted_ms = device.last_seen_ms;
+                }
+            }
+        }
+        persist_config(&self.inner);
         if let Some(stop_thread) = lock_pending_stop(&self.inner).take() {
             let _ = stop_thread.join();
         }

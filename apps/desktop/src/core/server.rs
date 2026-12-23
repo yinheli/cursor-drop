@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -30,8 +30,31 @@ use super::{
     lock_state, persist_config, platform_name, refresh_themes_inner, select_theme_inner, wake,
 };
 
-const LAST_SEEN_PERSIST_INTERVAL_MS: u64 = 5_000;
+const LAST_SEEN_PERSIST_INTERVAL_MS: u64 = 2 * 60 * 60 * 1000;
 const MAX_PENDING_REQUESTS: usize = 32;
+pub(crate) const THEME_CSP: &str = "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+
+/// Only loopback, RFC1918 private networks, link-local, and CGNAT (`100.64.0.0/10`, used by
+/// Tailscale and similar overlays) are allowed to reach the LAN listener. Everything else is
+/// dropped at the TCP accept layer without an HTTP response.
+pub(crate) fn is_lan_or_loopback(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || (ip.octets()[0] == 100 && (ip.octets()[1] & 0xc0) == 64)
+        }
+        IpAddr::V6(ip) => {
+            if let Some(mapped) = ip.to_ipv4_mapped() {
+                return is_lan_or_loopback(IpAddr::V4(mapped));
+            }
+            ip.is_loopback()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00
+                || (ip.segments()[0] & 0xffc0) == 0xfe80
+        }
+    }
+}
 
 pub(crate) struct ServerHandle {
     task: JoinHandle<()>,
@@ -86,7 +109,14 @@ impl Listener for NotifyListener {
                 unreachable!();
             };
             match listener.accept().await {
-                Ok(pair) => return pair,
+                Ok((stream, peer)) => {
+                    if !is_lan_or_loopback(peer.ip()) {
+                        tracing::debug!("dropped HTTP connection from non-LAN peer {peer}");
+                        drop(stream);
+                        continue;
+                    }
+                    return (stream, peer);
+                }
                 Err(error) => {
                     tracing::warn!("HTTP accept error: {error}");
                     tokio::time::sleep(Duration::from_millis(50)).await;
@@ -347,17 +377,6 @@ async fn pair_request(
     };
 
     let provided_token = map.get("token").and_then(Value::as_str).unwrap_or("");
-    let pair_token = {
-        let state = lock_state(&inner);
-        state.config.pair_token.clone()
-    };
-    if provided_token.is_empty() || !ct_eq(provided_token, &pair_token) {
-        return json_error(
-            StatusCode::FORBIDDEN,
-            "invalid_pair_token",
-            "Invalid pairing token",
-        );
-    }
 
     let device_id = match map.get("deviceId").and_then(Value::as_str) {
         Some(value) if valid_device_id(value) => value.to_string(),
@@ -408,10 +427,20 @@ async fn pair_request(
     let ip = peer.ip().to_string();
     let created_at_ms = config::now_epoch_ms();
 
+    super::prune_expired_pending(&inner);
     let mut generated_notice = None;
     let mut too_many = false;
     let request_id = {
         let mut state = lock_state(&inner);
+        // Validate the pairing token while holding the state lock so a concurrent approval
+        // cannot rotate the token between validation and pending-request insertion.
+        if provided_token.is_empty() || !ct_eq(provided_token, &state.config.pair_token) {
+            return json_error(
+                StatusCode::FORBIDDEN,
+                "invalid_pair_token",
+                "Invalid pairing token",
+            );
+        }
         if let Some(existing) = state
             .pending
             .iter_mut()
@@ -465,6 +494,7 @@ async fn pair_request(
 async fn pair_status(State(inner): State<Arc<Inner>>, uri: Uri) -> Response {
     let request_id = query_param(&uri, "requestId").unwrap_or_default();
     let now = Instant::now();
+    super::prune_expired_pending(&inner);
 
     let body = {
         let mut state = lock_state(&inner);
@@ -506,8 +536,10 @@ async fn session_handler(State(inner): State<Arc<Inner>>, headers: HeaderMap) ->
     };
 
     let now_ms = config::now_epoch_ms();
+    let mut expired_remembered = false;
     let (response, auth) = {
         let mut state = lock_state(&inner);
+        let timeout_ms = state.device_idle_timeout_ms;
         let remembered_index = state
             .config
             .devices
@@ -515,9 +547,28 @@ async fn session_handler(State(inner): State<Arc<Inner>>, headers: HeaderMap) ->
             .position(|device| ct_eq(&device.token, token));
 
         if let Some(index) = remembered_index {
-            if state.config.remember_devices {
+            if super::device_idle_expired(
+                state.config.devices[index].last_seen_ms,
+                now_ms,
+                timeout_ms,
+            ) {
+                state.config.devices.remove(index);
+                expired_remembered = true;
+                (
+                    json_error(
+                        StatusCode::UNAUTHORIZED,
+                        "unauthorized",
+                        "Invalid device token",
+                    ),
+                    None,
+                )
+            } else if state.config.remember_devices {
                 let device = &mut state.config.devices[index];
-                let (should_persist, changed) = touch_last_seen(&mut device.last_seen_ms, now_ms);
+                let (should_persist, changed) = touch_last_seen(
+                    &mut device.last_seen_ms,
+                    &mut device.last_seen_persisted_ms,
+                    now_ms,
+                );
                 let body = json!({
                     "authorized": true,
                     "device": { "id": device.id, "name": device.name },
@@ -542,16 +593,32 @@ async fn session_handler(State(inner): State<Arc<Inner>>, headers: HeaderMap) ->
                 )
             }
         } else {
-            let ephemeral_match = state.ephemeral.keys().any(|key| ct_eq(key.as_str(), token));
-            let (code, message) = if ephemeral_match {
-                ("reapproval_required", "Session token requires reapproval")
-            } else {
-                ("unauthorized", "Invalid device token")
+            let ephemeral_key = state
+                .ephemeral
+                .keys()
+                .find(|key| ct_eq(key.as_str(), token))
+                .cloned();
+            let (code, message) = match ephemeral_key {
+                Some(key) => {
+                    if state.ephemeral.get(&key).is_some_and(|session| {
+                        super::device_idle_expired(session.last_seen_ms, now_ms, timeout_ms)
+                    }) {
+                        state.ephemeral.remove(&key);
+                        ("unauthorized", "Invalid device token")
+                    } else {
+                        ("reapproval_required", "Session token requires reapproval")
+                    }
+                }
+                None => ("unauthorized", "Invalid device token"),
             };
             (json_error(StatusCode::UNAUTHORIZED, code, message), None)
         }
     };
 
+    if expired_remembered {
+        persist_config(&inner);
+        wake(&inner);
+    }
     if let Some(auth) = auth {
         apply_auth_side_effects(&inner, &auth);
     }
@@ -565,17 +632,32 @@ struct MessageAuth {
     changed: bool,
 }
 
-/// Advances `last_seen_ms` and returns `(should_persist, changed)`; persistence is throttled
-/// so routine traffic does not rewrite config on every request.
-fn touch_last_seen(last_seen_ms: &mut u64, now_ms: u64) -> (bool, bool) {
+/// Advances `last_seen_ms` and returns `(should_persist, changed)`. Persistence is tracked
+/// against the last persisted timestamp, so active devices write at most once per 2 hours.
+fn touch_last_seen(
+    last_seen_ms: &mut u64,
+    last_seen_persisted_ms: &mut u64,
+    now_ms: u64,
+) -> (bool, bool) {
     let previous = *last_seen_ms;
     if now_ms > previous {
         *last_seen_ms = now_ms;
     }
     let changed = *last_seen_ms != previous;
-    let should_persist =
-        previous == 0 || now_ms.saturating_sub(previous) >= LAST_SEEN_PERSIST_INTERVAL_MS;
+    let should_persist = *last_seen_persisted_ms == 0
+        || now_ms.saturating_sub(*last_seen_persisted_ms) >= LAST_SEEN_PERSIST_INTERVAL_MS;
+    if should_persist {
+        *last_seen_persisted_ms = now_ms;
+    }
     (should_persist, changed)
+}
+
+fn touch_ephemeral_last_seen(last_seen_ms: &mut u64, now_ms: u64) -> bool {
+    let previous = *last_seen_ms;
+    if now_ms > previous {
+        *last_seen_ms = now_ms;
+    }
+    *last_seen_ms != previous
 }
 
 fn apply_auth_side_effects(inner: &Inner, auth: &MessageAuth) {
@@ -590,21 +672,45 @@ fn apply_auth_side_effects(inner: &Inner, auth: &MessageAuth) {
 fn authorize_messages(inner: &Inner, token: &str) -> Option<MessageAuth> {
     let now_ms = config::now_epoch_ms();
     let mut state = lock_state(inner);
+    let timeout_ms = state.device_idle_timeout_ms;
+    let mut expired_remembered = false;
 
-    if state.config.remember_devices
-        && let Some(device) = state
+    if state.config.remember_devices {
+        let remembered = state
             .config
             .devices
-            .iter_mut()
-            .find(|device| ct_eq(&device.token, token))
-    {
-        let (should_persist, changed) = touch_last_seen(&mut device.last_seen_ms, now_ms);
-        return Some(MessageAuth {
-            device_id: device.id.clone(),
-            device_name: device.name.clone(),
-            should_persist,
-            changed,
-        });
+            .iter()
+            .position(|device| ct_eq(&device.token, token));
+        if let Some(index) = remembered {
+            if super::device_idle_expired(
+                state.config.devices[index].last_seen_ms,
+                now_ms,
+                timeout_ms,
+            ) {
+                state.config.devices.remove(index);
+                expired_remembered = true;
+            } else {
+                let device = &mut state.config.devices[index];
+                let (should_persist, changed) = touch_last_seen(
+                    &mut device.last_seen_ms,
+                    &mut device.last_seen_persisted_ms,
+                    now_ms,
+                );
+                return Some(MessageAuth {
+                    device_id: device.id.clone(),
+                    device_name: device.name.clone(),
+                    should_persist,
+                    changed,
+                });
+            }
+        }
+    }
+
+    if expired_remembered {
+        drop(state);
+        persist_config(inner);
+        wake(inner);
+        return None;
     }
 
     let found_key = state
@@ -612,16 +718,23 @@ fn authorize_messages(inner: &Inner, token: &str) -> Option<MessageAuth> {
         .keys()
         .find(|key| ct_eq(key.as_str(), token))
         .cloned();
-    if let Some(key) = found_key
-        && let Some(session) = state.ephemeral.get_mut(&key)
-    {
-        let (_, changed) = touch_last_seen(&mut session.last_seen_ms, now_ms);
-        return Some(MessageAuth {
-            device_id: session.device_id.clone(),
-            device_name: session.name.clone(),
-            should_persist: false,
-            changed,
+    if let Some(key) = found_key {
+        let expired = state.ephemeral.get(&key).is_some_and(|session| {
+            super::device_idle_expired(session.last_seen_ms, now_ms, timeout_ms)
         });
+        if expired {
+            state.ephemeral.remove(&key);
+            return None;
+        }
+        if let Some(session) = state.ephemeral.get_mut(&key) {
+            let changed = touch_ephemeral_last_seen(&mut session.last_seen_ms, now_ms);
+            return Some(MessageAuth {
+                device_id: session.device_id.clone(),
+                device_name: session.name.clone(),
+                should_persist: false,
+                changed,
+            });
+        }
     }
 
     None
@@ -1099,7 +1212,10 @@ fn serve_static(inner: &Inner, uri: &Uri, head_only: bool) -> Response {
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, asset.content_type)
         .header(header::CACHE_CONTROL, cache_control)
-        .header("x-content-type-options", "nosniff");
+        .header("x-content-type-options", "nosniff")
+        .header("content-security-policy", THEME_CSP)
+        .header("x-frame-options", "DENY")
+        .header("referrer-policy", "no-referrer");
     let body = if head_only {
         Body::empty()
     } else {
@@ -1132,4 +1248,90 @@ async fn method_not_allowed() -> Response {
         "method_not_allowed",
         "Method not allowed",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lan_filter_allows_only_private_loopback_link_local_and_cgnat() {
+        for allowed in [
+            "127.0.0.1",
+            "127.10.20.30",
+            "10.0.0.1",
+            "10.255.255.254",
+            "172.16.0.1",
+            "172.31.255.254",
+            "192.168.0.1",
+            "169.254.1.2",
+            "100.64.0.1",
+            "100.127.255.254",
+            "::1",
+            "fc00::1",
+            "fd12:3456::1",
+            "fe80::1",
+            "::ffff:192.168.1.2",
+        ] {
+            let ip: IpAddr = allowed.parse().unwrap();
+            assert!(is_lan_or_loopback(ip), "{allowed} should be allowed");
+        }
+        for denied in [
+            "8.8.8.8",
+            "1.1.1.1",
+            "100.63.255.255",
+            "100.128.0.1",
+            "172.15.255.255",
+            "172.32.0.1",
+            "192.169.0.1",
+            "169.253.0.1",
+            "2606:4700:4700::1111",
+        ] {
+            let ip: IpAddr = denied.parse().unwrap();
+            assert!(!is_lan_or_loopback(ip), "{denied} should be dropped");
+        }
+    }
+
+    #[test]
+    fn theme_csp_matches_the_agreed_policy_literal() {
+        assert_eq!(
+            THEME_CSP,
+            "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        );
+    }
+
+    #[test]
+    fn last_seen_persistence_is_throttled_by_last_persisted_time() {
+        let hour = 60 * 60 * 1000u64;
+        let mut last_seen = 0u64;
+        let mut persisted = 0u64;
+
+        let (should_persist, changed) = touch_last_seen(&mut last_seen, &mut persisted, 10 * hour);
+        assert!(should_persist);
+        assert!(changed);
+        assert_eq!(last_seen, 10 * hour);
+        assert_eq!(persisted, 10 * hour);
+
+        // A request one second later must not rewrite config.
+        let (should_persist, changed) =
+            touch_last_seen(&mut last_seen, &mut persisted, 10 * hour + 1_000);
+        assert!(!should_persist);
+        assert!(changed);
+        assert_eq!(last_seen, 10 * hour + 1_000);
+        assert_eq!(persisted, 10 * hour);
+
+        // Still inside the two-hour window: in-memory time advances, nothing persists.
+        let (should_persist, changed) =
+            touch_last_seen(&mut last_seen, &mut persisted, 11 * hour + 59 * 60 * 1000);
+        assert!(!should_persist);
+        assert!(changed);
+        assert_eq!(persisted, 10 * hour);
+
+        // Two hours after the last persistence, write the latest activity once.
+        let (should_persist, changed) = touch_last_seen(&mut last_seen, &mut persisted, 12 * hour);
+        assert!(should_persist);
+        assert!(changed);
+        assert_eq!(last_seen, 12 * hour);
+        assert_eq!(persisted, 12 * hour);
+    }
 }
