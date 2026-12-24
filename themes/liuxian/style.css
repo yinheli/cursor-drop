@@ -310,6 +310,7 @@ body {
   flex: none;
   align-self: center;
   max-width: 100%;
+  min-height: 30px;
   margin: 2px auto 8px;
   padding: 5px 12px;
   border: 1px solid rgba(255, 255, 255, .9);
@@ -324,16 +325,25 @@ body {
   text-align: center;
 }
 
-.notice:empty {
-  display: none;
-}
-
 .notice[data-tone="ok"] {
   color: var(--teal-deep);
 }
 
 .notice[data-tone="fail"] {
   color: var(--coral-deep);
+}
+
+/* Persistent live region: keep the node mounted for screen readers even when
+   idle; the empty state collapses to zero height instead of reserving space. */
+.notice[data-empty] {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .dock {

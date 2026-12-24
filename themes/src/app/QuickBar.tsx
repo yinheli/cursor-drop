@@ -139,7 +139,6 @@ export function QuickBar() {
               type="button"
               data-quick-template
               data-quick-id={action.id}
-              title={q.templateFilled(label)}
               onClick={() => insertTemplate(action)}
             >
               <span className="q-label">{label}</span>

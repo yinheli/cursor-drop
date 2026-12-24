@@ -237,7 +237,7 @@ html[lang="en"] .seal-btn {
 
 .notice {
   flex: none;
-  min-height: 28px;
+  min-height: 30px;
   padding: 6px 2px 5px;
   font-size: 12.5px;
   line-height: 1.5;
@@ -245,8 +245,9 @@ html[lang="en"] .seal-btn {
   transition: color .2s ease;
 }
 
-.notice:empty {
-  visibility: hidden;
+.notice[data-empty] {
+  min-height: 0;
+  padding: 0;
 }
 
 .notice[data-tone="ok"] {
@@ -718,10 +719,6 @@ html[lang="en"] .seal-btn {
     font-size: 19px;
     line-height: 1.7;
     min-height: 116px;
-  }
-
-  .notice {
-    min-height: 27px;
   }
 
   .letters-head {

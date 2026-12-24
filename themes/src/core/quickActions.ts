@@ -413,8 +413,46 @@ export function normalizeModifiersForPlatform(
 }
 
 export function appendTemplateText(current: string, value: string): string {
-  if (!current) return value;
-  let separator = '';
-  if (!/\s$/.test(current) && !/^[\s,.;:!?，。；：！？]/.test(value)) separator = ' ';
-  return current + separator + value;
+  return insertTemplateText(current, value, current.length, current.length).text;
+}
+
+/**
+ * Insert template text at the composer caret (replacing the active selection),
+ * adding at most one space boundary on each side. Whitespace or punctuation
+ * at that boundary suppresses it; full-width CJK punctuation closes a boundary
+ * on either side, while ASCII trailing punctuation still gets a following
+ * space. Empty sides (caret at the start/end) never receive a space.
+ * Returns the new text and caret offset.
+ */
+export function insertTemplateText(
+  current: string,
+  value: string,
+  start: number,
+  end: number,
+): { text: string; caret: number } {
+  const from = Math.max(0, Math.min(Number.isFinite(start) ? Math.floor(start) : 0, current.length));
+  const to = Math.max(0, Math.min(Number.isFinite(end) ? Math.floor(end) : 0, current.length));
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  const before = current.slice(0, lo);
+  const after = current.slice(hi);
+  const lead =
+    before &&
+    !/\s$/.test(before) &&
+    !/[，。；：！？]$/.test(before) &&
+    !/^[\s,.;:!?，。；：！？]/.test(value)
+      ? ' '
+      : '';
+  const tail =
+    after &&
+    !/^\s/.test(after) &&
+    !/^[,.;:!?，。；：！？]/.test(after) &&
+    !/\s$/.test(value) &&
+    !/[，。；：！？]$/.test(value)
+      ? ' '
+      : '';
+  return {
+    text: before + lead + value + tail + after,
+    caret: lo + lead.length + value.length,
+  };
 }

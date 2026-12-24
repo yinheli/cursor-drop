@@ -98,7 +98,6 @@ const copy: Record<Language, ThemeCopy> = {
     pendingDefault: '正在滑向电脑当前光标…',
     pendingRetry: '正在重新落字…',
     pendingResend: '正在重发这一句…',
-    deliveredPrefix: '',
     failedPrefix: '未落字',
     invalidEmpty: '内容为空',
     invalidServer: '电脑返回了异常响应',
@@ -119,7 +118,6 @@ const copy: Record<Language, ThemeCopy> = {
     pendingDefault: 'Gliding to the computer cursor…',
     pendingRetry: 'Dropping again…',
     pendingResend: 'Resending this message…',
-    deliveredPrefix: '',
     failedPrefix: 'Not dropped',
     invalidEmpty: 'Content is empty',
     invalidServer: 'The computer returned an unexpected response',
@@ -168,7 +166,14 @@ function Layout() {
               ></div>
             </section>
 
-            <p className="notice" role="status" aria-live="polite" data-notice data-tone={notice.tone}>
+            <p
+              className="notice"
+              role="status"
+              aria-live="polite"
+              data-notice
+              data-empty={notice.text ? undefined : ''}
+              data-tone={notice.tone}
+            >
               {notice.text}
             </p>
 

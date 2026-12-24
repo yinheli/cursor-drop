@@ -14,9 +14,9 @@ import {
   type SendOptions,
 } from '../core/client';
 import {
-  appendTemplateText,
   clearQuickActions,
   defaultQuickActions,
+  insertTemplateText,
   loadQuickActions,
   normalizeQuickActionOrder,
   persistQuickActions,
@@ -52,7 +52,6 @@ type NoticeSource =
   | { kind: 'event'; reason: ClientEventReason; payload: ClientEventPayload }
   | { kind: 'emptySend' }
   | { kind: 'quickKey'; ok: boolean; glyph: string; code?: string }
-  | { kind: 'quickTemplate'; label: string }
   | { kind: 'quickStorageError' }
   | null;
 
@@ -231,9 +230,6 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
             : current.pendingDefault;
       return { text, tone: 'pending' };
     }
-    if (reason === 'delivered') {
-      return { text: current.deliveredPrefix, tone: 'ok' };
-    }
     if (reason === 'failed') {
       return {
         text: current.failedPrefix + ' · ' + errorText(payload.message, language),
@@ -283,9 +279,6 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
         text: describeError(source.code || 'internal', null, language),
         tone: 'fail',
       };
-    }
-    if (source.kind === 'quickTemplate') {
-      return { text: ui[language].quickbar.templateFilled(source.label), tone: '' };
     }
     if (source.kind === 'quickStorageError') {
       return { text: ui[language].quickbar.storageError, tone: 'fail' };
@@ -644,18 +637,22 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   function insertTemplate(action: TemplateQuickAction): void {
     const content = resolveQuickText(action.content, lang);
     if (!content) return;
-    const label = resolveQuickText(action.label, lang);
     draftRetryIdRef.current = null;
-    setDraftValue(appendTemplateText(draftRef.current, content));
-    setNoticeSource({ kind: 'quickTemplate', label });
-    client.play('tap');
     const composer = composerRef.current;
+    const current = draftRef.current;
+    // Insert at the caret (or replace the active selection); without a mounted
+    // composer fall back to appending at the end like before.
+    const start = composer ? composer.selectionStart : current.length;
+    const end = composer ? composer.selectionEnd : current.length;
+    const { text, caret } = insertTemplateText(current, content, start, end);
+    setDraftValue(text);
+    setNoticeSource(null);
+    client.play('tap');
     if (composer) {
       composer.focus({ preventScroll: true });
       window.requestAnimationFrame(() => {
-        const end = composer.value.length;
         try {
-          composer.setSelectionRange(end, end);
+          composer.setSelectionRange(caret, caret);
         } catch {}
         revealComposer();
       });

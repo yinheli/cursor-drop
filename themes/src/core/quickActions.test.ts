@@ -9,6 +9,7 @@ import {
   clearQuickActions,
   comboGlyph,
   defaultQuickActions,
+  insertTemplateText,
   loadQuickActions,
   modifierOptions,
   normalizeModifiersForPlatform,
@@ -83,6 +84,68 @@ describe('quick action text and glyphs', () => {
     expect(appendTemplateText('结尾空格 ', '继续')).toBe('结尾空格 继续');
     expect(appendTemplateText('前文', '，然后')).toBe('前文，然后');
     expect(appendTemplateText('前文\n', '/review')).toBe('前文\n/review');
+  });
+
+  it('inserts templates at the caret and leaves the caret after the inserted text', () => {
+    expect(insertTemplateText('', '继续', 0, 0)).toEqual({ text: '继续', caret: 2 });
+    expect(insertTemplateText('abcdef', 'X', 3, 3)).toEqual({ text: 'abc X def', caret: 5 });
+    expect(insertTemplateText('你好', '继续', 0, 0)).toEqual({ text: '继续 你好', caret: 2 });
+    expect(insertTemplateText('前文', '，然后', 2, 2)).toEqual({ text: '前文，然后', caret: 5 });
+    expect(insertTemplateText('先写这段 继续', '解释', 4, 4)).toEqual({
+      text: '先写这段 解释 继续',
+      caret: 7,
+    });
+  });
+
+  it('replaces the active selection when inserting', () => {
+    expect(insertTemplateText('abcdef', 'X', 2, 4)).toEqual({ text: 'ab X ef', caret: 4 });
+    expect(insertTemplateText('abcdef', 'X', 4, 2)).toEqual({ text: 'ab X ef', caret: 4 });
+  });
+
+  it('keeps one whitespace boundary on each side of the insertion', () => {
+    expect(insertTemplateText('a b', 'X', 1, 1)).toEqual({ text: 'a X b', caret: 3 });
+    expect(insertTemplateText('a b', 'X', 2, 2)).toEqual({ text: 'a X b', caret: 3 });
+    expect(insertTemplateText('前文\n', '/review', 3, 3)).toEqual({ text: '前文\n/review', caret: 10 });
+    expect(insertTemplateText('结尾空格 ', '继续', 5, 5)).toEqual({ text: '结尾空格 继续', caret: 7 });
+  });
+
+  it('honors punctuation on both sides of the insertion', () => {
+    expect(insertTemplateText('abcdef', 'Hello,', 3, 3)).toEqual({
+      text: 'abc Hello, def',
+      caret: 10,
+    });
+    expect(insertTemplateText('你好。', 'X', 3, 3)).toEqual({ text: '你好。X', caret: 4 });
+    expect(insertTemplateText('Hello.', 'X', 6, 6)).toEqual({ text: 'Hello. X', caret: 8 });
+    expect(insertTemplateText('，你好', 'X', 0, 0)).toEqual({ text: 'X，你好', caret: 1 });
+    expect(insertTemplateText('abc, def', 'X', 3, 3)).toEqual({ text: 'abc X, def', caret: 5 });
+    expect(insertTemplateText('世界', '你好，', 0, 0)).toEqual({ text: '你好，世界', caret: 3 });
+  });
+
+  it('adds no outer space when inserting at the start or end', () => {
+    expect(insertTemplateText('abc', 'X', 0, 0)).toEqual({ text: 'X abc', caret: 1 });
+    expect(insertTemplateText('abc', 'X', 3, 3)).toEqual({ text: 'abc X', caret: 5 });
+  });
+
+  it('matches appendTemplateText when the caret is at the end', () => {
+    const cases: Array<[string, string]> = [
+      ['', '继续'],
+      ['  继续', '解释'],
+      ['先写这段', '继续'],
+      ['结尾空格 ', '继续'],
+      ['前文', '，然后'],
+      ['前文\n', '/review'],
+    ];
+    for (const [current, value] of cases) {
+      expect(insertTemplateText(current, value, current.length, current.length).text).toBe(
+        appendTemplateText(current, value),
+      );
+    }
+  });
+
+  it('clamps out-of-range carets instead of corrupting the draft', () => {
+    expect(insertTemplateText('abc', 'X', 99, 99)).toEqual({ text: 'abc X', caret: 5 });
+    expect(insertTemplateText('abc', 'X', -1, -1)).toEqual({ text: 'X abc', caret: 1 });
+    expect(insertTemplateText('abc', 'X', Number.NaN, 1)).toEqual({ text: 'X bc', caret: 1 });
   });
 
   it('renders platform-specific chords with canonical modifier order', () => {

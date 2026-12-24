@@ -261,7 +261,6 @@ export interface UiMessages {
     edit: string;
     editTitle: string;
     keyTitle(combo: string): string;
-    templateFilled(label: string): string;
     keySent(combo: string): string;
     storageError: string;
   };
@@ -392,7 +391,6 @@ export const ui: Record<Language, UiMessages> = {
       edit: '编辑',
       editTitle: '编辑快捷条',
       keyTitle: (combo) => '直接向电脑发送 ' + combo,
-      templateFilled: (label) => '已填入模板「' + label + '」，未发送',
       keySent: (combo) => '已向电脑发送 ' + combo,
       storageError: '无法写入本机存储，快捷条修改可能在刷新后丢失',
     },
@@ -531,7 +529,6 @@ export const ui: Record<Language, UiMessages> = {
       edit: 'Edit',
       editTitle: 'Edit quick bar',
       keyTitle: (combo) => 'Send ' + combo + ' to the computer',
-      templateFilled: (label) => 'Filled template “' + label + '” — not sent',
       keySent: (combo) => 'Sent ' + combo + ' to the computer',
       storageError: 'Could not save to this device — quick-bar edits may be lost after refresh',
     },

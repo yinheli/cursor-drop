@@ -27,7 +27,6 @@ export interface ThemeCopy {
   pendingDefault: string;
   pendingRetry: string;
   pendingResend: string;
-  deliveredPrefix: string;
   failedPrefix: string;
   invalidEmpty: string;
   invalidServer: string;

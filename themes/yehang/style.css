@@ -245,10 +245,6 @@ body {
   background: var(--dim);
 }
 
-.result-line:empty {
-  visibility: hidden;
-}
-
 .result-line[data-tone="pending"]::before {
   background: var(--amber);
   animation: telemetry-pulse 1s ease-in-out infinite;
@@ -268,6 +264,16 @@ body {
 
 .result-line[data-tone="fail"]::before {
   background: var(--coral);
+}
+
+.result-line[data-empty]::before {
+  display: none;
+}
+
+.result-line[data-empty] {
+  min-height: 0;
+  padding: 0;
+  border-bottom: 0;
 }
 
 .log {
