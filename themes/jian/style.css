@@ -1055,3 +1055,58 @@ html[lang="en"] .seal-btn {
 .sheet-foot {
   gap: 8px;
 }
+
+/* Full-screen composer zoom */
+.contents[data-composer-zoom="true"] .app {
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.contents[data-composer-zoom="true"] .topbar,
+.contents[data-composer-zoom="true"] .gate,
+.contents[data-composer-zoom="true"] .sheet-head,
+.contents[data-composer-zoom="true"] .sheet .quickbar-wrap,
+.contents[data-composer-zoom="true"] .app-body > .notice,
+.contents[data-composer-zoom="true"] .letters {
+  display: none;
+}
+
+.contents[data-composer-zoom="true"] .app-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.contents[data-composer-zoom="true"] .sheet {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: max(16px, env(safe-area-inset-top)) 22px max(12px, env(safe-area-inset-bottom));
+  border-radius: 0;
+  background: var(--sheet);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.contents[data-composer-zoom="true"] #composer {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  padding: 12px 0 8px;
+}
+
+.contents[data-composer-zoom="true"] .sheet-foot {
+  flex: none;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.contents[data-composer-zoom="true"] .sheet-foot .count {
+  display: none;
+}
+

@@ -19,18 +19,14 @@
 body {
   color: var(--ink);
   background-color: var(--mist);
-  background-image: linear-gradient(155deg, #eff6f3 0%, #e6f0ed 48%, #dfece8 100%);
+  background-image:
+    radial-gradient(620px 460px at 92% -6%, rgba(255, 255, 255, .9), transparent 72%),
+    radial-gradient(520px 420px at 4% 102%, rgba(221, 100, 67, .13), transparent 72%),
+    radial-gradient(560px 440px at 78% 86%, rgba(77, 149, 140, .12), transparent 74%),
+    linear-gradient(155deg, #eff6f3 0%, #e6f0ed 48%, #dfece8 100%);
+  background-repeat: no-repeat;
   font-family: var(--font-ui);
   overflow-x: hidden;
-}
-
-.ambient {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
 }
 
 .stage {
@@ -356,12 +352,11 @@ body {
   box-shadow: 0 18px 40px -26px rgba(22, 72, 67, .48), 0 0 0 2px rgba(30, 111, 103, .26), inset 0 1px 0 rgba(255, 255, 255, .85);
 }
 
-.dock-top {
+.dock-foot {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 1px 3px 3px 1px;
+  gap: 10px;
+  padding: 6px 3px 1px 1px;
 }
 
 .count {
@@ -704,10 +699,6 @@ body {
   body {
     height: 100%;
     overflow: hidden;
-  }
-
-  body {
-    background-image: linear-gradient(160deg, #eff6f3 0%, #e6f0ed 48%, #dfece8 100%);
   }
 
   .stage {
@@ -1069,10 +1060,67 @@ body {
 }
 
 .app-body > .quickbar-wrap {
-  margin: 5px 4px 0;
+  margin: 5px 4px 3px;
 }
 
-.dock-top {
-  justify-content: space-between;
-  padding: 1px 3px 4px 1px;
+.dock-foot .composer-tools {
+  margin-right: auto;
+}
+
+/* Full-screen composer zoom */
+.contents[data-composer-zoom="true"] .app {
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  padding: max(10px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overflow: hidden;
+}
+
+.contents[data-composer-zoom="true"] .topbar,
+.contents[data-composer-zoom="true"] .gate,
+.contents[data-composer-zoom="true"] .chat,
+.contents[data-composer-zoom="true"] .notice,
+.contents[data-composer-zoom="true"] .app-body > .quickbar-wrap {
+  display: none;
+}
+
+.contents[data-composer-zoom="true"] .app-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.contents[data-composer-zoom="true"] .dock {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-color: rgba(30, 111, 103, .26);
+  background: rgba(255, 255, 255, .82);
+  box-shadow: 0 24px 56px -34px rgba(22, 72, 67, .42), inset 0 1px 0 rgba(255, 255, 255, .92);
+  overflow: hidden;
+}
+
+.contents[data-composer-zoom="true"] .dock-foot {
+  flex: none;
+}
+
+.contents[data-composer-zoom="true"] .dock-row {
+  flex: 1;
+  min-height: 0;
+  align-items: flex-end;
+}
+
+.contents[data-composer-zoom="true"] #composer {
+  flex: 1 1 auto;
+  align-self: stretch;
+  min-height: 0;
+  height: auto;
+  padding: 10px 4px 8px 3px;
 }

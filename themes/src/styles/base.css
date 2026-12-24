@@ -577,7 +577,8 @@ button[data-lang-toggle] {
   background: var(--qb-line, rgba(128, 128, 128, .18));
 }
 
-.suffix-ctl {
+.suffix-ctl,
+.zoom-group {
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -598,10 +599,10 @@ button[data-lang-toggle] {
 }
 
 .suffix-opt {
-  min-height: 32px;
-  padding: 0 8px;
+  min-height: 28px;
+  padding: 0 7px;
   border-radius: 7px;
-  font-size: 11.5px;
+  font-size: 11px;
   color: var(--qb-muted, inherit);
   white-space: nowrap;
   transition: background-color .16s ease, color .16s ease;
@@ -621,10 +622,60 @@ button[data-lang-toggle] {
   .suffix-cap {
     display: none;
   }
+}
 
-  .suffix-opt {
-    padding: 0 7px;
-  }
+.composer-tools {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.zoom-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--qb-muted, inherit);
+  transition: background-color .16s ease, color .16s ease;
+}
+
+.zoom-btn svg {
+  width: 13px;
+  height: 13px;
+}
+
+.zoom-btn:hover {
+  color: var(--qb-ink, inherit);
+}
+
+.zoom-btn[data-zoomed="true"] {
+  background: var(--qb-accent-bg-active, rgba(128, 128, 128, .16));
+  color: var(--qb-accent, currentColor);
+}
+
+.contents[data-composer-zoom="true"] .stage {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  width: 100%;
+  max-width: none;
+  height: var(--app-height, 100dvh);
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  transform: translateY(var(--app-top, 0px));
 }
 
 .quick-panel {

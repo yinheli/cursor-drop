@@ -2,7 +2,7 @@ import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
 import { QuickBar } from '../src/app/QuickBar';
-import { SendSuffixControl } from '../src/app/SendSuffixControl';
+import { ComposerTools } from '../src/app/ComposerTools';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -19,8 +19,6 @@ interface Labels {
   placeholder: string;
   ticketAria: string;
   ticketLabel: string;
-  sendIdle: string;
-  sendBusy: string;
   sendAriaIdle: string;
   sendAriaBusy: string;
   recordsTitle: string;
@@ -50,8 +48,6 @@ const labels: Record<Language, Labels> = {
     placeholder: '要送过去的一句话…',
     ticketAria: '填写投递单',
     ticketLabel: '投递单',
-    sendIdle: '发送',
-    sendBusy: '发送中',
     sendAriaIdle: '发出这一句到电脑光标',
     sendAriaBusy: '正在投递到电脑',
     recordsTitle: '投递记录',
@@ -79,8 +75,6 @@ const labels: Record<Language, Labels> = {
     placeholder: 'A line to send over…',
     ticketAria: 'Fill out the dispatch slip',
     ticketLabel: 'Dispatch slip',
-    sendIdle: 'Send',
-    sendBusy: 'Sending',
     sendAriaIdle: 'Send this line to the computer cursor',
     sendAriaBusy: 'Sending to the computer',
     recordsTitle: 'Delivery log',
@@ -189,7 +183,7 @@ function Layout() {
                 <span className="count">
                   <span data-count>{charCount(draft)}</span> {t.charUnit}
                 </span>
-                <SendSuffixControl />
+                <ComposerTools />
                 <button
                   className="send"
                   id="sendBtn"
@@ -198,11 +192,10 @@ function Layout() {
                   aria-label={busy ? L.sendAriaBusy : L.sendAriaIdle}
                   onClick={submit}
                 >
-                  <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
                   <svg
                     viewBox="0 0 24 24"
-                    width="16"
-                    height="16"
+                    width="13"
+                    height="13"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="2.1"

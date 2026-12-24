@@ -2,7 +2,7 @@ import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
 import { QuickBar } from '../src/app/QuickBar';
-import { SendSuffixControl } from '../src/app/SendSuffixControl';
+import { ComposerTools } from '../src/app/ComposerTools';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -18,8 +18,6 @@ interface Labels {
   composeAria: string;
   composeLabel: string;
   placeholder: string;
-  sendIdle: string;
-  sendBusy: string;
   sendAriaIdle: string;
   sendAriaBusy: string;
   logTitle: string;
@@ -43,8 +41,6 @@ const labels: Record<Language, Labels> = {
     composeAria: '输入要落字的内容',
     composeLabel: '要落进光标的内容',
     placeholder: '输入要落下的文字…',
-    sendIdle: '发送',
-    sendBusy: '发送中',
     sendAriaIdle: '送至电脑当前光标',
     sendAriaBusy: '正在传送至电脑',
     logTitle: '落字记录',
@@ -66,8 +62,6 @@ const labels: Record<Language, Labels> = {
     composeAria: 'Compose text to drop',
     composeLabel: 'Text to drop at the cursor',
     placeholder: 'Type text to drop…',
-    sendIdle: 'Send',
-    sendBusy: 'Sending',
     sendAriaIdle: 'Send to the computer cursor',
     sendAriaBusy: 'Sending to the computer',
     logTitle: 'Drop log',
@@ -167,7 +161,7 @@ function Layout() {
               <QuickBar />
               <ComposerTextarea rows={3} placeholder={L.placeholder} />
               <div className="compose-foot">
-                <SendSuffixControl />
+                <ComposerTools />
                 <button
                   className="send"
                   id="sendBtn"
@@ -176,12 +170,10 @@ function Layout() {
                   aria-label={busy ? L.sendAriaBusy : L.sendAriaIdle}
                   onClick={submit}
                 >
-                  <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
-                  <kbd aria-hidden="true">⌘↵</kbd>
                   <svg
                     viewBox="0 0 24 24"
-                    width="15"
-                    height="15"
+                    width="13"
+                    height="13"
                     fill="none"
                     stroke="currentColor"
                     strokeWidth="1.9"

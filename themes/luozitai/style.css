@@ -1219,3 +1219,54 @@ body {
   width: auto;
   min-width: 0;
 }
+
+/* Full-screen composer zoom */
+.contents[data-composer-zoom="true"] .app.unit {
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(180deg, #ded8cc 0%, var(--body) 24%, #cec8bb 100%);
+  box-shadow: none;
+  overflow: hidden;
+}
+
+.contents[data-composer-zoom="true"] .unit-head,
+.contents[data-composer-zoom="true"] .gate,
+.contents[data-composer-zoom="true"] .readout,
+.contents[data-composer-zoom="true"] .bay-head,
+.contents[data-composer-zoom="true"] .input-bay .quickbar-wrap,
+.contents[data-composer-zoom="true"] .printout {
+  display: none;
+}
+
+.contents[data-composer-zoom="true"] .app-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.contents[data-composer-zoom="true"] .input-bay {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 12px 12px 8px;
+}
+
+.contents[data-composer-zoom="true"] #composer {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  padding: 8px 0 6px;
+}
+
+.contents[data-composer-zoom="true"] .send-tray {
+  flex: none;
+  margin-top: 10px;
+}
+
+

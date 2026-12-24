@@ -8,7 +8,7 @@ interface SendSuffixControlProps {
 }
 
 export function SendSuffixControl({ className = '' }: SendSuffixControlProps) {
-  const { client, state, platform, t } = useApp();
+  const { client, state, platform, t, composerRef } = useApp();
   const s = t.suffix;
   const current = state.sendSuffix;
   const enterGlyph = comboGlyph([], 'enter', platform);
@@ -38,10 +38,15 @@ export function SendSuffixControl({ className = '' }: SendSuffixControlProps) {
           aria-label={option.label + ' ' + option.title}
           title={option.title}
           data-suffix={option.id}
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
-            if (client.getState().sendSuffix === option.id) return;
+            if (client.getState().sendSuffix === option.id) {
+              composerRef.current?.focus({ preventScroll: true });
+              return;
+            }
             client.setSendSuffix(option.id);
             client.play('tap');
+            composerRef.current?.focus({ preventScroll: true });
           }}
         >
           {option.label}

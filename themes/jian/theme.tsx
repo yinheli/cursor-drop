@@ -2,7 +2,7 @@ import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
 import { QuickBar } from '../src/app/QuickBar';
-import { SendSuffixControl } from '../src/app/SendSuffixControl';
+import { ComposerTools } from '../src/app/ComposerTools';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -214,7 +214,7 @@ function Layout() {
                 <span className="count">
                   <span data-count>{charCount(draft)}</span> {t.charUnit}
                 </span>
-                <SendSuffixControl />
+                <ComposerTools />
                 <button
                   className={'seal-btn' + (busy ? ' is-sending' : '')}
                   id="sendBtn"

@@ -2,7 +2,7 @@ import { BrandMark } from '../src/app/BrandMark';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
 import { QuickBar } from '../src/app/QuickBar';
-import { SendSuffixControl } from '../src/app/SendSuffixControl';
+import { ComposerTools } from '../src/app/ComposerTools';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -98,7 +98,7 @@ const copy: Record<Language, ThemeCopy> = {
     pendingDefault: '正在滑向电脑当前光标…',
     pendingRetry: '正在重新落字…',
     pendingResend: '正在重发这一句…',
-    deliveredPrefix: '已落字',
+    deliveredPrefix: '',
     failedPrefix: '未落字',
     invalidEmpty: '内容为空',
     invalidServer: '电脑返回了异常响应',
@@ -119,7 +119,7 @@ const copy: Record<Language, ThemeCopy> = {
     pendingDefault: 'Gliding to the computer cursor…',
     pendingRetry: 'Dropping again…',
     pendingResend: 'Resending this message…',
-    deliveredPrefix: 'Dropped',
+    deliveredPrefix: '',
     failedPrefix: 'Not dropped',
     invalidEmpty: 'Content is empty',
     invalidServer: 'The computer returned an unexpected response',
@@ -139,57 +139,6 @@ function Layout() {
   const L = labels[lang];
   return (
     <>
-      <svg
-        className="ambient"
-        viewBox="0 0 1440 900"
-        preserveAspectRatio="xMidYMid slice"
-        aria-hidden="true"
-      >
-        <defs>
-          <radialGradient id="flow-light" cx="50%" cy="50%" r="50%">
-            <stop offset="0" stopColor="#ffffff" stopOpacity=".82" />
-            <stop offset="1" stopColor="#ffffff" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="flow-coral" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" stopColor="#e96b48" stopOpacity=".16" />
-            <stop offset="1" stopColor="#e96b48" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        <circle cx="1120" cy="90" r="360" fill="url(#flow-light)" />
-        <circle cx="120" cy="810" r="310" fill="url(#flow-coral)" />
-        <g fill="none" strokeLinecap="round">
-          <path
-            d="M-140 690 C 160 470, 420 850, 770 610 S 1220 280, 1600 430"
-            stroke="#4d958c"
-            strokeOpacity=".2"
-            strokeWidth="1.4"
-          />
-          <path
-            d="M-140 726 C 180 506, 440 886, 790 646 S 1240 316, 1600 466"
-            stroke="#4d958c"
-            strokeOpacity=".12"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M-120 -60 C 250 160, 480 -30, 860 140 S 1320 270, 1580 70"
-            stroke="#ffffff"
-            strokeOpacity=".52"
-            strokeWidth="46"
-          />
-          <path
-            d="M-120 120 C 260 290, 560 60, 920 230 S 1330 380, 1580 200"
-            stroke="#ffffff"
-            strokeOpacity=".28"
-            strokeWidth="16"
-          />
-          <path
-            d="M760 960 C 900 780, 1100 800, 1210 640 S 1410 440, 1560 460"
-            stroke="#e96b48"
-            strokeOpacity=".2"
-            strokeWidth="1.4"
-          />
-        </g>
-      </svg>
       <a className="skip-link" href="#composer">
         {t.skipToInput}
       </a>
@@ -225,17 +174,17 @@ function Layout() {
 
             <QuickBar />
             <section className="dock" aria-label={L.dockAria}>
-              <div className="dock-top">
-                <SendSuffixControl />
-                <span className="count">
-                  <span data-count>{charCount(draft)}</span> {t.charUnit}
-                </span>
-              </div>
               <div className="dock-row">
                 <label className="sr-only" htmlFor="composer">
                   {L.composerLabel}
                 </label>
                 <ComposerTextarea rows={1} placeholder={L.placeholder} />
+              </div>
+              <div className="dock-foot">
+                <ComposerTools />
+                <span className="count">
+                  <span data-count>{charCount(draft)}</span> {t.charUnit}
+                </span>
                 <button
                   className={'send' + (busy ? ' is-sending' : '')}
                   id="sendBtn"

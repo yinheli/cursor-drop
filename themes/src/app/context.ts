@@ -38,6 +38,8 @@ export interface AppContextValue {
   setDraft(value: string): void;
   getDraft(): string;
   composerRef: RefObject<HTMLTextAreaElement | null>;
+  composerZoomed: boolean;
+  toggleComposerZoom(): void;
   submit(): void;
   historyRef: RefObject<HTMLDivElement | null>;
   onHistoryClick(event: ReactMouseEvent<HTMLElement>): void;

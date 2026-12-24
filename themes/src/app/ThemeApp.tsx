@@ -38,7 +38,7 @@ import { SoundDialog } from './SoundDialog';
 import { ThemeDialog } from './ThemeDialog';
 import { AppContext, type AppContextValue, type NoticeState, type ThemeEvent } from './context';
 import { applyThemeDocument } from './themeDocument';
-import { getViewportHeight } from './viewport';
+import { COMPOSER_MIN_MAX_HEIGHT, composerMaxHeight, getViewportHeight } from './viewport';
 import { defaultHistoryMode, type ThemeCopy, type ThemeDefinition } from './types';
 
 const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
@@ -85,6 +85,8 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   const [draft, setDraftState] = useState(() => readThemeDraft() ?? '');
   const draftRef = useRef(draft);
   const draftRetryIdRef = useRef<string | null>(null);
+  const [composerZoomed, setComposerZoomedState] = useState(false);
+  const composerZoomedRef = useRef(false);
   const [noticeSource, setNoticeSource] = useState<NoticeSource>(null);
   const lastEventRef = useRef<ThemeEvent>({ seq: 0, reason: 'boot', payload: {} });
   const eventSeqRef = useRef(0);
@@ -95,16 +97,23 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   const [quickActions, setQuickActions] = useState<QuickAction[]>(() => loadQuickActions().actions);
   const [quickEditorOpen, setQuickEditorOpen] = useState(false);
   const quickKeySeqRef = useRef(0);
+  const animatedEventSeqRef = useRef(0);
+  const animatingRef = useRef(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<HTMLDivElement>(null);
   const virtualRef = useRef<VirtualList<Message> | null>(null);
 
   const copy = definition.copy[lang];
   const t = ui[lang];
+  const state = client.getState();
 
   function changeLanguage(next: Language): void {
     setLanguage(next);
     setLangState(next);
+    window.requestAnimationFrame(() => {
+      if (document.querySelector('dialog[open]')) return;
+      composerRef.current?.focus({ preventScroll: true });
+    });
   }
 
   function setDraftValue(value: string): void {
@@ -120,18 +129,49 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     }
   }
 
+  function setComposerZoomed(next: boolean): void {
+    if (composerZoomedRef.current === next) return;
+    composerZoomedRef.current = next;
+    setComposerZoomedState(next);
+  }
+
+  function toggleComposerZoom(): void {
+    setComposerZoomed(!composerZoomedRef.current);
+  }
+
   function growComposer(): void {
     const el = composerRef.current;
     if (!el) return;
+    if (composerZoomedRef.current) {
+      el.style.height = '';
+      return;
+    }
     el.style.height = 'auto';
     const next = Math.max(el.scrollHeight, 0);
-    const maxHeight = Math.max(120, Math.round(getViewportHeight() * 0.5));
-    el.style.height = Math.min(next, maxHeight) + 'px';
+    let height = Math.min(next, composerMaxHeight(getViewportHeight()));
+    el.style.height = height + 'px';
+    // The 80% cap is a ceiling, not a reason to push the send controls out of reach:
+    // if the grown composer would move the send button past the app's visible box, give
+    // back just enough height so the footer stays reachable while typing.
+    const app = el.closest('.app') as HTMLElement | null;
+    const send = el.parentElement?.querySelector<HTMLElement>('#sendBtn') ?? document.getElementById('sendBtn');
+    if (app && send && el.offsetParent !== null) {
+      const appRect = app.getBoundingClientRect();
+      const sendRect = send.getBoundingClientRect();
+      if (sendRect.width > 0 && app.clientHeight > 0) {
+        const scrollTop = app.scrollHeight > app.clientHeight ? app.scrollTop : 0;
+        const overflow = sendRect.bottom - appRect.top + scrollTop - app.clientHeight;
+        if (overflow > 0) {
+          height = Math.max(COMPOSER_MIN_MAX_HEIGHT, height - Math.ceil(overflow) - 1);
+          el.style.height = height + 'px';
+        }
+      }
+    }
   }
 
   function revealComposer(): void {
     const el = composerRef.current;
-    if (!el) return;
+    if (!el || composerZoomedRef.current) return;
     let scroller = el.parentElement;
     while (scroller && scroller !== document.body && scroller !== document.documentElement) {
       const style = window.getComputedStyle(scroller);
@@ -298,24 +338,38 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
       payload && payload.message && typeof payload.message === 'object'
         ? (payload.message as Message).clientId
         : null;
+    const eventSeq = event && typeof event.seq === 'number' ? event.seq : 0;
+    // Entrance animations belong to the event paint that created the row. Virtual-list
+    // scroll repaints happen later and must not re-add `is-new` (which restarts the CSS
+    // animation and makes the newest bubble jitter every time it scrolls into view).
+    const shouldAnimate =
+      Boolean(animateClientId) && eventSeq !== 0 && animatedEventSeqRef.current !== eventSeq;
     const mode = definition.historyMode
       ? definition.historyMode(event.reason, payload)
       : defaultHistoryMode(event.reason, payload);
     const items = definition.reverseHistory ? state.messages.slice().reverse() : state.messages;
 
-    virtual.render({
-      items,
-      hasMore: state.hasMore,
-      loadingMore: state.loadingMore,
-      mode,
-      keyOf: (message) => message.id,
-      renderItem: (message) =>
-        definition.renderHistoryItem(message, {
-          busy,
-          animate: Boolean(animateClientId && message.clientId === animateClientId),
-          lang,
-        }),
-    });
+    animatingRef.current = shouldAnimate;
+    try {
+      virtual.render({
+        items,
+        hasMore: state.hasMore,
+        loadingMore: state.loadingMore,
+        mode,
+        keyOf: (message) => message.id,
+        renderItem: (message) =>
+          definition.renderHistoryItem(message, {
+            busy,
+            animate:
+              animatingRef.current &&
+              Boolean(animateClientId && message.clientId === animateClientId),
+            lang,
+          }),
+      });
+    } finally {
+      animatingRef.current = false;
+      if (shouldAnimate) animatedEventSeqRef.current = eventSeq;
+    }
     restoreFocus(token);
   }
 
@@ -398,6 +452,10 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
         setDeleteId(null);
         setQuickEditorOpen(false);
         quickKeySeqRef.current += 1;
+        setComposerZoomed(false);
+      }
+      if (reason === 'delivered' && payload.after === 'send') {
+        setComposerZoomed(false);
       }
       setVersion((value) => value + 1);
     });
@@ -446,7 +504,39 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
 
   useLayoutEffect(() => {
     growComposer();
-  }, [draft, version]);
+  }, [draft, version, composerZoomed]);
+
+  useLayoutEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    if (!composerZoomed) revealComposer();
+    el.focus({ preventScroll: true });
+  }, [composerZoomed]);
+
+  // Focus the composer as soon as the input is available (including after a theme-switch reload)
+  // so the mobile keyboard/IME stays ready.
+  useEffect(() => {
+    if (state.phase !== 'authorized') return;
+    const frame = window.requestAnimationFrame(() => {
+      const el = composerRef.current;
+      if (!el || !el.offsetParent) return;
+      if (document.querySelector('dialog[open]')) return;
+      el.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [state.phase]);
+
+  useEffect(() => {
+    if (!composerZoomed) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      setComposerZoomed(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [composerZoomed]);
 
   useEffect(() => {
     let frame = 0;
@@ -572,7 +662,6 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     }
   }
 
-  const state = client.getState();
   const notice = resolveNotice(noticeSource, lang);
   const value: AppContextValue = {
     definition,
@@ -588,6 +677,8 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     setDraft: onDraftChange,
     getDraft: () => draftRef.current,
     composerRef,
+    composerZoomed,
+    toggleComposerZoom,
     submit,
     historyRef,
     onHistoryClick,
@@ -613,7 +704,7 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
 
   return (
     <AppContext.Provider value={value}>
-      <div className="contents">
+      <div className="contents" data-composer-zoom={composerZoomed ? 'true' : undefined}>
         <Layout />
         <SoundDialog />
         <ThemeDialog />

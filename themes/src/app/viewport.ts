@@ -1,3 +1,13 @@
+export const COMPOSER_AUTO_GROW_RATIO = 0.8;
+export const COMPOSER_MIN_MAX_HEIGHT = 120;
+
+export function composerMaxHeight(viewportHeight: number): number {
+  return Math.max(
+    COMPOSER_MIN_MAX_HEIGHT,
+    Math.round(Math.max(1, viewportHeight) * COMPOSER_AUTO_GROW_RATIO),
+  );
+}
+
 /** Current visible height (shrinks when the on-screen keyboard opens). */
 export function getViewportHeight(): number {
   const vv = window.visualViewport;

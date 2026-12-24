@@ -251,6 +251,11 @@ export interface UiMessages {
     enterTitle: string;
     altEnterTitle: string;
   };
+  composer: {
+    zoomGroupAria: string;
+    zoomIn: string;
+    zoomOut: string;
+  };
   quickbar: {
     toolbarAria: string;
     edit: string;
@@ -376,6 +381,11 @@ export const ui: Record<Language, UiMessages> = {
       noneTitle: '只发送文字',
       enterTitle: '发送文字后按回车',
       altEnterTitle: '发送文字后按 Option/Alt+回车',
+    },
+    composer: {
+      zoomGroupAria: '编辑区大小',
+      zoomIn: '放大编辑',
+      zoomOut: '收起编辑',
     },
     quickbar: {
       toolbarAria: '快捷条：按键会直接发到电脑，模板会填入输入框',
@@ -510,6 +520,11 @@ export const ui: Record<Language, UiMessages> = {
       noneTitle: 'Text only',
       enterTitle: 'Press Enter after sending',
       altEnterTitle: 'Press Option+Enter after sending (Alt+Enter on Windows)',
+    },
+    composer: {
+      zoomGroupAria: 'Editor size',
+      zoomIn: 'Expand editor',
+      zoomOut: 'Collapse editor',
     },
     quickbar: {
       toolbarAria: 'Quick bar: keys go straight to the computer, templates fill the input',
