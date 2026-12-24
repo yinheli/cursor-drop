@@ -21,6 +21,10 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 
+# Dependency policy (advisories, licenses, bans, sources; config in deny.toml)
+# Install once: cargo install cargo-deny --locked (or use a prebuilt release)
+cargo deny check
+
 # Built-in themes
 bun install --cwd themes --frozen-lockfile
 bun run --cwd themes typecheck

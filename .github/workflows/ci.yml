@@ -35,6 +35,17 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+  cargo-deny:
+    name: Dependency policy (cargo-deny)
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check advisories, licenses, bans and sources
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features
+
   site-and-themes:
     name: Themes, schema & site
     runs-on: ubuntu-26.04

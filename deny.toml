@@ -1,0 +1,128 @@
+# cargo-deny configuration — https://embarkstudios.github.io/cargo-deny/
+#
+# Run locally with `cargo deny check` (prebuilt binaries:
+# https://github.com/EmbarkStudios/cargo-deny/releases, or
+# `cargo install cargo-deny --locked`). CI runs the same checks in
+# `.github/workflows/ci.yml`.
+#
+# This is a dependency governance gate over `Cargo.lock`: advisories, licenses,
+# bans and sources. It never changes the lockfile and never builds the app.
+
+[graph]
+# The product ships macOS (universal, arm64 + x86_64) and Windows x86_64.
+# Platform-specific crates for targets we do not ship (e.g. Linux/WASM
+# transitive Windows/macOS shims) are still evaluated by the other checks if
+# they are reachable from these targets.
+targets = [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+]
+
+# Security advisories from the RustSec advisory database.
+# Do not ignore an advisory without a `reason` and an expiry/review plan;
+# see SECURITY.md for how vulnerabilities are handled.
+[advisories]
+ignore = []
+
+# Licenses acceptable for crates that ship inside the desktop binary.
+#
+# Hard Rule 8 in AGENTS.md: our code is MIT OR Apache-2.0; bundled theme fonts
+# keep their OFL files; third-party crates retain their own license and
+# attribution in THIRD_PARTY_NOTICES.md. `cargo deny check licenses` keeps that
+# notice honest whenever a dependency is added or upgraded.
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "MPL-2.0",
+    "OFL-1.1",
+]
+confidence-threshold = 0.92
+# Keep the allow-list stable for future dependencies instead of failing CI
+# every time a listed-but-unused license is not currently in the tree.
+unused-allowed-license = "allow"
+# Per-crate exceptions, if a single crate needs a license that is not accepted
+# globally. Prefer a narrow `exceptions` entry over widening `allow`.
+exceptions = []
+
+[licenses.private]
+# The workspace crate (`cursordrop`) is `publish = false`; its license is still
+# declared in Cargo.toml, so keep checking it rather than ignoring it.
+ignore = false
+
+[bans]
+# Platform glue for macOS (objc2-*) and Windows (windows-sys/windows-*) pulls
+# in multiple major versions of the same crate by design; duplicates are
+# reported as warnings, not build failures.
+multiple-versions = "warn"
+# A wildcard (`*`) version requirement is never acceptable in this repository.
+wildcards = "deny"
+
+# Crates that must not enter the dependency tree. Keep the network/update path
+# pure-Rust and free of OpenSSL/native TLS so cross-compilation and the release
+# SHA-256 verification path stay self-contained (Hard Rules 6 and 9).
+deny = [
+    { crate = "openssl", reason = "hard rule 6: pure-Rust, no native C crypto dependency" },
+    { crate = "openssl-sys", reason = "hard rule 6: pure-Rust, no native C crypto dependency" },
+    { crate = "native-tls", reason = "hard rule 6: no system TLS stack on the update path" },
+]
+
+# Known, unavoidable duplicates from the pinned platform stacks (Hard Rule 1:
+# cpui/enigo/arboard are pinned exact versions). Only the older generation of
+# each crate is skipped, so any future duplicate — including a third version of
+# one of these crates — still surfaces through `multiple-versions = "warn"`.
+# Remove entries here as upstream converges on a single windows / objc2
+# generation; do not add a skip for a newly introduced duplicate without first
+# reviewing where it comes from.
+skip = [
+    # macOS: objc2 0.5 family via winit 0.30.13 -> accesskit_macos 0.27.3 (cpui 0.4.3)
+    { crate = "bitflags@1.3.2", reason = "pulled by core-graphics 0.23 through winit 0.30.13 (cpui 0.4.3)" },
+    { crate = "block2@0.5.1", reason = "pulled by winit 0.30.13 / objc2-foundation 0.2.2 (cpui 0.4.3)" },
+    { crate = "core-foundation@0.9.4", reason = "pulled by core-graphics 0.23 through winit 0.30.13 (cpui 0.4.3)" },
+    { crate = "core-graphics@0.23.2", reason = "pulled by winit 0.30.13; enigo uses 0.25 (both pinned)" },
+    { crate = "core-graphics-types@0.1.3", reason = "follows core-graphics 0.23 through winit 0.30.13 (cpui 0.4.3)" },
+    { crate = "objc2@0.5.3", reason = "pulled by winit 0.30.13 / accesskit_macos 0.27.3 (cpui 0.4.3)" },
+    { crate = "objc2-app-kit@0.2.2", reason = "pulled by winit 0.30.13 / accesskit_macos 0.27.3 (cpui 0.4.3)" },
+    { crate = "objc2-foundation@0.2.2", reason = "pulled by winit 0.30.13 / accesskit_macos 0.27.3 (cpui 0.4.3)" },
+    # Windows: windows 0.61 family via enigo 0.6.1, alongside windows 0.62 via cpui 0.4.3
+    { crate = "windows@0.61.3", reason = "enigo 0.6.1 (pinned); cpui/accesskit use windows 0.62" },
+    { crate = "windows-collections@0.2.0", reason = "companion of windows 0.61.3 via enigo 0.6.1" },
+    { crate = "windows-core@0.61.2", reason = "companion of windows 0.61.3 via enigo 0.6.1" },
+    { crate = "windows-future@0.2.1", reason = "companion of windows 0.61.3 via enigo 0.6.1" },
+    { crate = "windows-numerics@0.2.0", reason = "companion of windows 0.61.3 via enigo 0.6.1" },
+    { crate = "windows-result@0.3.4", reason = "companion of windows 0.61.3 via enigo 0.6.1" },
+    { crate = "windows-strings@0.4.2", reason = "companion of windows 0.61.3 via enigo 0.6.1" },
+    { crate = "windows-threading@0.1.0", reason = "companion of windows 0.61.3 via enigo 0.6.1" },
+    # windows-link shims: 0.1.3 (windows 0.61), 0.2.1 (windows 0.62 + windows-sys 0.61),
+    # 0.101.0 (tokio + windows-sys 0.101)
+    { crate = "windows-link@0.1.3", reason = "shim for windows 0.61.3 via enigo 0.6.1" },
+    { crate = "windows-link@0.2.1", reason = "shim for windows 0.62.2 / windows-sys 0.61.2" },
+    # windows-sys: 0.52 (winit 0.30.13), 0.59 (cpui 0.4.3), 0.61 (arboard/if-addrs/mio/socket2/softbuffer),
+    # 0.101 (cursordrop directly + dirs-sys)
+    { crate = "windows-sys@0.52.0", reason = "pulled by winit 0.30.13 (cpui 0.4.3)" },
+    { crate = "windows-sys@0.59.0", reason = "pulled by cpui 0.4.3 / cpui-render 0.4.3 (pinned)" },
+    { crate = "windows-sys@0.61.2", reason = "pulled by arboard 3.7.0, if-addrs, mio, socket2, softbuffer, winapi-util" },
+    # Cross-platform build/compression leftovers (syn is build-time only, never shipped)
+    { crate = "miniz_oxide@0.8.9", reason = "Windows-only: arboard 3.7.0 -> image 0.25.10 -> png 0.18.1; cpui-render uses 0.9" },
+    { crate = "syn@2.0.119", reason = "build-time only: rust-embed-impl 8.14.0 and windows 0.61 derive crates" },
+]
+
+[sources]
+# Hard Rule 6 / Rule 1: every crate must come from crates.io at a pinned
+# version. No git dependencies, no custom registries, no path dependencies
+# outside this workspace.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []
