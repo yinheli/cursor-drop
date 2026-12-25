@@ -444,7 +444,7 @@ pub fn pair_address(snap: &Snapshot) -> (String, u16) {
 
 pub fn pair_url(snap: &Snapshot) -> String {
     let (ip, port) = pair_address(snap);
-    format!("http://{ip}:{port}/#pair={}", snap.pair_token)
+    format!("https://{ip}:{port}/#pair={}", snap.pair_token)
 }
 
 fn apply_port(
@@ -2013,6 +2013,19 @@ fn overlay_ui<B: PanelBackend>(ui: &mut Ui<'_>, ctx: &mut PanelCtx<'_, B>, overl
                 ui.column().w_fill().mt(12).gap(8).children(|ui| {
                     fact_row(ui, t.license, "MIT OR Apache-2.0", *pal);
                     fact_row(ui, t.source_code, "github.com/yinheli/cursor-drop", *pal);
+                });
+                ui.column().w_fill().mt(10).gap(2).children(|ui| {
+                    ui.text(t.cert_fingerprint)
+                        .w_fill()
+                        .text_size(11.5)
+                        .text_color(pal.muted)
+                        .line_height(16.0);
+                    ui.text(&snap.cert_fingerprint)
+                        .w_fill()
+                        .text_size(10.0)
+                        .mono()
+                        .text_color(pal.ink)
+                        .line_height(15.0);
                 });
                 ui.row()
                     .w_fill()

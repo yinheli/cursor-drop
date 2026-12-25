@@ -193,8 +193,8 @@ fn themes_validation_selection_serving_and_traversal() {
     assert_eq!(index.header("x-frame-options"), Some("DENY"));
     assert_eq!(index.header("referrer-policy"), Some("no-referrer"));
     let expected_csp = crate::core::web::theme_csp(Some(&format!("127.0.0.1:{port}")));
-    assert!(expected_csp.contains(&format!("ws://127.0.0.1:{port}")));
     assert!(expected_csp.contains(&format!("wss://127.0.0.1:{port}")));
+    assert!(!expected_csp.contains("ws://"));
     assert_eq!(
         index.header("content-security-policy"),
         Some(expected_csp.as_str())

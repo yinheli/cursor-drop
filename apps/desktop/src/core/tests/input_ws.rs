@@ -1,5 +1,7 @@
 use super::*;
 
+use std::io::Read;
+
 #[test]
 fn input_websocket_authenticates_and_sends_mouse_without_history() {
     let temp = temp_dir();
@@ -27,7 +29,7 @@ fn input_websocket_authenticates_and_sends_mouse_without_history() {
     assert_eq!(plain_get.json()["error"]["code"], "invalid_request");
     assert_eq!(plain_get.header("cache-control"), Some("no-store"));
 
-    let origin = format!("http://127.0.0.1:{}", env.port);
+    let origin = format!("https://127.0.0.1:{}", env.port);
     let mut bad_auth = WsClient::connect(env.port, Some(&origin));
     bad_auth.send_text(r#"{"type":"auth","token":"bad"}"#);
     let rejected = bad_auth.next_json().expect("expected auth error frame");
@@ -160,7 +162,7 @@ fn input_websocket_reports_failures_clears_them_and_handles_panics() {
 fn input_websocket_caps_pre_auth_handshakes() {
     let temp = temp_dir();
     let env = TestEnv::new(&temp.0, free_port());
-    let origin = format!("http://127.0.0.1:{}", env.port);
+    let origin = format!("https://127.0.0.1:{}", env.port);
     let mut clients = Vec::new();
     for _ in 0..crate::core::input::MAX_INPUT_HANDSHAKES {
         clients.push(WsClient::connect(env.port, Some(&origin)));
@@ -185,7 +187,7 @@ fn input_websocket_caps_authenticated_sessions() {
     for _ in 0..crate::core::input::MAX_INPUT_CONNECTIONS {
         clients.push(ws_authenticated(env.port, &token));
     }
-    let origin = format!("http://127.0.0.1:{}", env.port);
+    let origin = format!("https://127.0.0.1:{}", env.port);
     let mut extra = WsClient::connect(env.port, Some(&origin));
     extra.send_text(&json!({"type": "auth", "token": token}).to_string());
     let error = extra.next_json().expect("expected session cap error");
@@ -770,5 +772,29 @@ fn input_websocket_retries_release_after_failed_drag_end() {
     assert_eq!(
         env.actions.left_buttons.lock().unwrap().as_slice(),
         &[true, false, false]
+    );
+}
+
+#[test]
+fn input_websocket_close_sends_tls_close_notify() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-input-close", "Control Phone");
+    let mut client = ws_authenticated(env.port, &token);
+
+    client.send_text(r#"{"type":"auth","token":"again"}"#);
+    let error = client.next_json().expect("expected error frame");
+    assert_eq!(error["type"], "error");
+    assert_eq!(error["code"], "invalid_request");
+    assert!(
+        client.next_json().is_none(),
+        "server must send WebSocket close"
+    );
+
+    let mut byte = [0u8; 1];
+    let read = client.stream.read(&mut byte);
+    assert!(
+        matches!(read, Ok(0)),
+        "expected clean TLS close_notify EOF, got {read:?}"
     );
 }

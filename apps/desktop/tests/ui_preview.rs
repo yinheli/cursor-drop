@@ -273,6 +273,7 @@ fn fixture(lang: Lang) -> Snapshot {
         custom_theme_dir: PathBuf::from(
             "/Users/test/Library/Application Support/io.github.yinheli.cursordrop/themes",
         ),
+        cert_fingerprint: "00:01:02:03:04:05:06:07:08:09:0A:0B:0C:0D:0E:0F:10:11:12:13:14:15:16:17:18:19:1A:1B:1C:1D:1E:1F".into(),
         remember_devices: true,
         auto_update: true,
         update: UpdatePhase::Idle,
@@ -496,7 +497,7 @@ fn copy_link_and_toast() {
     h.click(Role::Button, "复制链接");
     assert_eq!(
         h.output().clipboard.as_deref(),
-        Some("http://192.168.31.24:8787/#pair=K7M2QX9A")
+        Some("https://192.168.31.24:8787/#pair=K7M2QX9A")
     );
     assert!(h.find(Role::Label, "已复制配对链接").is_some());
     dump(&h, "toast-copied-light");

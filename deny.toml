@@ -70,12 +70,12 @@ multiple-versions = "warn"
 wildcards = "deny"
 
 # Crates that must not enter the dependency tree. Keep the network/update path
-# pure-Rust and free of OpenSSL/native TLS so cross-compilation and the release
-# SHA-256 verification path stay self-contained (Hard Rules 6 and 9).
+# free of OpenSSL and system TLS so cross-compilation and the release SHA-256
+# verification path stay self-contained (Hard Rules 6 and 9).
 deny = [
-    { crate = "openssl", reason = "hard rule 6: pure-Rust, no native C crypto dependency" },
-    { crate = "openssl-sys", reason = "hard rule 6: pure-Rust, no native C crypto dependency" },
-    { crate = "native-tls", reason = "hard rule 6: no system TLS stack on the update path" },
+    { crate = "openssl", reason = "hard rule 6: no OpenSSL/openssl-sys dependency" },
+    { crate = "openssl-sys", reason = "hard rule 6: no OpenSSL/openssl-sys dependency" },
+    { crate = "native-tls", reason = "hard rule 6: no system TLS stack" },
 ]
 
 # Known, unavoidable duplicates from the pinned platform stacks (Hard Rule 1:
@@ -121,6 +121,7 @@ skip = [
     { crate = "cpufeatures@0.2.17", reason = "axum ws -> sha1 0.10.7; rand 0.10 / sha2 0.11 use 0.3" },
     { crate = "crypto-common@0.1.7", reason = "axum ws -> digest 0.10.7; sha2 0.11 uses crypto-common 0.2" },
     { crate = "digest@0.10.7", reason = "axum ws -> sha1 0.10.7; sha2 0.11 uses digest 0.11" },
+    { crate = "getrandom@0.2.17", reason = "ring 0.17.14 via rustls/rcgen; direct rand 0.10 uses getrandom 0.4" },
     { crate = "getrandom@0.3.4", reason = "tungstenite 0.29 -> rand 0.9.5; direct rand 0.10 uses getrandom 0.4" },
     { crate = "rand@0.9.5", reason = "tungstenite 0.29 via axum 0.8.9 ws; direct rand is 0.10.5" },
     { crate = "rand_core@0.9.5", reason = "companion of rand 0.9.5 via tungstenite 0.29" },

@@ -13,14 +13,14 @@ use super::{Inner, lock_state};
 
 pub(crate) const THEME_CSP: &str = "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
-// WebKit needs explicit ws:// host sources: connect-src 'self' does not cover WebSocket.
+// WebKit needs an explicit wss:// host source: connect-src 'self' does not cover WebSocket.
 pub(crate) fn theme_csp(host: Option<&str>) -> String {
     let Some(host) = host.and_then(csp_ws_host) else {
         return THEME_CSP.to_string();
     };
     THEME_CSP.replace(
         "connect-src 'self'",
-        &format!("connect-src 'self' ws://{host} wss://{host}"),
+        &format!("connect-src 'self' wss://{host}"),
     )
 }
 
@@ -49,14 +49,8 @@ fn not_found_static() -> Response {
         .into_response()
 }
 
-fn strip_default_port<'a>(authority: &'a str, scheme: &str) -> &'a str {
-    if scheme.eq_ignore_ascii_case("http") {
-        authority.strip_suffix(":80").unwrap_or(authority)
-    } else if scheme.eq_ignore_ascii_case("https") {
-        authority.strip_suffix(":443").unwrap_or(authority)
-    } else {
-        authority
-    }
+fn strip_default_port(authority: &str) -> &str {
+    authority.strip_suffix(":443").unwrap_or(authority)
 }
 
 pub(crate) fn origin_matches_host(origin: &str, host: &str) -> bool {
@@ -67,7 +61,7 @@ pub(crate) fn origin_matches_host(origin: &str, host: &str) -> bool {
     let Some((scheme, authority)) = origin.split_once("://") else {
         return false;
     };
-    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+    if !scheme.eq_ignore_ascii_case("https") {
         return false;
     }
     let authority = authority.trim_end_matches('/');
@@ -82,8 +76,8 @@ pub(crate) fn origin_matches_host(origin: &str, host: &str) -> bool {
     if host.is_empty() {
         return false;
     }
-    let origin_authority = strip_default_port(authority, scheme);
-    let host_authority = strip_default_port(host, scheme);
+    let origin_authority = strip_default_port(authority);
+    let host_authority = strip_default_port(host);
     origin_authority.eq_ignore_ascii_case(host_authority)
 }
 
@@ -225,7 +219,7 @@ mod tests {
             theme_csp(Some(host)),
             THEME_CSP.replace(
                 "connect-src 'self'",
-                "connect-src 'self' ws://192.168.1.20:8787 wss://192.168.1.20:8787"
+                "connect-src 'self' wss://192.168.1.20:8787"
             )
         );
         assert_eq!(theme_csp(None), THEME_CSP);
@@ -242,19 +236,26 @@ mod tests {
     }
 
     #[test]
-    fn origin_matches_host_requires_the_same_authority() {
+    fn origin_matches_host_requires_the_same_https_authority() {
         assert!(origin_matches_host(
+            "https://192.168.1.5:8787",
+            "192.168.1.5:8787"
+        ));
+        assert!(origin_matches_host(
+            "https://example.com",
+            "example.com:443"
+        ));
+        assert!(!origin_matches_host(
             "http://192.168.1.5:8787",
             "192.168.1.5:8787"
         ));
-        assert!(origin_matches_host("http://example.com", "example.com:80"));
         assert!(!origin_matches_host(
-            "http://evil.example",
+            "https://evil.example",
             "192.168.1.5:8787"
         ));
         assert!(!origin_matches_host("null", "192.168.1.5:8787"));
         assert!(!origin_matches_host(
-            "http://192.168.1.5:8787/path",
+            "https://192.168.1.5:8787/path",
             "192.168.1.5:8787"
         ));
     }

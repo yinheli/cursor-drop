@@ -82,6 +82,7 @@ pub struct Strings {
     pub about_blurb: &'static str,
     pub license: &'static str,
     pub source_code: &'static str,
+    pub cert_fingerprint: &'static str,
     pub close: &'static str,
 
     pub autostart_on: &'static str,
@@ -203,6 +204,7 @@ static ZH: Strings = Strings {
     about_blurb: "把手机当成电脑的随身输入板：手机浏览器发送，文字落到当前光标。",
     license: "许可",
     source_code: "源码",
+    cert_fingerprint: "本地 HTTPS 证书指纹（SHA-256）",
     close: "关闭",
 
     autostart_on: "开机自启已开启",
@@ -324,6 +326,7 @@ static EN: Strings = Strings {
     about_blurb: "Use your phone as a portable input pad for your computer: send text from the phone browser and it lands at the cursor.",
     license: "License",
     source_code: "Source",
+    cert_fingerprint: "Local HTTPS certificate fingerprint (SHA-256)",
     close: "Close",
 
     autostart_on: "Launch at login on",

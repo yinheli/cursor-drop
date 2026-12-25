@@ -31,7 +31,21 @@ fn origin_and_unknown_api_handling() {
     let null_origin = request(env.port, "GET", "/", &[("Origin", "null")], None);
     assert_eq!(null_origin.status, 403);
 
-    let matching_origin = format!("http://127.0.0.1:{}", env.port);
+    let downgrade_origin = format!("http://127.0.0.1:{}", env.port);
+    let downgrade = request(
+        env.port,
+        "GET",
+        "/api/session",
+        &[
+            ("Authorization", &bearer_header(&token)),
+            ("Origin", downgrade_origin.as_str()),
+        ],
+        None,
+    );
+    assert_eq!(downgrade.status, 403);
+    assert_eq!(downgrade.json()["error"]["code"], "forbidden_origin");
+
+    let matching_origin = format!("https://127.0.0.1:{}", env.port);
     let good = request(
         env.port,
         "GET",

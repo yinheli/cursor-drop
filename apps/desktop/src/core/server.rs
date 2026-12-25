@@ -1,7 +1,9 @@
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::mpsc;
+use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use axum::Json;
@@ -14,9 +16,13 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::serve::{Listener, ListenerExt};
 use serde_json::{Value, json};
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
-use tokio::task::JoinHandle;
+use tokio::sync::Semaphore;
+use tokio::task::{JoinHandle, JoinSet};
+use tokio_rustls::TlsAcceptor;
+use tokio_rustls::server::TlsStream;
 
 use super::action::failure_message;
 use super::assets;
@@ -68,64 +74,195 @@ impl ServerHandle {
     }
 }
 
-struct NotifyListener {
-    inner: Option<TcpListener>,
-    release: Option<mpsc::Sender<()>>,
+const TLS_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_TLS_HANDSHAKES: usize = 32;
+const TLS_CONNECTION_QUEUE: usize = 32;
+const TLS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(1);
+
+/// Ensures a server-side TLS connection that is dropped without an explicit
+/// `poll_shutdown` (notably WebSocket upgrades) still sends `close_notify`.
+struct TlsConnection {
+    stream: Option<TlsStream<TcpStream>>,
+    shutdown_complete: bool,
 }
 
-impl NotifyListener {
-    fn new(listener: TcpListener, release: mpsc::Sender<()>) -> Self {
+impl TlsConnection {
+    fn new(stream: TlsStream<TcpStream>) -> Self {
         Self {
-            inner: Some(listener),
-            release: Some(release),
+            stream: Some(stream),
+            shutdown_complete: false,
         }
     }
 }
 
-impl Drop for NotifyListener {
+impl AsyncRead for TlsConnection {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        match self.stream.as_mut() {
+            Some(stream) => Pin::new(stream).poll_read(cx, buf),
+            None => Poll::Ready(Ok(())),
+        }
+    }
+}
+
+impl AsyncWrite for TlsConnection {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        match self.stream.as_mut() {
+            Some(stream) => Pin::new(stream).poll_write(cx, buf),
+            None => Poll::Ready(Err(io::ErrorKind::NotConnected.into())),
+        }
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        match self.stream.as_mut() {
+            Some(stream) => Pin::new(stream).poll_flush(cx),
+            None => Poll::Ready(Ok(())),
+        }
+    }
+
+    fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let this = self.get_mut();
+        let Some(stream) = this.stream.as_mut() else {
+            return Poll::Ready(Ok(()));
+        };
+        let result = Pin::new(stream).poll_shutdown(cx);
+        if matches!(result, Poll::Ready(Ok(()))) {
+            this.shutdown_complete = true;
+        }
+        result
+    }
+}
+
+impl Drop for TlsConnection {
     fn drop(&mut self) {
-        drop(self.inner.take());
-        if let Some(tx) = self.release.take() {
+        if self.shutdown_complete {
+            return;
+        }
+        let Some(mut stream) = self.stream.take() else {
+            return;
+        };
+        let Ok(handle) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        handle.spawn(async move {
+            use tokio::io::AsyncWriteExt;
+            let _ = tokio::time::timeout(TLS_SHUTDOWN_TIMEOUT, stream.shutdown()).await;
+        });
+    }
+}
+
+struct TlsListener {
+    receiver: tokio::sync::mpsc::Receiver<(TlsConnection, SocketAddr)>,
+    local_addr: SocketAddr,
+    driver: JoinHandle<()>,
+}
+
+impl TlsListener {
+    fn new(
+        receiver: tokio::sync::mpsc::Receiver<(TlsConnection, SocketAddr)>,
+        local_addr: SocketAddr,
+        driver: JoinHandle<()>,
+    ) -> Self {
+        Self {
+            receiver,
+            local_addr,
+            driver,
+        }
+    }
+}
+
+impl Drop for TlsListener {
+    fn drop(&mut self) {
+        self.driver.abort();
+    }
+}
+
+struct DriverRelease(Option<mpsc::Sender<()>>);
+
+impl Drop for DriverRelease {
+    fn drop(&mut self) {
+        if let Some(tx) = self.0.take() {
             let _ = tx.send(());
         }
     }
 }
 
-impl Listener for NotifyListener {
-    type Io = TcpStream;
+impl Listener for TlsListener {
+    type Io = TlsConnection;
     type Addr = SocketAddr;
 
     async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        loop {
-            let Some(listener) = self.inner.as_ref() else {
-                std::future::pending::<()>().await;
-                unreachable!();
-            };
-            match listener.accept().await {
-                Ok((stream, peer)) => {
-                    if !is_lan_or_loopback(peer.ip()) {
-                        tracing::debug!("dropped HTTP connection from non-LAN peer {peer}");
-                        drop(stream);
-                        continue;
-                    }
-                    return (stream, peer);
-                }
-                Err(error) => {
-                    tracing::warn!("HTTP accept error: {error}");
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                }
-            }
+        match self.receiver.recv().await {
+            Some(connection) => connection,
+            None => std::future::pending::<(Self::Io, Self::Addr)>().await,
         }
     }
 
     fn local_addr(&self) -> io::Result<Self::Addr> {
-        match self.inner.as_ref() {
-            Some(listener) => listener.local_addr(),
-            None => Err(io::Error::new(
-                io::ErrorKind::NotConnected,
-                "listener already closed",
-            )),
+        Ok(self.local_addr)
+    }
+}
+
+async fn accept_tls_loop(
+    listener: TcpListener,
+    acceptor: TlsAcceptor,
+    handshake_slots: Arc<Semaphore>,
+    sender: tokio::sync::mpsc::Sender<(TlsConnection, SocketAddr)>,
+    release: DriverRelease,
+) {
+    // Keep both as body locals in this order: on cancellation, Rust drops them
+    // in reverse declaration order, so the listener closes before `_release`
+    // notifies `ServerHandle::stop` (and handshake tasks abort first).
+    let _release = release;
+    let listener = listener;
+    let mut handshake_tasks = JoinSet::new();
+    loop {
+        while handshake_tasks.try_join_next().is_some() {}
+        let (stream, peer) = match listener.accept().await {
+            Ok(connection) => connection,
+            Err(error) => {
+                tracing::warn!("HTTPS accept error: {error}");
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                continue;
+            }
+        };
+        if !is_lan_or_loopback(peer.ip()) {
+            tracing::debug!("dropped HTTPS connection from non-LAN peer {peer}");
+            drop(stream);
+            continue;
         }
+        let Ok(permit) = handshake_slots.clone().try_acquire_owned() else {
+            tracing::debug!("dropped HTTPS connection: TLS handshake limit reached");
+            drop(stream);
+            continue;
+        };
+        let acceptor = acceptor.clone();
+        let sender = sender.clone();
+        handshake_tasks.spawn(async move {
+            let _permit = permit;
+            let _ = stream.set_nodelay(true);
+            match tokio::time::timeout(TLS_HANDSHAKE_TIMEOUT, acceptor.accept(stream)).await {
+                Ok(Ok(stream)) => {
+                    let connection = TlsConnection::new(stream);
+                    if sender.send((connection, peer)).await.is_err() {
+                        tracing::debug!("HTTPS connection dropped while server is stopping");
+                    }
+                }
+                Ok(Err(error)) => {
+                    tracing::debug!("TLS handshake failed from {peer}: {error}");
+                }
+                Err(_) => {
+                    tracing::debug!("TLS handshake timed out from {peer}");
+                }
+            }
+        });
     }
 }
 
@@ -138,20 +275,32 @@ pub(crate) fn start(inner: &Arc<Inner>, runtime: &Runtime, port: u16) -> io::Res
         let _guard = runtime.enter();
         TcpListener::from_std(std_listener)?
     };
+    let local_addr = listener.local_addr()?;
+    let acceptor = TlsAcceptor::from(inner.tls.config.clone());
 
     let app = build_router(inner.clone());
     let (release_tx, released) = mpsc::channel::<()>();
 
     let task = runtime.spawn(async move {
+        let (sender, receiver) =
+            tokio::sync::mpsc::channel::<(TlsConnection, SocketAddr)>(TLS_CONNECTION_QUEUE);
+        let handshakes = Arc::new(Semaphore::new(MAX_TLS_HANDSHAKES));
+        let driver = tokio::spawn(accept_tls_loop(
+            listener,
+            acceptor,
+            handshakes,
+            sender,
+            DriverRelease(Some(release_tx)),
+        ));
         // axum only implements `Connected` (needed for `ConnectInfo`) for `TapIo` listeners.
-        let listener = NotifyListener::new(listener, release_tx).tap_io(|_| {});
+        let listener = TlsListener::new(receiver, local_addr, driver).tap_io(|_| {});
         let result = axum::serve(
             listener,
             app.into_make_service_with_connect_info::<SocketAddr>(),
         )
         .await;
         if let Err(error) = result {
-            tracing::warn!("HTTP server task ended with error: {error}");
+            tracing::warn!("HTTPS server task ended with error: {error}");
         }
     });
 

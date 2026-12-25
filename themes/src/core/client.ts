@@ -1463,7 +1463,7 @@ export function createClient(options: ClientOptions): Client {
         return;
       }
       const gen = ++connectionGen;
-      const scheme = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+      const scheme = 'wss://';
       let ws: WebSocket;
       try {
         ws = new WS(scheme + window.location.host + '/api/input');

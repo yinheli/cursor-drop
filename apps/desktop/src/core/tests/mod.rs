@@ -4,6 +4,7 @@ mod messages;
 mod pairing;
 mod service;
 mod themes;
+mod tls;
 
 use std::fs;
 use std::net::TcpListener;

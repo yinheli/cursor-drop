@@ -23,6 +23,7 @@ mod paste;
 mod server;
 mod system;
 mod themes;
+mod tls;
 mod updater;
 mod web;
 
@@ -192,6 +193,7 @@ pub struct Snapshot {
     pub theme_issues: Vec<ThemeIssueView>,
     pub selected_theme: String,
     pub custom_theme_dir: PathBuf,
+    pub cert_fingerprint: String,
     pub remember_devices: bool,
     pub auto_update: bool,
     pub update: UpdatePhase,
@@ -305,6 +307,7 @@ pub(crate) struct Inner {
     pub(crate) actions: Arc<dyn actuator::DesktopActions>,
     pub(crate) autostart: Arc<dyn system::Autostart>,
     pub(crate) paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
+    pub(crate) tls: tls::TlsIdentity,
     pub(crate) resolved_ttl: Duration,
     pub(crate) pending_ttl: Duration,
     pub(crate) runtime: tokio::runtime::Handle,
@@ -435,7 +438,7 @@ fn start_service(inner: &Arc<Inner>, runtime: &Runtime, initial_port: u16) -> Se
         },
         Err(error) => {
             let (_, service_error) = classify_bind_error(initial_port, &error);
-            tracing::warn!("failed to start HTTP server on port {initial_port}: {error}");
+            tracing::warn!("failed to start HTTPS server on port {initial_port}: {error}");
             let fallback =
                 startup_fallback_ports(initial_port).find_map(|port| {
                     match server::start(inner, runtime, port) {
@@ -451,7 +454,7 @@ fn start_service(inner: &Arc<Inner>, runtime: &Runtime, initial_port: u16) -> Se
             match fallback {
                 Some((port, handle)) => {
                     tracing::warn!(
-                        "port {initial_port} was busy; started HTTP server on port {port}"
+                        "port {initial_port} was busy; started HTTPS server on port {port}"
                     );
                     ServiceStartup::Started {
                         handle,
@@ -588,6 +591,9 @@ impl Backend {
             }
         }
 
+        let tls_identity = tls::load_or_generate(&data_dir, &interfaces)
+            .map_err(|error| CoreError::Other(format!("failed to initialize TLS: {error}")))?;
+
         let (theme_entries, theme_issues) = themes::scan_themes(&custom_theme_dir);
         if !theme_entries
             .iter()
@@ -615,7 +621,7 @@ impl Backend {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()
-            .thread_name("cursordrop-http")
+            .thread_name("cursordrop-net")
             .build()
             .map_err(CoreError::Io)?;
 
@@ -650,6 +656,7 @@ impl Backend {
             actions,
             autostart,
             paste_status_provider,
+            tls: tls_identity,
             resolved_ttl,
             pending_ttl: resolved_ttl,
             runtime: runtime.handle().clone(),
@@ -778,6 +785,7 @@ impl Backend {
             theme_issues,
             selected_theme: state.config.selected_theme.clone(),
             custom_theme_dir: self.inner.custom_theme_dir.clone(),
+            cert_fingerprint: self.inner.tls.fingerprint.clone(),
             remember_devices: state.config.remember_devices,
             auto_update: state.config.auto_update,
             update: state.update.clone(),
@@ -866,7 +874,7 @@ impl Backend {
             }
             Err(error) => {
                 let (port_error, service_error) = classify_bind_error(port, &error);
-                tracing::warn!("failed to bind HTTP server on port {port}: {error}");
+                tracing::warn!("failed to bind HTTPS server on port {port}: {error}");
                 {
                     let mut state = lock_state(&self.inner);
                     state.service_error = Some(service_error);
