@@ -1,433 +1,77 @@
-import { getLanguage, localizeDeviceName, type Language } from '../i18n';
+import { getLanguage, localizeDeviceName } from '../i18n';
 
 import { gateKey } from './gate';
 import { consumeThemeSwitchFlag } from './themeStorage';
-import { SoundKit, clamp01, type SoundKind, type SoundProfile, type SoundSettings } from './sounds';
+import { SoundKit, clamp01, type SoundKind, type SoundSettings } from './sounds';
 
+import { createApi, apiError, apiErrorCode } from './clientHttp';
 import {
-  splitMoveDelta,
-  splitScrollSteps,
-  splitScrollVector,
-  zoomFramesForDelta,
-  type ZoomPhase,
-} from './controlInput';
+  clearDeviceToken,
+  clearPairRequestId,
+  isSendSuffix,
+  loadDeviceId,
+  loadDeviceName,
+  loadDeviceToken,
+  loadPairRequestId,
+  loadPairToken,
+  loadSendSuffix,
+  loadSoundPrefs,
+  loadWheelSide,
+  randomHex,
+  readPlatform,
+  rememberPlatform,
+  saveSoundPrefs,
+  storeDeviceName,
+  storeDeviceToken,
+  storePairRequestId,
+  storePairToken,
+  writeSendSuffix,
+  writeWheelSide,
+} from './clientStorage';
+import type {
+  Client,
+  ClientEventPayload,
+  ClientEventReason,
+  ClientListener,
+  ClientOptions,
+  ClientState,
+  DeleteMessageResult,
+  DeviceInfo,
+  InputChannel,
+  KeyChordPayload,
+  Message,
+  SendKeyResult,
+  SendOptions,
+  SendResult,
+  SendSuffix,
+  SelectThemeResult,
+  ThemeInfo,
+  ThemeListResult,
+  WheelSide,
+} from './clientTypes';
+import { openInputChannel as createInputChannel } from './inputChannel';
+import {
+  mergeInitialHistory,
+  mergeOlderHistory,
+  normalizeMessage,
+  normalizeMessages,
+  removeLocalMessage,
+  replaceLocalMessage,
+} from './messages';
 
-export type { ZoomPhase } from './controlInput';
-
-export type MessageStatus = 'pending' | 'delivered' | 'failed';
-
-export interface Message {
-  id: string;
-  clientId: string;
-  text: string;
-  source: 'text' | 'dictation';
-  createdAt: number;
-  status: MessageStatus;
-  error: string | null;
-  errorDetail: string | null;
-  latencyMs: number | null;
-  deviceId: string | null;
-  deviceName: string | null;
-  local?: boolean;
-  retrySameClient?: boolean;
-  retryClientId?: string | null;
-}
-
-
-export type SendSuffix = 'none' | 'enter' | 'alt_enter';
-export type HostPlatform = 'macos' | 'windows' | 'other';
-export type WheelSide = 'left' | 'right';
-
-export interface KeyChordPayload {
-  key: string;
-  modifiers: string[];
-}
-
-export interface SendKeyResult {
-  ok: boolean;
-  reason?: string;
-  code?: string;
-}
-
-export type InputChannelStatus = 'connecting' | 'ready' | 'offline' | 'closed';
-
-export interface InputChannelState {
-  status: InputChannelStatus;
-  errorCode: string | null;
-  errorDetail: string | null;
-}
-
-export type ScrollPixelPhase =
-  | 'drag_begin'
-  | 'drag_change'
-  | 'drag_end'
-  | 'momentum_begin'
-  | 'momentum_change'
-  | 'momentum_end';
-
-export type SelectionAction = 'copy' | 'cancel' | 'paste';
-
-export interface InputChannel {
-  start(): void;
-  close(): void;
-  subscribe(listener: (state: InputChannelState) => void): () => void;
-  getState(): InputChannelState;
-  sendMove(dx: number, dy: number): void;
-  sendScroll(steps: number): void;
-  sendScrollPixels(pixels: number, phase?: ScrollPixelPhase, momentum?: number): boolean;
-  sendScrollPixels2D(
-    x: number,
-    y: number,
-    phase?: ScrollPixelPhase,
-    momentumX?: number,
-    momentumY?: number,
-  ): boolean;
-  sendScrollStop(): void;
-  sendZoom(delta: number, phase: ZoomPhase): boolean;
-  sendClick(button: 'left' | 'right'): void;
-  sendDrag(phase: 'begin' | 'end'): boolean;
-  sendSelection(action: SelectionAction): boolean;
-}
-
-
-export interface ThemeInfo {
-  id: string;
-  nameZh: string;
-  nameEn: string;
-  builtin: boolean;
-}
-
-export interface PairingState {
-  status: string;
-  requestId: string | null;
-}
-
-export interface DeviceInfo {
-  id?: string;
-  name?: string;
-}
-
-export type Phase = 'boot' | 'gate' | 'pairing' | 'authorized';
-export type HistoryStatus = 'idle' | 'loading' | 'ready' | 'error';
-export type ThemesStatus = 'idle' | 'loading' | 'ready' | 'error';
-
-export interface ClientState {
-  phase: Phase;
-  pairing: PairingState | null;
-  sessionError: 'offline' | 'http' | null;
-  gateReason: 'reapproval' | 'unauthorized' | null;
-  deviceId: string;
-  deviceName: string;
-  device: DeviceInfo | null;
-  messages: Message[];
-  hasMore: boolean;
-  loadingMore: boolean;
-  historyStatus: HistoryStatus;
-  historyError: 'offline' | 'http' | null;
-  sendingClientId: string | null;
-  sound: SoundSettings;
-  sendSuffix: SendSuffix;
-  wheelSide: WheelSide;
-  platform: HostPlatform;
-  themes: ThemeInfo[];
-  themesStatus: ThemesStatus;
-  themeError: string;
-  selectedTheme: string;
-  themeSwitchingId: string | null;
-}
-
-export type ClientEventReason =
-  | 'boot'
-  | 'gate'
-  | 'pairing'
-  | 'authorized'
-  | 'authLost'
-  | 'historyLoading'
-  | 'historyError'
-  | 'history'
-  | 'delete'
-  | 'loadingMore'
-  | 'pending'
-  | 'delivered'
-  | 'failed'
-  | 'invalid'
-  | 'sound'
-  | 'suffix'
-  | 'layout'
-  | 'themes'
-  | 'theme';
-
-export interface ClientEventPayload {
-  after?: string;
-  message?: Message;
-  text?: string | null;
-  code?: string;
-  status?: number | string;
-  reason?: string;
-  scope?: string;
-  themeId?: string;
-  [key: string]: unknown;
-}
-
-export type ClientListener = (
-  state: ClientState,
-  reason: ClientEventReason,
-  payload: ClientEventPayload,
-) => void;
-
-export interface SendOptions {
-  after?: string;
-  clientId?: string;
-  suffix?: SendSuffix;
-}
-
-export interface SendResult {
-  ok: boolean;
-  reason?: string;
-  message?: Message;
-  code?: string;
-}
-
-export interface DeleteMessageResult {
-  ok: boolean;
-  reason?: string;
-  code?: string;
-}
-
-export interface ThemeListResult {
-  ok: boolean;
-  reason?: string;
-  themes?: ThemeInfo[];
-  selectedTheme?: string;
-}
-
-export interface SelectThemeResult {
-  ok: boolean;
-  reason?: string;
-  code?: string;
-  selectedTheme?: string;
-  unchanged?: boolean;
-}
-
-export interface Client {
-  getState(): ClientState;
-  subscribe(listener: ClientListener): () => void;
-  start(): void;
-  send(text: string, options?: SendOptions): Promise<SendResult>;
-  retry(): void;
-  reloadHistory(): Promise<void>;
-  loadMore(): Promise<void>;
-  deleteMessage(id: string): Promise<DeleteMessageResult>;
-  loadThemes(): Promise<ThemeListResult>;
-  selectTheme(themeId: string): Promise<SelectThemeResult>;
-  setSound(patch: Partial<SoundSettings>): SoundSettings;
-  setSendSuffix(suffix: SendSuffix): SendSuffix;
-  setWheelSide(side: WheelSide): WheelSide;
-  sendKey(chord: KeyChordPayload): Promise<SendKeyResult>;
-  openInputChannel(): InputChannel;
-  play(kind: SoundKind): void;
-  playTick(direction: 1 | -1): void;
-  gateKey(): string;
-  themeId: string;
-}
-
-export interface ClientOptions {
-  themeId: string;
-  soundProfile: SoundProfile;
-}
-
-
+export * from './clientTypes';
+export type { ApiResult } from './clientHttp';
 
 const HISTORY_LIMIT = 30;
 const POLL_MS = 1200;
-const REQUEST_TIMEOUT_MS = 15000;
-let memoryPairToken = '';
-
-const KEYS = {
-  pairToken: 'cursordrop.pairToken',
-  pairRequestId: 'cursordrop.pairRequestId',
-  deviceId: 'cursordrop.deviceId',
-  deviceToken: 'cursordrop.deviceToken',
-  deviceName: 'cursordrop.deviceName',
-} as const;
-
-const SEND_SUFFIX_KEY = 'cursordrop.sendSuffix';
-const LEGACY_AUTO_ENTER_KEY = 'cursordrop.autoEnter';
-const PLATFORM_KEY = 'cursordrop.platform';
-const WHEEL_SIDE_KEY = 'cursordrop.wheelSide';
-
-
-
-function randomHex(bytes: number): string {
-  let out = '';
-  let arr: Uint8Array<ArrayBuffer> | null = null;
-  try {
-    if (window.crypto && window.crypto.getRandomValues) {
-      arr = new Uint8Array(new ArrayBuffer(bytes));
-      window.crypto.getRandomValues(arr);
-    }
-  } catch {
-    arr = null;
-  }
-  for (let i = 0; i < bytes; i++) {
-    const v = arr ? arr[i] : Math.floor(Math.random() * 256);
-    out += (v < 16 ? '0' : '') + v.toString(16);
-  }
-  return out;
-}
 
 function newClientId(): string {
   return 'c-' + Date.now().toString(36) + '-' + randomHex(6);
 }
 
-
-function storageGet(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function storageSet(key: string, value: string): void {
-  try {
-    window.localStorage.setItem(key, value);
-  } catch {}
-}
-
-function storageRemove(key: string): void {
-  try {
-    window.localStorage.removeItem(key);
-  } catch {}
-}
-
-function isSendSuffix(value: unknown): value is SendSuffix {
-  return value === 'none' || value === 'enter' || value === 'alt_enter';
-}
-
-function loadSendSuffix(): SendSuffix {
-  const stored = storageGet(SEND_SUFFIX_KEY);
-  if (isSendSuffix(stored)) return stored;
-  const legacy = storageGet(LEGACY_AUTO_ENTER_KEY);
-  if (legacy !== null) {
-    const migrated: SendSuffix = legacy === '1' ? 'enter' : 'none';
-    storageSet(SEND_SUFFIX_KEY, migrated);
-    storageRemove(LEGACY_AUTO_ENTER_KEY);
-    return migrated;
-  }
-  return 'none';
-}
-
-function writeSendSuffix(suffix: SendSuffix): void {
-  storageSet(SEND_SUFFIX_KEY, suffix);
-  storageRemove(LEGACY_AUTO_ENTER_KEY);
-}
-
-function loadWheelSide(): WheelSide {
-  return storageGet(WHEEL_SIDE_KEY) === 'right' ? 'right' : 'left';
-}
-
-function writeWheelSide(side: WheelSide): void {
-  storageSet(WHEEL_SIDE_KEY, side === 'right' ? 'right' : 'left');
-}
-
-function parsePlatform(value: unknown): HostPlatform | null {
-  return value === 'macos' || value === 'windows' || value === 'other' ? value : null;
-}
-
-function readPlatform(): HostPlatform {
-  return parsePlatform(storageGet(PLATFORM_KEY)) || 'macos';
-}
-
-function rememberPlatform(value: unknown): HostPlatform | null {
-  const platform = parsePlatform(value);
-  if (platform) storageSet(PLATFORM_KEY, platform);
-  return platform;
-}
-
-function readPairToken(): string {
-  return storageGet(KEYS.pairToken) || memoryPairToken;
-}
-
-function writePairToken(token: string): void {
-  memoryPairToken = token || '';
-  if (token) storageSet(KEYS.pairToken, token);
-  else storageRemove(KEYS.pairToken);
-}
-
-function detectDeviceName(language: Language): string {
-  const ua = String(navigator.userAgent || '');
-  let browser = language === 'zh' ? '浏览器' : 'Browser';
-  if (/CriOS/i.test(ua)) browser = 'Chrome';
-  else if (/FxiOS/i.test(ua)) browser = 'Firefox';
-  else if (/EdgiOS/i.test(ua)) browser = 'Edge';
-  else if (/Chrome/i.test(ua)) browser = 'Chrome';
-  else if (/Firefox/i.test(ua)) browser = 'Firefox';
-  else if (/Edg\//i.test(ua)) browser = 'Edge';
-  else if (/Safari/i.test(ua) && /Version\//i.test(ua)) browser = 'Safari';
-
-  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
-    return 'iPad · ' + browser;
-  }
-  if (/iPhone/i.test(ua)) return 'iPhone · ' + browser;
-  if (/Android/i.test(ua)) return 'Android · ' + browser;
-  return language === 'zh' ? '手机浏览器' : 'Mobile browser';
-}
-
-function loadDeviceId(): string {
-  let id = storageGet(KEYS.deviceId);
-  if (!id || !/^[A-Za-z0-9._-]{8,64}$/.test(id)) {
-    id = 'd-' + randomHex(10);
-    storageSet(KEYS.deviceId, id);
-  }
-  return id;
-}
-
-function loadDeviceName(language: Language): string {
-  const stored = storageGet(KEYS.deviceName);
-  if (stored && stored.length >= 1 && stored.length <= 80) {
-    return localizeDeviceName(stored, language);
-  }
-  const name = detectDeviceName(language);
-  storageSet(KEYS.deviceName, name);
-  return name;
-}
-
-function normalizeMessage(value: unknown): Message | null {
-  if (!value || typeof value !== 'object') return null;
-  const m = value as Record<string, unknown>;
-  const status: MessageStatus =
-    m.status === 'delivered' ? 'delivered' : m.status === 'failed' ? 'failed' : 'pending';
-  const latency =
-    typeof m.latencyMs === 'number' && Number.isFinite(m.latencyMs) && m.latencyMs >= 0
-      ? m.latencyMs
-      : null;
-  return {
-    id: String(m.id || m.clientId || ''),
-    clientId: String(m.clientId || m.id || ''),
-    text: typeof m.text === 'string' ? m.text : '',
-    source: m.source === 'dictation' ? 'dictation' : 'text',
-    createdAt: Number(m.createdAt) || Date.now(),
-    status,
-    error: m.error == null ? null : String(m.error),
-    errorDetail: m.errorDetail == null ? null : String(m.errorDetail),
-    latencyMs: latency,
-    deviceId: m.deviceId == null ? null : String(m.deviceId),
-    deviceName: m.deviceName == null ? null : String(m.deviceName),
-  };
-}
-
-export interface ApiResult {
-  status: number;
-  ok: boolean;
-  json: Record<string, unknown> | null;
-  networkError?: boolean;
-}
-
 export function createClient(options: ClientOptions): Client {
   const themeId = options.themeId || 'theme';
   const soundProfile = options.soundProfile || 'night';
-  const soundPrefsKey = 'cursordrop.sound.' + themeId;
   const soundKit = SoundKit.create(soundProfile);
 
   const state: ClientState = {
@@ -444,10 +88,10 @@ export function createClient(options: ClientOptions): Client {
     historyStatus: 'idle',
     historyError: null,
     sendingClientId: null,
-    sound: { on: true, level: 0.35 },
-    sendSuffix: 'none',
-    wheelSide: 'left',
-    platform: 'macos',
+    sound: loadSoundPrefs(themeId),
+    sendSuffix: loadSendSuffix(),
+    wheelSide: loadWheelSide(),
+    platform: readPlatform(),
     themes: [],
     themesStatus: 'idle',
     themeError: '',
@@ -455,23 +99,18 @@ export function createClient(options: ClientOptions): Client {
     themeSwitchingId: null,
   };
 
-  try {
-    const savedSound = storageGet(soundPrefsKey);
-    if (savedSound) {
-      const parsedSound: unknown = JSON.parse(savedSound);
-      if (parsedSound && typeof parsedSound === 'object') {
-        const sound = parsedSound as Record<string, unknown>;
-        if (sound.on === false) state.sound.on = false;
-        if (sound.level !== undefined) state.sound.level = clamp01(sound.level);
-      }
-    }
-  } catch {}
+  let deviceToken = loadDeviceToken();
+  let memoryPairToken = '';
 
-  state.sendSuffix = loadSendSuffix();
-  state.wheelSide = loadWheelSide();
-  state.platform = readPlatform();
+  function readPairToken(): string {
+    return loadPairToken() || memoryPairToken;
+  }
 
-  let deviceToken = storageGet(KEYS.deviceToken) || '';
+  function writePairToken(token: string): void {
+    memoryPairToken = token || '';
+    storePairToken(token);
+  }
+
   let authorizedToken = '';
   let listeners: ClientListener[] = [];
   let started = false;
@@ -483,6 +122,7 @@ export function createClient(options: ClientOptions): Client {
   let deletingMessageId = '';
   let themesInFlight: Promise<ThemeListResult> | null = null;
 
+  // Local state notifications and persisted preferences.
   function notify(reason: ClientEventReason, extra?: ClientEventPayload): void {
     const payload: ClientEventPayload = extra || {};
     listeners.slice().forEach((fn) => {
@@ -518,7 +158,7 @@ export function createClient(options: ClientOptions): Client {
   function setSound(patch: Partial<SoundSettings>): SoundSettings {
     if (patch && typeof patch.on === 'boolean') state.sound.on = patch.on;
     if (patch && patch.level !== undefined) state.sound.level = clamp01(patch.level);
-    storageSet(soundPrefsKey, JSON.stringify({ on: state.sound.on, level: state.sound.level }));
+    saveSoundPrefs(themeId, state.sound);
     notify('sound', {});
     return state.sound;
   }
@@ -537,55 +177,9 @@ export function createClient(options: ClientOptions): Client {
     return state.wheelSide;
   }
 
-  function api(
-    path: string,
-    opts: { method?: string; body?: string; auth?: boolean; timeout?: number } = {},
-  ): Promise<ApiResult> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
-    if (opts.body != null) headers['Content-Type'] = 'application/json';
-    if (opts.auth && deviceToken) headers['Authorization'] = 'Bearer ' + deviceToken;
-    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    let timer = 0;
-    if (controller) {
-      timer = window.setTimeout(() => controller.abort(), opts.timeout || REQUEST_TIMEOUT_MS);
-    }
-    const init: RequestInit = {
-      method: opts.method || 'GET',
-      headers,
-      cache: 'no-store',
-      credentials: 'same-origin',
-    };
-    if (opts.body != null) init.body = opts.body;
-    if (controller) init.signal = controller.signal;
-    return window
-      .fetch(path, init)
-      .then((res) => {
-        if (timer) window.clearTimeout(timer);
-        return res.text().then(
-          (text) => {
-            let json: Record<string, unknown> | null = null;
-            if (text) {
-              try {
-                const parsed: unknown = JSON.parse(text);
-                json =
-                  parsed && typeof parsed === 'object'
-                    ? (parsed as Record<string, unknown>)
-                    : null;
-              } catch {
-                json = null;
-              }
-            }
-            return { status: res.status, ok: res.ok, json };
-          },
-          () => ({ status: res.status, ok: res.ok, json: null }),
-        );
-      })
-      .catch(() => {
-        if (timer) window.clearTimeout(timer);
-        return { networkError: true, status: 0, ok: false, json: null };
-      });
-  }
+  const api = createApi(() => deviceToken);
 
+  // Pairing, session validation, and the single auth-loss path.
   function consumePairHash(): string {
     let hash = window.location.hash || '';
     if (hash.charAt(0) === '#') hash = hash.slice(1);
@@ -605,7 +199,7 @@ export function createClient(options: ClientOptions): Client {
     }
     if (token) {
       const previous = readPairToken();
-      if (token !== previous) storageRemove(KEYS.pairRequestId);
+      if (token !== previous) clearPairRequestId();
       writePairToken(token);
       state.gateReason = null;
       try {
@@ -619,8 +213,8 @@ export function createClient(options: ClientOptions): Client {
     const previous = readPairToken();
     const token = consumePairHash();
     if (!token) return;
-    if (token === previous) storageRemove(KEYS.pairRequestId);
-    storageRemove(KEYS.deviceToken);
+    if (token === previous) clearPairRequestId();
+    clearDeviceToken();
     deviceToken = '';
     authorizedToken = '';
     state.device = null;
@@ -707,14 +301,14 @@ export function createClient(options: ClientOptions): Client {
       const requestId = res.json && res.json.requestId;
       if (res.status === 200 && requestId) {
         const id = String(requestId);
-        storageSet(KEYS.pairRequestId, id);
+        storePairRequestId(id);
         pollFailures = 0;
         updatePairing('pending', id);
         schedulePoll(gen, id, POLL_MS);
         return;
       }
       if (res.status === 403) {
-        storageRemove(KEYS.pairRequestId);
+        clearPairRequestId();
         stopPoll();
         updatePairing('invalid', null);
         return;
@@ -748,17 +342,17 @@ export function createClient(options: ClientOptions): Client {
         return;
       }
       if (status === 'approved' && data.deviceToken) {
-        storageRemove(KEYS.pairRequestId);
+        clearPairRequestId();
         stopPoll();
         deviceToken = String(data.deviceToken);
-        storageSet(KEYS.deviceToken, deviceToken);
+        storeDeviceToken(deviceToken);
         const dataDevice =
           data.device && typeof data.device === 'object'
             ? (data.device as Record<string, unknown>)
             : null;
         if (dataDevice && typeof dataDevice.name === 'string' && dataDevice.name) {
           state.deviceName = dataDevice.name;
-          storageSet(KEYS.deviceName, state.deviceName);
+          storeDeviceName(state.deviceName);
         }
         state.device = dataDevice
           ? (dataDevice as DeviceInfo)
@@ -770,13 +364,13 @@ export function createClient(options: ClientOptions): Client {
         return;
       }
       if (status === 'denied') {
-        storageRemove(KEYS.pairRequestId);
+        clearPairRequestId();
         stopPoll();
         updatePairing('denied', null);
         return;
       }
       if (status === 'expired' || res.status === 200) {
-        storageRemove(KEYS.pairRequestId);
+        clearPairRequestId();
         stopPoll();
         if (resuming) {
           const freshGen = ++flowGen;
@@ -803,7 +397,7 @@ export function createClient(options: ClientOptions): Client {
     state.sessionError = null;
     state.pairing = null;
     updatePairing('starting', null);
-    const storedReq = storageGet(KEYS.pairRequestId);
+    const storedReq = loadPairRequestId();
     if (storedReq) {
       fetchStatus(gen, storedReq, true);
     } else {
@@ -833,7 +427,7 @@ export function createClient(options: ClientOptions): Client {
             : null;
         if (device && typeof device.name === 'string' && device.name) {
           state.deviceName = device.name;
-          storageSet(KEYS.deviceName, state.deviceName);
+          storeDeviceName(state.deviceName);
         }
         state.device = device ? (device as DeviceInfo) : { id: state.deviceId, name: state.deviceName };
         const reportedPlatform = rememberPlatform(json.platform);
@@ -842,12 +436,9 @@ export function createClient(options: ClientOptions): Client {
         return;
       }
       if (res.status === 401) {
-        const error =
-          json && json.error && typeof json.error === 'object'
-            ? (json.error as Record<string, unknown>)
-            : null;
+        const error = apiError(res);
         const code = error && error.code;
-        storageRemove(KEYS.deviceToken);
+        clearDeviceToken();
         deviceToken = '';
         state.gateReason = code === 'reapproval_required' ? 'reapproval' : 'unauthorized';
         if (readPairToken()) {
@@ -863,7 +454,7 @@ export function createClient(options: ClientOptions): Client {
 
   function runBoot(): void {
     consumePairHash();
-    deviceToken = storageGet(KEYS.deviceToken) || '';
+    deviceToken = loadDeviceToken();
     const themeReload = consumeThemeSwitchFlag();
     if (deviceToken && themeReload) {
       // Just switched themes from an authorized page: keep the same device token and load
@@ -911,7 +502,7 @@ export function createClient(options: ClientOptions): Client {
 
   function handleUnauthorized(draftText: string | null, after: string): void {
     authEpoch++;
-    storageRemove(KEYS.deviceToken);
+    clearDeviceToken();
     deviceToken = '';
     authorizedToken = '';
     state.device = null;
@@ -938,6 +529,7 @@ export function createClient(options: ClientOptions): Client {
     }
   }
 
+  // History loading, optimistic sends, and deletion.
   function loadHistory(mode: 'initial' | 'reload'): Promise<void> {
     if (state.phase !== 'authorized') return Promise.resolve();
     void mode;
@@ -965,23 +557,8 @@ export function createClient(options: ClientOptions): Client {
         notify('historyError', { scope: 'initial', reason: 'http' });
         return;
       }
-      const fetched = (res.json.messages as unknown[])
-        .map(normalizeMessage)
-        .filter((m): m is Message => Boolean(m));
-      const seenId: Record<string, boolean> = {};
-      const seenClient: Record<string, boolean> = {};
-      fetched.forEach((m) => {
-        if (m.id) seenId['i:' + m.id] = true;
-        if (m.clientId) seenClient['c:' + m.clientId] = true;
-      });
-      // Preserve in-flight optimistic or newer local send results that the fetched snapshot may not include.
-      const localOnly = state.messages.filter((m) => {
-        if (!m || !m.local) return false;
-        if (m.id && seenId['i:' + m.id]) return false;
-        if (m.clientId && seenClient['c:' + m.clientId]) return false;
-        return true;
-      });
-      state.messages = localOnly.concat(fetched);
+      const fetched = normalizeMessages(res.json.messages as unknown[]);
+      state.messages = mergeInitialHistory(state.messages, fetched);
       state.hasMore = res.json.hasMore === true;
       state.historyStatus = 'ready';
       state.historyError = null;
@@ -1014,40 +591,11 @@ export function createClient(options: ClientOptions): Client {
         notify('historyError', { scope: 'more', reason: 'http' });
         return;
       }
-      const seen: Record<string, boolean> = {};
-      state.messages.forEach((m) => {
-        if (m.id) seen['i:' + m.id] = true;
-        if (m.clientId) seen['c:' + m.clientId] = true;
-      });
-      const older = (res.json.messages as unknown[]).map(normalizeMessage).filter((m): m is Message => {
-        if (!m) return false;
-        const byId = 'i:' + m.id;
-        const byClient = 'c:' + m.clientId;
-        if (seen[byId] || seen[byClient]) return false;
-        seen[byId] = true;
-        seen[byClient] = true;
-        return true;
-      });
-      state.messages = state.messages.concat(older);
+      const older = normalizeMessages(res.json.messages as unknown[]);
+      state.messages = mergeOlderHistory(state.messages, older);
       state.hasMore = res.json.hasMore === true;
       notify('history', { reason: 'more' });
     });
-  }
-
-  function replaceLocal(clientId: string, message: Message): void {
-    if (!message.id) message.id = message.clientId || clientId;
-    const next = state.messages.map((m) => {
-      if (m.clientId === clientId || m.id === 'local:' + clientId) return message;
-      return m;
-    });
-    const found = next.some((m) => m === message);
-    state.messages = found ? next : [message].concat(state.messages);
-  }
-
-  function removeLocal(clientId: string): void {
-    state.messages = state.messages.filter(
-      (m) => !(m.clientId === clientId || m.id === 'local:' + clientId),
-    );
   }
 
   function finishFailed(
@@ -1074,7 +622,7 @@ export function createClient(options: ClientOptions): Client {
       retrySameClient: Boolean(ambiguous),
       retryClientId: ambiguous ? clientId : null,
     };
-    replaceLocal(clientId, message);
+    state.messages = replaceLocalMessage(state.messages, clientId, message);
     state.sendingClientId = null;
     notify('failed', { message, after, code });
     play('failed');
@@ -1137,18 +685,14 @@ export function createClient(options: ClientOptions): Client {
         return { ok: false, reason: 'network' };
       }
       if (res.status === 401) {
-        removeLocal(clientId);
+        state.messages = removeLocalMessage(state.messages, clientId);
         state.sendingClientId = null;
         handleUnauthorized(text, after);
         return { ok: false, reason: 'unauthorized' };
       }
       if (res.status === 400) {
-        const error =
-          res.json && res.json.error && typeof res.json.error === 'object'
-            ? (res.json.error as Record<string, unknown>)
-            : null;
-        const badCode = (error && typeof error.code === 'string' && error.code) || 'invalid_request';
-        removeLocal(clientId);
+        const badCode = apiErrorCode(res, 'invalid_request');
+        state.messages = removeLocalMessage(state.messages, clientId);
         state.sendingClientId = null;
         notify('invalid', { code: badCode, text, after, status: res.status });
         return { ok: false, reason: badCode };
@@ -1158,13 +702,8 @@ export function createClient(options: ClientOptions): Client {
         return { ok: false, reason: 'server' };
       }
       if (res.status !== 200) {
-        const error =
-          res.json && res.json.error && typeof res.json.error === 'object'
-            ? (res.json.error as Record<string, unknown>)
-            : null;
-        const rejectCode =
-          (error && typeof error.code === 'string' && error.code) || 'invalid_request';
-        removeLocal(clientId);
+        const rejectCode = apiErrorCode(res, 'invalid_request');
+        state.messages = removeLocalMessage(state.messages, clientId);
         state.sendingClientId = null;
         notify('invalid', { code: rejectCode, text, after, status: res.status });
         play('failed');
@@ -1207,7 +746,7 @@ export function createClient(options: ClientOptions): Client {
       }
       message.retrySameClient = false;
       message.retryClientId = null;
-      replaceLocal(clientId, message);
+      state.messages = replaceLocalMessage(state.messages, clientId, message);
       state.sendingClientId = null;
       if (message.status === 'delivered') {
         notify('delivered', { message, after });
@@ -1221,6 +760,7 @@ export function createClient(options: ClientOptions): Client {
     });
   }
 
+  // Remote key chords and the input-channel handle.
   function sendKey(chord: KeyChordPayload): Promise<SendKeyResult> {
     if (state.phase !== 'authorized' || !deviceToken) {
       return Promise.resolve({ ok: false, reason: 'unauthorized', code: 'unauthorized' });
@@ -1237,12 +777,9 @@ export function createClient(options: ClientOptions): Client {
         handleUnauthorized(null, 'key');
         return { ok: false, reason: 'unauthorized', code: 'unauthorized' };
       }
-      const error =
-        res.json && res.json.error && typeof res.json.error === 'object'
-          ? (res.json.error as Record<string, unknown>)
-          : null;
+      const error = apiError(res);
       if (res.status === 400) {
-        const code = (error && typeof error.code === 'string' && error.code) || 'invalid_request';
+        const code = apiErrorCode(res, 'invalid_request');
         return { ok: false, reason: code, code };
       }
       if (res.status !== 200 || !res.json || typeof res.json.ok !== 'boolean') {
@@ -1258,442 +795,11 @@ export function createClient(options: ClientOptions): Client {
   }
 
   function openInputChannel(): InputChannel {
-    let listeners: Array<(state: InputChannelState) => void> = [];
-    let channelState: InputChannelState = {
-      status: 'connecting',
-      errorCode: null,
-      errorDetail: null,
-    };
-    let socket: WebSocket | null = null;
-    let started = false;
-    let closed = false;
-    let fatal = false;
-    let ready = false;
-    let connectionGen = 0;
-    let reconnectTimer = 0;
-    let reconnectAttempt = 0;
-    let reconnectFailures = 0;
-    let lastServerError: { code: string; detail: string | null } | null = null;
-
-    function onVisibilityChange(): void {
-      if (document.hidden || closed || fatal || !started) return;
-      if (state.phase !== 'authorized' || !deviceToken) return;
-      const ws = socket;
-      if (ws && (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED)) {
-        socket = null;
-        ready = false;
-      }
-      if (!socket) {
-        if (reconnectTimer) {
-          window.clearTimeout(reconnectTimer);
-          reconnectTimer = 0;
-        }
-        connectChannel();
-      }
-    }
-
-    function notifyChannel(patch: Partial<InputChannelState>): void {
-      const next: InputChannelState = { ...channelState, ...patch };
-      if (
-        next.status === channelState.status &&
-        next.errorCode === channelState.errorCode &&
-        next.errorDetail === channelState.errorDetail
-      ) {
-        return;
-      }
-      channelState = next;
-      const current = listeners.slice();
-      for (let i = 0; i < current.length; i++) {
-        try {
-          current[i](channelState);
-        } catch (error) {
-          if (window.console && console.error) console.error(error);
-        }
-      }
-    }
-
-    function socketReady(): boolean {
-      return Boolean(socket && socket.readyState === WebSocket.OPEN && ready);
-    }
-
-    function sendJson(payload: unknown): boolean {
-      if (!socketReady()) return false;
-      try {
-        socket?.send(JSON.stringify(payload));
-        return true;
-      } catch {
-        return false;
-      }
-    }
-
-    function sendMoveNow(dx: number, dy: number): void {
-      const chunks = splitMoveDelta(dx, dy);
-      for (const chunk of chunks) {
-        if (!sendJson({ type: 'move', dx: chunk.dx, dy: chunk.dy })) break;
-      }
-    }
-
-    function sendScrollNow(steps: number): void {
-      const chunks = splitScrollSteps(steps);
-      for (const chunk of chunks) {
-        if (!sendJson({ type: 'scroll', steps: chunk })) break;
-      }
-    }
-
-    function sendScrollVectorFrame(
-      x: number,
-      y: number,
-      phase: ScrollPixelPhase | undefined,
-      momentumX: number | undefined,
-      momentumY: number | undefined,
-    ): boolean {
-      const payload: Record<string, unknown> = { type: 'scroll', pixels: y };
-      if (x !== 0) payload.pixelsX = x;
-      if (phase) {
-        payload.phase = phase;
-        if (phase === 'drag_end') {
-          if (momentumY !== undefined) payload.momentum = Math.trunc(momentumY);
-          if (momentumX !== undefined) payload.momentumX = Math.trunc(momentumX);
-        }
-      }
-      return sendJson(payload);
-    }
-
-    function sendScrollVectorNow(
-      x: number,
-      y: number,
-      phase: ScrollPixelPhase | undefined,
-      momentumX: number | undefined,
-      momentumY: number | undefined,
-    ): boolean {
-      if (phase) {
-        const isEnd = phase === 'drag_end' || phase === 'momentum_end';
-        if (x === 0 && y === 0) {
-          if (!isEnd) return false;
-          return sendScrollVectorFrame(0, 0, phase, momentumX, momentumY);
-        }
-        const chunks = splitScrollVector(x, y);
-        let sent = false;
-        for (let i = 0; i < chunks.length; i++) {
-          let chunkPhase = phase;
-          if (i > 0) {
-            if (phase === 'drag_begin') chunkPhase = 'drag_change';
-            else if (phase === 'momentum_begin') chunkPhase = 'momentum_change';
-          }
-          const isLast = i === chunks.length - 1;
-          const frame = chunks[i];
-          const withMomentum = isLast && phase === 'drag_end';
-          const ok = sendScrollVectorFrame(
-            frame.x,
-            frame.y,
-            chunkPhase,
-            withMomentum ? momentumX : undefined,
-            withMomentum ? momentumY : undefined,
-          );
-          if (!ok) break;
-          sent = true;
-        }
-        return sent;
-      }
-      const chunks = splitScrollVector(x, y);
-      let sent = false;
-      for (const chunk of chunks) {
-        if (!sendScrollVectorFrame(chunk.x, chunk.y, undefined, undefined, undefined)) break;
-        sent = true;
-      }
-      return sent;
-    }
-
-    function sendScrollPixelsNow(
-      pixels: number,
-      phase?: ScrollPixelPhase,
-      momentum?: number,
-    ): boolean {
-      const isEnd = phase === 'drag_end' || phase === 'momentum_end';
-      if (pixels === 0) {
-        if (!isEnd) return false;
-        return sendScrollVectorNow(0, 0, phase, undefined, momentum);
-      }
-      return sendScrollVectorNow(0, pixels, phase, undefined, momentum);
-    }
-
-    function sendZoomNow(delta: number, phase: ZoomPhase): boolean {
-      const frames = zoomFramesForDelta(delta, phase);
-      let sent = false;
-      for (const frame of frames) {
-        if (!sendJson({ type: 'zoom', delta: frame.delta, phase: frame.phase })) break;
-        sent = true;
-      }
-      return sent;
-    }
-
-    function scheduleReconnect(): void {
-      if (closed || fatal || reconnectTimer) return;
-      const exponent = Math.min(reconnectAttempt, 4);
-      reconnectAttempt += 1;
-      const delay = Math.min(4000, 250 * Math.pow(2, exponent));
-      reconnectTimer = window.setTimeout(() => {
-        reconnectTimer = 0;
-        connectChannel();
-      }, delay);
-    }
-
-    function connectChannel(): void {
-      if (closed || fatal || !started) return;
-      if (state.phase !== 'authorized' || !deviceToken) {
-        notifyChannel({ status: 'offline', errorCode: 'unauthorized', errorDetail: null });
-        return;
-      }
-      if (socket) return;
-      const WS = window.WebSocket;
-      if (typeof WS !== 'function') {
-        reconnectFailures += 1;
-        notifyChannel({
-          status: 'connecting',
-          errorCode:
-            reconnectFailures >= 2
-              ? (lastServerError?.code ?? 'network')
-              : (channelState.errorCode ?? null),
-          errorDetail:
-            reconnectFailures >= 2
-              ? (lastServerError?.detail ?? null)
-              : channelState.errorDetail,
-        });
-        scheduleReconnect();
-        return;
-      }
-      const gen = ++connectionGen;
-      const scheme = 'wss://';
-      let ws: WebSocket;
-      try {
-        ws = new WS(scheme + window.location.host + '/api/input');
-      } catch {
-        reconnectFailures += 1;
-        if (reconnectFailures >= 2) {
-          notifyChannel({
-            status: 'connecting',
-            errorCode: lastServerError?.code ?? 'network',
-            errorDetail: lastServerError?.detail ?? null,
-          });
-        } else {
-          notifyChannel({ status: 'connecting' });
-        }
-        scheduleReconnect();
-        return;
-      }
-      socket = ws;
-      ready = false;
-      notifyChannel({ status: 'connecting' });
-      ws.onopen = () => {
-        if (gen !== connectionGen || socket !== ws) return;
-        try {
-          ws.send(JSON.stringify({ type: 'auth', token: deviceToken }));
-        } catch {
-          try {
-            ws.close();
-          } catch {}
-        }
-      };
-      ws.onmessage = (event) => {
-        if (gen !== connectionGen || socket !== ws) return;
-        let data: Record<string, unknown> | null = null;
-        try {
-          const parsed: unknown = JSON.parse(String(event.data));
-          if (parsed && typeof parsed === 'object') {
-            data = parsed as Record<string, unknown>;
-          }
-        } catch {
-          data = null;
-        }
-        if (!data) return;
-        const type = data.type;
-        if (type === 'ready') {
-          ready = true;
-          reconnectAttempt = 0;
-          reconnectFailures = 0;
-          lastServerError = null;
-          notifyChannel({ status: 'ready', errorCode: null, errorDetail: null });
-          return;
-        }
-        if (type === 'ok') {
-          lastServerError = null;
-          if (channelState.errorCode || channelState.errorDetail) {
-            notifyChannel({ status: 'ready', errorCode: null, errorDetail: null });
-          }
-          return;
-        }
-        if (type === 'error') {
-          const code = typeof data.code === 'string' && data.code ? data.code : 'internal';
-          const detail = typeof data.errorDetail === 'string' ? data.errorDetail : null;
-          if (code === 'unauthorized') {
-            fatal = true;
-            notifyChannel({ status: 'offline', errorCode: 'unauthorized', errorDetail: detail });
-            try {
-              ws.close();
-            } catch {}
-            handleUnauthorized(null, 'input');
-            return;
-          }
-          lastServerError = { code, detail };
-          notifyChannel({
-            status: ready ? 'ready' : 'connecting',
-            errorCode: code,
-            errorDetail: detail,
-          });
-        }
-      };
-      ws.onerror = () => {
-      };
-      ws.onclose = () => {
-        if (gen !== connectionGen || socket !== ws) return;
-        socket = null;
-        ready = false;
-        if (closed || fatal || !started) return;
-        if (state.phase !== 'authorized' || !deviceToken) {
-          notifyChannel({ status: 'closed', errorCode: null, errorDetail: null });
-          return;
-        }
-        reconnectFailures += 1;
-        if (reconnectFailures >= 2) {
-          notifyChannel({
-            status: 'connecting',
-            errorCode: lastServerError?.code ?? 'network',
-            errorDetail: lastServerError?.detail ?? null,
-          });
-        } else {
-          notifyChannel({ status: 'connecting' });
-        }
-        scheduleReconnect();
-      };
-    }
-
-    function start(): void {
-      if (started || closed) return;
-      started = true;
-      document.addEventListener('visibilitychange', onVisibilityChange);
-      window.addEventListener('online', onVisibilityChange);
-      connectChannel();
-    }
-
-    function close(): void {
-      if (closed) return;
-      closed = true;
-      started = false;
-      connectionGen += 1;
-      if (reconnectTimer) {
-        window.clearTimeout(reconnectTimer);
-        reconnectTimer = 0;
-      }
-      ready = false;
-      document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('online', onVisibilityChange);
-      if (socket) {
-        const ws = socket;
-        socket = null;
-        ws.onopen = null;
-        ws.onmessage = null;
-        ws.onerror = null;
-        ws.onclose = null;
-        try {
-          ws.close();
-        } catch {}
-      }
-      channelState = { status: 'closed', errorCode: null, errorDetail: null };
-    }
-
-    return {
-      start,
-      close,
-      subscribe(listener) {
-        listeners.push(listener);
-        return () => {
-          listeners = listeners.filter((item) => item !== listener);
-        };
-      },
-      getState: () => channelState,
-      sendMove(dx, dy) {
-        if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-        if (dx === 0 && dy === 0) return;
-        if (socketReady()) sendMoveNow(dx, dy);
-      },
-      sendScroll(steps) {
-        if (!Number.isFinite(steps)) return;
-        const value = Math.trunc(steps);
-        if (value === 0) return;
-        if (socketReady()) sendScrollNow(value);
-      },
-      sendScrollPixels(pixels, phase, momentum) {
-        if (!Number.isFinite(pixels)) return false;
-        const value = Math.trunc(pixels);
-        const momentumValue =
-          typeof momentum === 'number' && Number.isFinite(momentum)
-            ? Math.trunc(momentum)
-            : undefined;
-        if (value === 0) {
-          if (phase === 'drag_end' || phase === 'momentum_end') {
-            return socketReady()
-              ? sendScrollPixelsNow(0, phase, momentumValue)
-              : false;
-          }
-          return false;
-        }
-        if (!socketReady()) return false;
-        return sendScrollPixelsNow(value, phase, momentumValue);
-      },
-      sendScrollPixels2D(x, y, phase, momentumX, momentumY) {
-        if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-        const valueX = Math.trunc(x);
-        const valueY = Math.trunc(y);
-        const momentumXValue =
-          typeof momentumX === 'number' && Number.isFinite(momentumX)
-            ? Math.trunc(momentumX)
-            : undefined;
-        const momentumYValue =
-          typeof momentumY === 'number' && Number.isFinite(momentumY)
-            ? Math.trunc(momentumY)
-            : undefined;
-        const isEnd = phase === 'drag_end' || phase === 'momentum_end';
-        if (valueX === 0 && valueY === 0) {
-          if (!isEnd) return false;
-          return socketReady()
-            ? sendScrollVectorNow(0, 0, phase, momentumXValue, momentumYValue)
-            : false;
-        }
-        if (!socketReady()) return false;
-        return sendScrollVectorNow(
-          valueX,
-          valueY,
-          phase,
-          momentumXValue,
-          momentumYValue,
-        );
-      },
-      sendScrollStop() {
-        if (socketReady()) sendJson({ type: 'scroll_stop' });
-      },
-      sendZoom(delta, phase) {
-        if (phase !== 'begin' && phase !== 'change' && phase !== 'end') return false;
-        if (!socketReady()) return false;
-        if (phase !== 'end' && (!Number.isFinite(delta) || Math.trunc(delta) === 0)) {
-          return false;
-        }
-        return sendZoomNow(phase === 'end' ? 0 : delta, phase);
-      },
-      sendClick(button) {
-        if (button !== 'left' && button !== 'right') return;
-        if (socketReady()) sendJson({ type: 'click', button });
-      },
-      sendDrag(phase) {
-        if (phase !== 'begin' && phase !== 'end') return false;
-        if (!socketReady()) return false;
-        return sendJson({ type: 'drag', phase });
-      },
-      sendSelection(action) {
-        if (action !== 'copy' && action !== 'cancel' && action !== 'paste') return false;
-        if (!socketReady()) return false;
-        return sendJson({ type: 'selection', action });
-      },
-    };
+    return createInputChannel({
+      getToken: () => deviceToken,
+      isAuthorized: () => state.phase === 'authorized',
+      onUnauthorized: () => handleUnauthorized(null, 'input'),
+    });
   }
 
   function retry(): void {
@@ -1704,7 +810,7 @@ export function createClient(options: ClientOptions): Client {
     }
     if (state.phase === 'pairing') {
       if (readPairToken()) {
-        storageRemove(KEYS.pairRequestId);
+        clearPairRequestId();
         beginPairing();
       } else {
         showGate(null);
@@ -1748,11 +854,7 @@ export function createClient(options: ClientOptions): Client {
         return { ok: false, reason: 'unauthorized', code: 'unauthorized' };
       }
       if (res.status !== 200 || !res.json || res.json.ok !== true) {
-        const error =
-          res.json && res.json.error && typeof res.json.error === 'object'
-            ? (res.json.error as Record<string, unknown>)
-            : null;
-        const code = (error && typeof error.code === 'string' && error.code) || 'server';
+        const code = apiErrorCode(res, 'server');
         notify('delete', { id, status: 'failed', code });
         return { ok: false, reason: code, code };
       }
@@ -1763,6 +865,7 @@ export function createClient(options: ClientOptions): Client {
     });
   }
 
+  // Theme list and switching.
   function loadThemes(): Promise<ThemeListResult> {
     if (state.phase !== 'authorized' || !deviceToken) {
       state.themesStatus = 'idle';
@@ -1858,17 +961,14 @@ export function createClient(options: ClientOptions): Client {
         notify('theme', { status: 'applied', themeId: state.selectedTheme });
         return { ok: true, selectedTheme: state.selectedTheme };
       }
-      const error =
-        res.json && res.json.error && typeof res.json.error === 'object'
-          ? (res.json.error as Record<string, unknown>)
-          : null;
-      const code = (error && typeof error.code === 'string' && error.code) || 'server';
+      const code = apiErrorCode(res, 'server');
       state.themeError = code;
       notify('theme', { status: 'failed', themeId: id, code });
       return { ok: false, reason: code, code };
     });
   }
 
+  // Client lifecycle.
   function start(): void {
     if (started) return;
     started = true;
