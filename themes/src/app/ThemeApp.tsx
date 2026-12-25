@@ -3,10 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react';
 
 import {
   createClient,
-  escapeHtml,
-  readThemeDraft,
   type Client,
-  type ClientEventPayload,
   type ClientEventReason,
   type ClientState,
   type KeyChordPayload,
@@ -30,15 +27,19 @@ import {
   restoreFocus,
   type VirtualList,
 } from '../core/virtualList';
-import { describeError, errorText, getLanguage, setLanguage, ui, type Language } from '../i18n';
+import { escapeHtml } from '../core/text';
+import { readThemeDraft } from '../core/themeStorage';
+import { getLanguage, setLanguage, ui, type Language } from '../i18n';
 
 import { Modal } from './Modal';
+import { noticeResponds, resolveNotice, type NoticeSource } from './notices';
 import { QuickBarEditor } from './QuickBarEditor';
 import { SettingsDialog } from './SettingsDialog';
-import { AppContext, type AppContextValue, type NoticeState, type ThemeEvent } from './context';
+import { AppContext, type AppContextValue, type ThemeEvent } from './context';
 import { applyThemeDocument } from './themeDocument';
 import { COMPOSER_MIN_MAX_HEIGHT, composerMaxHeight, getViewportHeight } from './viewport';
-import { defaultHistoryMode, type ThemeCopy, type ThemeDefinition } from './types';
+import { resolveThemeCopy } from './themeCopy';
+import { defaultHistoryMode, type ThemeRuntime } from './types';
 
 const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
   'sound',
@@ -48,33 +49,12 @@ const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
   'layout',
 ]);
 
-type NoticeSource =
-  | { kind: 'event'; reason: ClientEventReason; payload: ClientEventPayload }
-  | { kind: 'emptySend' }
-  | { kind: 'quickKey'; ok: boolean; glyph: string; code?: string }
-  | { kind: 'quickStorageError' }
-  | { kind: 'control'; code: string; detail?: string | null }
-  | null;
-
-function noticeResponds(reason: ClientEventReason, payload: ClientEventPayload): boolean {
-  return (
-    reason === 'authorized' ||
-    reason === 'pending' ||
-    reason === 'delivered' ||
-    reason === 'failed' ||
-    reason === 'invalid' ||
-    reason === 'authLost' ||
-    reason === 'historyError' ||
-    (reason === 'history' && payload.reason === 'more') ||
-    (reason === 'delete' && payload.status === 'failed')
-  );
-}
-
-export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
+export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
+  const definition = theme.definition;
   const clientRef = useRef<Client | null>(null);
   if (!clientRef.current) {
     clientRef.current = createClient({
-      themeId: definition.id,
+      themeId: theme.id,
       soundProfile: definition.soundProfile,
     });
   }
@@ -103,7 +83,7 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   const virtualRef = useRef<VirtualList<Message> | null>(null);
   const pendingHistoryEventRef = useRef<ThemeEvent | null>(null);
 
-  const copy = definition.copy[lang];
+  const copy = resolveThemeCopy(definition.copy[lang], lang);
   const t = ui[lang];
   const state = client.getState();
 
@@ -213,91 +193,6 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     setDraftValue(value);
   }
 
-  function computeNotice(
-    reason: ClientEventReason,
-    payload: ClientEventPayload,
-    language: Language,
-  ): NoticeState | null {
-    const current: ThemeCopy = definition.copy[language];
-    if (reason === 'authorized') {
-      return { text: '', tone: current.idleTone };
-    }
-    if (reason === 'pending') {
-      const text =
-        payload.after === 'retry'
-          ? current.pendingRetry
-          : payload.after === 'resend'
-            ? current.pendingResend
-            : current.pendingDefault;
-      return { text, tone: 'pending' };
-    }
-    if (reason === 'failed') {
-      return {
-        text: current.failedPrefix + ' · ' + errorText(payload.message, language),
-        tone: 'fail',
-      };
-    }
-    if (reason === 'invalid') {
-      const code = payload.code;
-      const text =
-        code === 'empty_text'
-          ? current.invalidEmpty
-          : code === 'server'
-            ? current.invalidServer
-            : current.invalidGeneric;
-      return { text, tone: 'fail' };
-    }
-    if (reason === 'authLost') {
-      return { text: current.authLost, tone: 'fail' };
-    }
-    if (reason === 'historyError') {
-      return {
-        text:
-          payload.scope === 'more' ? current.historyErrorMore : current.historyErrorInitial,
-        tone: 'fail',
-      };
-    }
-    if (reason === 'history' && payload.reason === 'more') {
-      return { text: '', tone: current.idleTone };
-    }
-    if (reason === 'delete' && payload.status === 'failed') {
-      return { text: ui[language].history.deleteFailed, tone: 'fail' };
-    }
-    return null;
-  }
-
-  function resolveNotice(source: NoticeSource, language: Language): NoticeState {
-    const current: ThemeCopy = definition.copy[language];
-    if (!source) return { text: '', tone: '' };
-    if (source.kind === 'emptySend') {
-      return { text: current.emptySend, tone: current.emptySendTone };
-    }
-    if (source.kind === 'quickKey') {
-      if (source.ok) {
-        return { text: ui[language].quickbar.keySent(source.glyph), tone: 'ok' };
-      }
-      return {
-        text: describeError(source.code || 'internal', null, language),
-        tone: 'fail',
-      };
-    }
-    if (source.kind === 'quickStorageError') {
-      return { text: ui[language].quickbar.storageError, tone: 'fail' };
-    }
-    if (source.kind === 'control') {
-      return {
-        text: describeError(source.code, source.detail ?? null, language),
-        tone: 'fail',
-      };
-    }
-    return (
-      computeNotice(source.reason, source.payload, language) ?? {
-        text: '',
-        tone: current.idleTone,
-      }
-    );
-  }
-
   function renderHistory(state: ClientState, event: ThemeEvent): void {
     const virtual = virtualRef.current;
     const historyEl = historyRef.current;
@@ -311,7 +206,7 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     const payload = event.payload || {};
     const token = captureFocus();
     const busy = Boolean(state.sendingClientId);
-    const currentCopy = definition.copy[lang];
+    const currentCopy = resolveThemeCopy(definition.copy[lang], lang);
     const labels = ui[lang].history;
 
     if (state.historyStatus === 'error' && !state.messages.length) {
@@ -425,8 +320,6 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     }
   }
 
-  // Subscription: the client mutates one state object and notifies listeners; every event
-  // bumps `version` so the tree re-reads the latest snapshot.
   useEffect(() => {
     const unsubscribe = client.subscribe((state, reason, payload) => {
       eventSeqRef.current += 1;
@@ -473,10 +366,9 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   }, [client, definition]);
 
   useEffect(() => {
-    applyThemeDocument(definition.meta, lang);
-  }, [definition, lang]);
+    applyThemeDocument(theme.meta, lang);
+  }, [theme, lang]);
 
-  // Virtual history instance lives for the theme layout lifetime.
   useLayoutEffect(() => {
     const el = historyRef.current;
     if (!el) return;
@@ -509,7 +401,14 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
 
   useLayoutEffect(() => {
     growComposer();
-  }, [draft, version, composerZoomed]);
+  }, [
+    draft,
+    lang,
+    state.phase,
+    state.sendSuffix,
+    state.platform,
+    composerZoomed,
+  ]);
 
   useLayoutEffect(() => {
     const el = composerRef.current;
@@ -644,8 +543,6 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     draftRetryIdRef.current = null;
     const composer = composerRef.current;
     const current = draftRef.current;
-    // Insert at the caret (or replace the active selection); without a mounted
-    // composer fall back to appending at the end like before.
     const start = composer ? composer.selectionStart : current.length;
     const end = composer ? composer.selectionEnd : current.length;
     const { text, caret } = insertTemplateText(current, content, start, end);
@@ -684,9 +581,8 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     renderHistory(client.getState(), event);
   }
 
-  const notice = resolveNotice(noticeSource, lang);
+  const notice = resolveNotice(noticeSource, copy, lang);
   const value: AppContextValue = {
-    definition,
     lang,
     t,
     copy,

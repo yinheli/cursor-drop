@@ -14,7 +14,7 @@ export function TopbarControls({
   const { lang, t, setLanguage, openSettings } = useApp();
 
   return (
-    <div className={actionsClassName}>
+    <div className={`${actionsClassName} topbar-actions`}>
       <button
         className={`${buttonClassName} settings-btn`}
         type="button"

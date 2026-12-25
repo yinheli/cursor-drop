@@ -49,9 +49,7 @@ export function setLanguage(language: Language): void {
   currentLanguage = language;
   try {
     window.localStorage.setItem(LANGUAGE_KEY, language);
-  } catch {
-    /* private mode / storage unavailable */
-  }
+  } catch {}
 }
 
 export interface GateCopy {
@@ -724,7 +722,6 @@ const DEVICE_NAME_EQUIVALENTS: Array<[string, string]> = [
   ['Android · 浏览器', 'Android · Browser'],
 ];
 
-/** Translate auto-detected default device names to the active language; custom names pass through. */
 export function localizeDeviceName(
   name: string | null | undefined,
   language?: Language,
@@ -856,4 +853,31 @@ export function errorText(message: MessageLike | null | undefined, language?: La
   const lang = language ?? currentLanguage;
   if (!message) return lang === 'zh' ? '未落字，请重试' : 'Not dropped. Please try again.';
   return describeError(message.error || 'internal', message.errorDetail || null, lang);
+}
+
+const HISTORY_ACTION_LABELS = {
+  zh: {
+    edit: '编辑',
+    editAria: '编辑这条消息',
+    resend: '重发',
+    resendAria: '重发这条消息',
+    delete: '删除',
+    deleteAria: '删除这条消息',
+    retry: '重新落字',
+    retryAria: '重新落字这条消息',
+  },
+  en: {
+    edit: 'Edit',
+    editAria: 'Edit this message',
+    resend: 'Resend',
+    resendAria: 'Resend this message',
+    delete: 'Delete',
+    deleteAria: 'Delete this message',
+    retry: 'Drop again',
+    retryAria: 'Drop this message again',
+  },
+} as const;
+
+export function historyActionLabels(language: Language) {
+  return HISTORY_ACTION_LABELS[language];
 }

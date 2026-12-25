@@ -520,20 +520,11 @@ body {
 
 .modal-panel {
   max-height: calc(100svh - 40px);
-  overflow-y: auto;
   padding: 19px 19px 16px;
   border: 2px solid var(--ink);
   border-radius: 12px;
   background: var(--card);
   box-shadow: 6px 6px 0 var(--ink);
-  overscroll-behavior: contain;
-}
-
-.modal-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
 }
 
 .modal-kicker {
@@ -895,13 +886,7 @@ body {
 }
 
 .gate {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   padding: 20px 2px;
-  overflow-y: auto;
 }
 
 .gate-card {
@@ -986,8 +971,6 @@ body {
 }
 
 .gate-actions {
-  display: flex;
-  flex-wrap: wrap;
   gap: 9px;
   margin-top: 16px;
 }
@@ -1043,10 +1026,6 @@ body {
   color: var(--muted-on-paper);
 }
 
-.empty-state p + .load-more {
-  margin-top: 12px;
-}
-
 .load-more {
   display: inline-flex;
   align-items: center;
@@ -1073,8 +1052,6 @@ body {
 }
 
 .list-more {
-  display: flex;
-  justify-content: center;
   padding: 6px 0 10px;
 }
 

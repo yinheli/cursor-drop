@@ -20,7 +20,6 @@ export function siteRootPrefix(lang: Lang): string {
   return lang === 'en' ? '../' : './';
 }
 
-/** Resolve a public asset stored at the site root for the current language page. */
 export function siteAssetUrl(assetPath: string, lang: Lang): string {
   return `${siteRootPrefix(lang)}${assetPath.replace(/^\.\//, '')}`;
 }
@@ -33,7 +32,6 @@ export function pageFromPath(pathname: string): SitePage {
   return /(^|\/)prompt\.html$/.test(pathname) ? 'prompt' : 'home';
 }
 
-/** Build the localized URL for a page, preserving non-language query params and the hash. */
 export function localizedPageUrl(
   page: SitePage,
   lang: Lang,

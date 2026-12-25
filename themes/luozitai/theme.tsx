@@ -1,23 +1,32 @@
+import { AppBody } from '../src/app/AppBody';
 import { BrandMark } from '../src/app/BrandMark';
+import { CharCount } from '../src/app/CharCount';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
-import { Gate } from '../src/app/Gate';
-import { QuickBar } from '../src/app/QuickBar';
 import { ComposerTools } from '../src/app/ComposerTools';
+import { Gate } from '../src/app/Gate';
 import { HistoryControlDock } from '../src/app/HistoryControlDock';
+import { HistoryList } from '../src/app/HistoryList';
+import { QuickBar } from '../src/app/QuickBar';
+import { SendButton } from '../src/app/SendButton';
+import { SkipToInput } from '../src/app/SkipToInput';
+import { ThemeNotice } from '../src/app/ThemeNotice';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
-import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
-import { charCount, escapeHtml } from '../src/core/client';
 import {
-  errorText,
-  formatTime,
-  type Language,
-} from '../src/i18n';
+  historyActionsHtml,
+  historyErrorHtml,
+  historyItemHtml,
+  historyTextHtml,
+  historyTimeHtml,
+} from '../src/app/historyHtml';
+import type { HistoryActionLabels, ThemeCopy, ThemeDefinition } from '../src/app/types';
+import { historyActionLabels, type Language } from '../src/i18n';
+import { escapeHtml } from '../src/core/text';
 
 import './assets/fonts.css';
 import './style.css';
 
-interface Labels {
+interface Labels extends HistoryActionLabels {
   h1: string;
   mainAria: string;
   readoutAria: string;
@@ -33,19 +42,12 @@ interface Labels {
   statusDelivered: string;
   statusPending: string;
   statusFailed: string;
-  resend: string;
-  resendAria: string;
-  edit: string;
-  editAria: string;
-  delete: string;
-  deleteAria: string;
-  retry: string;
-  retryAria: string;
   pendingAction: string;
 }
 
 const labels: Record<Language, Labels> = {
   zh: {
+    ...historyActionLabels('zh'),
     h1: '落字 · 落字台：桌面硬件感手机输入板',
     mainAria: '落字 · 落字台',
     readoutAria: '落字状态',
@@ -61,17 +63,10 @@ const labels: Record<Language, Labels> = {
     statusDelivered: '已落',
     statusPending: '传送中',
     statusFailed: '未落字',
-    resend: '重发',
-    resendAria: '重发这条消息',
-    edit: '编辑',
-    editAria: '编辑这条消息',
-    delete: '删除',
-    deleteAria: '删除这条消息',
-    retry: '重新落字',
-    retryAria: '重新落字这条消息',
     pendingAction: '落字中…',
   },
   en: {
+    ...historyActionLabels('en'),
     h1: 'CursorDrop · Type Deck: tactile desktop-hardware phone input',
     mainAria: 'CursorDrop · Type Deck',
     readoutAria: 'Drop status',
@@ -87,74 +82,39 @@ const labels: Record<Language, Labels> = {
     statusDelivered: 'Dropped',
     statusPending: 'Sending',
     statusFailed: 'Not dropped',
-    resend: 'Resend',
-    resendAria: 'Resend this message',
-    edit: 'Edit',
-    editAria: 'Edit this message',
-    delete: 'Delete',
-    deleteAria: 'Delete this message',
-    retry: 'Drop again',
-    retryAria: 'Drop this message again',
     pendingAction: 'Dropping…',
   },
 };
 
 const copy: Record<Language, ThemeCopy> = {
   zh: {
-    idleText: '',
-    idleTone: '',
     emptySend: '先写一句，再按下落字键',
-    emptySendTone: 'fail',
-    emptyHistoryLoading: '正在载入记录…',
     emptyHistory: '还没有落字条。写下第一句，按下落字键。',
-    emptyHistoryError: '读取记录失败',
     pendingDefault: '正在送往电脑当前光标…',
     pendingRetry: '正在重新落字…',
     pendingResend: '正在重发这一句…',
     failedPrefix: '未落字',
-    invalidEmpty: '内容为空',
-    invalidServer: '电脑返回了异常响应',
-    invalidGeneric: '请求无效',
-    authLost: '授权已失效，请重新配对',
-    historyErrorMore: '加载更早失败，请重试',
-    historyErrorInitial: '读取记录失败，请重试',
     soundDescription: '按键、送达和未落时的轻提示。声音只在本机合成，像机械键与一枚小继电器。',
   },
   en: {
-    idleText: '',
-    idleTone: '',
     emptySend: 'Write something first, then press Drop',
-    emptySendTone: 'fail',
-    emptyHistoryLoading: 'Loading history…',
     emptyHistory: 'No slips yet. Write your first line and press Drop.',
-    emptyHistoryError: 'Failed to load history',
     pendingDefault: 'Sending to the computer cursor…',
     pendingRetry: 'Dropping again…',
     pendingResend: 'Resending this message…',
     failedPrefix: 'Not dropped',
-    invalidEmpty: 'Content is empty',
-    invalidServer: 'The computer returned an unexpected response',
-    invalidGeneric: 'Invalid request',
-    authLost: 'Authorization expired. Please pair again.',
-    historyErrorMore: 'Failed to load older history. Please try again.',
-    historyErrorInitial: 'Failed to load history. Please try again.',
     soundDescription:
       'Gentle cues for keys, delivery, and failures. Synthesized on this device like a mechanical key and a small relay.',
   },
 };
 
 function Layout() {
-  const { state, draft, submit, notice, historyRef, onHistoryClick, lang, t } = useApp();
-  const busy = Boolean(state.sendingClientId);
-  const authorized = state.phase === 'authorized';
+  const { lang } = useApp();
   const L = labels[lang];
 
   return (
     <>
-      <a className="skip-link" href="#composer">
-        {t.skipToInput}
-      </a>
-
+      <SkipToInput />
       <div className="stage">
         <main className="app unit" aria-label={L.mainAria}>
           <h1 className="sr-only">{L.h1}</h1>
@@ -173,21 +133,14 @@ function Layout() {
 
           <Gate />
 
-          <div className="app-body" data-auth hidden={!authorized}>
-            {notice.text && notice.tone === 'fail' ? (
-              <section className="readout" aria-label={L.readoutAria}>
-                <div
-                  className="readout-status"
-                  role="status"
-                  aria-live="polite"
-                  data-notice
-                  data-tone={notice.tone}
-                >
-                  <i className="status-led" aria-hidden="true"></i>
-                  <span data-notice-text>{notice.text}</span>
-                </div>
-              </section>
-            ) : null}
+          <AppBody>
+            <ThemeNotice
+              className="readout-status"
+              as="div"
+              leading={<i className="status-led" aria-hidden="true"></i>}
+              textSpan
+              wrapper={{ className: 'readout', ariaLabel: L.readoutAria }}
+            />
 
             <section className="input-bay" aria-label={L.inputAria}>
               <label className="sr-only" htmlFor="composer">
@@ -200,34 +153,32 @@ function Layout() {
             <section className="send-tray" aria-label={L.sendTrayAria}>
               <ComposerTools />
               <div className="send-cluster">
-                <span className="count">
-                  <span data-count>{charCount(draft)}</span> {t.charUnit}
-                </span>
-                <button
+                <CharCount />
+                <SendButton
                   className="send-key"
-                  id="sendBtn"
-                  type="button"
-                  disabled={busy}
-                  aria-label={busy ? L.sendAriaBusy : L.sendAriaIdle}
-                  onClick={submit}
+                  busyClassName="is-sending"
+                  idleLabel={L.sendAriaIdle}
+                  busyLabel={L.sendAriaBusy}
                 >
-                  <span className="send-main">
-                    <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="16"
-                      height="16"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.1"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M4.5 12h14M12.5 6l6 6-6 6" />
-                    </svg>
-                  </span>
-                </button>
+                  {(busy) => (
+                    <span className="send-main">
+                      <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="16"
+                        height="16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M4.5 12h14M12.5 6l6 6-6 6" />
+                      </svg>
+                    </span>
+                  )}
+                </SendButton>
               </div>
             </section>
 
@@ -241,17 +192,11 @@ function Layout() {
               controlPanelClassName="hc-control-panel print-control"
               history={
                 <div className="paper-slot">
-                  <div
-                    className="paper-strip"
-                    id="history"
-                    data-history
-                    ref={historyRef}
-                    onClick={onHistoryClick}
-                  ></div>
+                  <HistoryList className="paper-strip" />
                 </div>
               }
             />
-          </div>
+          </AppBody>
         </main>
       </div>
     </>
@@ -259,113 +204,37 @@ function Layout() {
 }
 
 const luozitaiTheme: ThemeDefinition = {
-  id: 'luozitai',
   soundProfile: 'desk',
-  meta: {
-    title: { zh: '落字 · 落字台', en: 'CursorDrop · Type Deck' },
-    themeColor: '#d6d0c3',
-    colorScheme: 'light',
-  },
   copy,
   loadMoreAt: 'bottom',
   renderHistoryItem(message, { busy, animate, lang }) {
     const L = labels[lang];
-    const cls = ['print-row', 'is-' + message.status];
-    if (animate) cls.push('is-new');
     const status =
       message.status === 'delivered'
         ? L.statusDelivered
         : message.status === 'pending'
           ? L.statusPending
           : L.statusFailed;
-    const error =
-      message.status === 'failed'
-        ? '<p class="print-error">' + escapeHtml(errorText(message, lang)) + '</p>'
-        : '';
-    let action = '';
-    if (message.status === 'delivered') {
-      action =
-        '<button class="print-link" type="button" data-action="edit" data-id="' +
-        escapeHtml(message.id) +
-        '" aria-label="' +
-        escapeHtml(L.editAria) +
-        '">' +
-        escapeHtml(L.edit) +
-        '</button>' +
-        '<button class="print-link" type="button" data-action="resend" data-id="' +
-        escapeHtml(message.id) +
-        '"' +
-        (busy ? ' disabled' : '') +
-        ' aria-label="' +
-        escapeHtml(L.resendAria) +
-        '">' +
-        escapeHtml(L.resend) +
-        '</button>' +
-        '<button class="print-link" type="button" data-action="delete" data-id="' +
-        escapeHtml(message.id) +
-        '" aria-label="' +
-        escapeHtml(L.deleteAria) +
-        '">' +
-        escapeHtml(L.delete) +
-        '</button>';
-    } else if (message.status === 'failed') {
-      action =
-        '<button class="print-link" type="button" data-action="edit" data-id="' +
-        escapeHtml(message.id) +
-        '" aria-label="' +
-        escapeHtml(L.editAria) +
-        '">' +
-        escapeHtml(L.edit) +
-        '</button>' +
-        '<button class="print-link" type="button" data-action="retry" data-id="' +
-        escapeHtml(message.id) +
-        '"' +
-        (busy ? ' disabled' : '') +
-        ' aria-label="' +
-        escapeHtml(L.retryAria) +
-        '">' +
-        escapeHtml(L.retry) +
-        '</button>' +
-        '<button class="print-link" type="button" data-action="delete" data-id="' +
-        escapeHtml(message.id) +
-        '" aria-label="' +
-        escapeHtml(L.deleteAria) +
-        '">' +
-        escapeHtml(L.delete) +
-        '</button>';
-    } else {
-      action =
-        '<button class="print-link" type="button" disabled>' +
-        escapeHtml(L.pendingAction) +
-        '</button>';
-    }
-    return (
-      '<article class="' +
-      cls.join(' ') +
-      '" data-id="' +
-      escapeHtml(message.id) +
-      '" data-vitem="' +
-      escapeHtml(message.id) +
-      '">' +
+    const error = historyErrorHtml(message, lang, 'print-error');
+    const action = historyActionsHtml(message, {
+      busy,
+      actionClassName: 'print-link',
+      labels: L,
+      pendingAction: L.pendingAction,
+    });
+    const content =
       '<div class="print-meta">' +
-      '<time datetime="' +
-      new Date(message.createdAt).toISOString() +
-      '">' +
-      escapeHtml(formatTime(message.createdAt, undefined, lang)) +
-      '</time>' +
+      historyTimeHtml(message, lang) +
       '<span class="print-state"><i aria-hidden="true"></i>' +
       escapeHtml(status) +
       '</span>' +
       '</div>' +
-      '<p class="print-text">' +
-      escapeHtml(message.text) +
-      '</p>' +
+      historyTextHtml(message, 'print-text') +
       error +
       '<div class="print-actions">' +
       action +
-      '</div>' +
-      '</article>'
-    );
+      '</div>';
+    return historyItemHtml(message, 'print-row', animate, content);
   },
   Layout,
 };

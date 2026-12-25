@@ -1,4 +1,4 @@
-import { gateModel } from '../core/client';
+import { gateModel } from '../core/gate';
 import { localizeDeviceName } from '../i18n';
 
 import { useApp } from './context';

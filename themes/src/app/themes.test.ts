@@ -1,0 +1,152 @@
+/// <reference types="bun" />
+import { describe, expect, test } from 'bun:test';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+import type { Message } from '../core/client';
+import { historyItemHtml } from './historyHtml';
+import { resolveThemeCopy } from './themeCopy';
+import {
+  BUILTIN_THEMES,
+  DEFAULT_THEME_ID,
+  isBuiltinThemeId,
+  type ThemeId,
+} from './themeRegistry';
+import type { ThemeDefinition } from './types';
+
+const THEMES_DIR = path.resolve(import.meta.dir, '../..');
+const themeIds = Object.keys(BUILTIN_THEMES) as ThemeId[];
+
+function sampleMessage(status: Message['status']): Message {
+  return {
+    id: 'msg-<id>&"',
+    clientId: 'client-1',
+    text: '<script>alert("x")</script> & text',
+    source: 'text',
+    createdAt: 1_700_000_000_000,
+    status,
+    error: status === 'failed' ? 'paste_failed' : null,
+    errorDetail: null,
+    latencyMs: null,
+    deviceId: 'device-1',
+    deviceName: 'Test device',
+  };
+}
+
+describe('built-in theme registry', () => {
+  test('manifest directories and registry entries stay in sync', () => {
+    const manifestIds = readdirSync(THEMES_DIR, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .filter((entry) => !['src', 'node_modules', '.build'].includes(entry.name))
+      .filter((entry) => {
+        try {
+          readFileSync(path.join(THEMES_DIR, entry.name, 'manifest.json'));
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(manifestIds).toEqual([...themeIds].sort());
+    expect(isBuiltinThemeId(DEFAULT_THEME_ID)).toBe(true);
+    expect(isBuiltinThemeId('missing-theme')).toBe(false);
+  });
+
+  test('registry metadata matches manifests and swatches are complete', () => {
+    for (const id of themeIds) {
+      const entry = BUILTIN_THEMES[id];
+      const manifest = JSON.parse(
+        readFileSync(path.join(THEMES_DIR, id, 'manifest.json'), 'utf8'),
+      ) as { id: string; name: { zh: string; en: string } };
+
+      expect(manifest.id).toBe(id);
+      expect(entry.meta.title.zh).toContain(manifest.name.zh);
+      expect(entry.meta.title.en).toContain(manifest.name.en);
+      expect(entry.meta.themeColor).toMatch(/^#[0-9a-fA-F]{6}$/);
+      expect(['light', 'dark']).toContain(entry.meta.colorScheme);
+      for (const color of Object.values(entry.swatch)) {
+        expect(color).toMatch(/^#[0-9a-fA-F]{6}$/);
+      }
+    }
+  });
+});
+
+describe('built-in theme contract', () => {
+  for (const id of themeIds) {
+    test(`${id} provides copy, history hooks and escaped rows`, async () => {
+      const entry = BUILTIN_THEMES[id];
+      const { default: definition } = await entry.load();
+      const theme: ThemeDefinition = definition;
+
+      expect(theme.soundProfile).toBeTruthy();
+      expect(theme.Layout).toBeFunction();
+      expect(['top', 'bottom']).toContain(theme.loadMoreAt);
+      for (const lang of ['zh', 'en'] as const) {
+        const copy = resolveThemeCopy(theme.copy[lang], lang);
+        expect(copy.emptySend.length).toBeGreaterThan(0);
+        expect(copy.emptyHistory.length).toBeGreaterThan(0);
+        expect(copy.pendingDefault.length).toBeGreaterThan(0);
+        expect(copy.soundDescription.length).toBeGreaterThan(0);
+        expect(copy.invalidGeneric.length).toBeGreaterThan(0);
+      }
+
+      for (const status of ['pending', 'delivered', 'failed'] as const) {
+        const html = theme.renderHistoryItem(sampleMessage(status), {
+          busy: false,
+          animate: true,
+          lang: 'zh',
+        });
+        expect(html).toContain('data-id="msg-&lt;id&gt;&amp;&quot;"');
+        expect(html).toContain('data-vitem="msg-&lt;id&gt;&amp;&quot;"');
+        expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; text');
+        expect(html).not.toContain('<script>');
+        if (status === 'delivered') {
+          expect(html).toContain('data-action="edit"');
+          expect(html).toContain('data-action="resend"');
+          expect(html).toContain('data-action="delete"');
+        } else if (status === 'failed') {
+          expect(html).toContain('data-action="edit"');
+          expect(html).toContain('data-action="retry"');
+          expect(html).toContain('data-action="delete"');
+        }
+      }
+
+      if (theme.historyMode) {
+        for (const reason of ['pending', 'delivered', 'failed', 'history', 'authorized'] as const) {
+          const mode = theme.historyMode(reason, { reason: 'more' });
+          expect(['keep', 'start', 'end', 'more']).toContain(mode);
+        }
+      }
+    });
+  }
+});
+
+describe('shared history/theme helpers', () => {
+  test('historyItemHtml adds status, animation and data hooks', () => {
+    const html = historyItemHtml(sampleMessage('delivered'), 'row', true, '<p>x</p>');
+    expect(html).toContain('class="row is-delivered is-new"');
+    expect(html).toContain('data-vitem=');
+    expect(html).toContain('<p>x</p>');
+  });
+
+  test('theme copy defaults are merged with theme voice', () => {
+    const resolved = resolveThemeCopy(
+      {
+        emptySend: 'empty',
+        emptyHistory: 'history',
+        pendingDefault: 'p',
+        pendingRetry: 'r',
+        pendingResend: 's',
+        failedPrefix: 'f',
+        soundDescription: 'sound',
+      },
+      'en',
+    );
+    expect(resolved.emptySend).toBe('empty');
+    expect(resolved.invalidGeneric).toBe('Invalid request');
+    expect(resolved.emptySendTone).toBe('fail');
+    expect(resolved.idleTone).toBe('');
+  });
+});

@@ -11,18 +11,24 @@ interface ModalProps {
 
 export function Modal({ open, id, className, onClose, labelledBy, children }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (open) {
       if (!dialog.open) {
+        openerRef.current =
+          document.activeElement instanceof HTMLElement ? document.activeElement : null;
         if (typeof dialog.showModal === 'function') dialog.showModal();
         else dialog.setAttribute('open', '');
       }
     } else if (dialog.open) {
       if (typeof dialog.close === 'function') dialog.close();
       else dialog.removeAttribute('open');
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
     }
   }, [open]);
 
@@ -41,7 +47,7 @@ export function Modal({ open, id, className, onClose, labelledBy, children }: Mo
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      {children}
+      {open ? children : null}
     </dialog>
   );
 }

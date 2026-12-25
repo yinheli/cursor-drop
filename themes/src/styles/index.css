@@ -3,3 +3,4 @@
 @import "tailwindcss/utilities.css" layer(utilities);
 @import "./base.css";
 @import "./control.css";
+@import "./chrome.css";

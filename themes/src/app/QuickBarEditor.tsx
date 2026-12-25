@@ -882,15 +882,17 @@ export function QuickBarEditor() {
         onClose={close}
         labelledBy="quickEditorTitle"
       >
-        <div
-          className="modal-panel quick-panel"
-          ref={panelRef}
-          onPointerDown={screen === 'list' ? onListPointerDown : undefined}
-        >
-          {screen === 'list' ? renderList() : null}
-          {screen === 'template' ? renderTemplateForm() : null}
-          {screen === 'key' ? renderKeyForm() : null}
-        </div>
+        {quickEditorOpen ? (
+          <div
+            className="modal-panel quick-panel"
+            ref={panelRef}
+            onPointerDown={screen === 'list' ? onListPointerDown : undefined}
+          >
+            {screen === 'list' ? renderList() : null}
+            {screen === 'template' ? renderTemplateForm() : null}
+            {screen === 'key' ? renderKeyForm() : null}
+          </div>
+        ) : null}
       </Modal>
       <Modal
         open={confirm !== null}
@@ -899,30 +901,32 @@ export function QuickBarEditor() {
         onClose={closeConfirm}
         labelledBy="quickEditorConfirmTitle"
       >
-        <div className="modal-panel delete-panel">
-          <header className="modal-head">
-            <div>
-              <h2 id="quickEditorConfirmTitle">{confirmTitle}</h2>
+        {confirm ? (
+          <div className="modal-panel delete-panel">
+            <header className="modal-head">
+              <div>
+                <h2 id="quickEditorConfirmTitle">{confirmTitle}</h2>
+              </div>
+              <button
+                className="close-btn"
+                type="button"
+                aria-label={qe.closeAria}
+                onClick={closeConfirm}
+              >
+                {SVG_CLOSE}
+              </button>
+            </header>
+            <p className="modal-desc">{confirmDesc}</p>
+            <div className="delete-actions">
+              <button className="delete-cancel" type="button" onClick={closeConfirm}>
+                {t.history.deleteCancel}
+              </button>
+              <button className="delete-confirm" type="button" onClick={confirmPending}>
+                {confirmConfirmLabel}
+              </button>
             </div>
-            <button
-              className="close-btn"
-              type="button"
-              aria-label={qe.closeAria}
-              onClick={closeConfirm}
-            >
-              {SVG_CLOSE}
-            </button>
-          </header>
-          <p className="modal-desc">{confirmDesc}</p>
-          <div className="delete-actions">
-            <button className="delete-cancel" type="button" onClick={closeConfirm}>
-              {t.history.deleteCancel}
-            </button>
-            <button className="delete-confirm" type="button" onClick={confirmPending}>
-              {confirmConfirmLabel}
-            </button>
           </div>
-        </div>
+        ) : null}
       </Modal>
     </>
   );

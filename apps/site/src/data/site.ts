@@ -1,9 +1,6 @@
-// Single place for outbound links and inferred GitHub Release downloads.
-
 export const SITE = {
   url: 'https://yinheli.com/cursor-drop/',
   repo: 'https://github.com/yinheli/cursor-drop',
-  // Assumes the repository is pushed to GitHub on `main` with this layout.
   rawBase: 'https://raw.githubusercontent.com/yinheli/cursor-drop/main',
   downloads: {
     // Release assets produced by .github/workflows/release-desktop.yml for tag
@@ -15,7 +12,6 @@ export const SITE = {
       'https://github.com/yinheli/cursor-drop/releases/download/v0.1.2/CursorDrop_0.1.2_universal.dmg',
     windows:
       'https://github.com/yinheli/cursor-drop/releases/download/v0.1.2/cursordrop_0.1.2_x64_en-US.msi',
-    // Kept for when the tap is ready; hidden in the UI while features.homebrew is false.
     brew: 'brew tap yinheli/cursor-drop && brew install --cask cursordrop',
   },
   features: {
@@ -24,5 +20,4 @@ export const SITE = {
   },
 } as const;
 
-/** Raw GitHub file the short prompt tells an AI agent to read. */
 export const PROMPT_RAW_URL = `${SITE.rawBase}/apps/site/src/content/theme-prompt.md`;

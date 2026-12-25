@@ -11,7 +11,7 @@ import type {
 } from '../core/client';
 import type { QuickAction, TemplateQuickAction } from '../core/quickActions';
 import type { Language, UiMessages } from '../i18n';
-import type { ThemeCopy, ThemeDefinition } from './types';
+import type { ResolvedThemeCopy } from './types';
 
 export interface NoticeState {
   text: string;
@@ -25,10 +25,9 @@ export interface ThemeEvent {
 }
 
 export interface AppContextValue {
-  definition: ThemeDefinition;
   lang: Language;
   t: UiMessages;
-  copy: ThemeCopy;
+  copy: ResolvedThemeCopy;
   setLanguage(language: Language): void;
   client: Client;
   state: ClientState;

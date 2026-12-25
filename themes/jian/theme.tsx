@@ -1,23 +1,32 @@
+import { AppBody } from '../src/app/AppBody';
 import { BrandMark } from '../src/app/BrandMark';
+import { CharCount } from '../src/app/CharCount';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
-import { Gate } from '../src/app/Gate';
-import { QuickBar } from '../src/app/QuickBar';
 import { ComposerTools } from '../src/app/ComposerTools';
+import { Gate } from '../src/app/Gate';
 import { HistoryControlDock } from '../src/app/HistoryControlDock';
+import { HistoryList } from '../src/app/HistoryList';
+import { QuickBar } from '../src/app/QuickBar';
+import { SendButton } from '../src/app/SendButton';
+import { SkipToInput } from '../src/app/SkipToInput';
+import { ThemeNotice } from '../src/app/ThemeNotice';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
-import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
-import { charCount, escapeHtml } from '../src/core/client';
 import {
-  errorText,
-  formatTime,
-  type Language,
-} from '../src/i18n';
+  historyActionsHtml,
+  historyErrorHtml,
+  historyItemHtml,
+  historyTextHtml,
+  historyTimeHtml,
+} from '../src/app/historyHtml';
+import type { HistoryActionLabels, ThemeCopy, ThemeDefinition } from '../src/app/types';
+import { historyActionLabels, type Language } from '../src/i18n';
+import { escapeHtml } from '../src/core/text';
 
 import './assets/fonts.css';
 import './style.css';
 
-interface Labels {
+interface Labels extends HistoryActionLabels {
   h1: string;
   mainAria: string;
   sheetHeadLeft: string;
@@ -28,15 +37,7 @@ interface Labels {
   sendSeal: string[];
   lettersTitle: string;
   pendingMeta: string;
-  resend: string;
-  resendAria: string;
-  edit: string;
-  editAria: string;
-  delete: string;
-  deleteAria: string;
   pendingAction: string;
-  retry: string;
-  retryAria: string;
   sealDelivered: string;
   sealPending: string;
   sealFailed: string;
@@ -47,6 +48,7 @@ interface Labels {
 
 const labels: Record<Language, Labels> = {
   zh: {
+    ...historyActionLabels('zh'),
     h1: '落字 · 笺：纸笺式手机输入板',
     mainAria: '落字 · 笺',
     sheetHeadLeft: '致 · 电脑光标',
@@ -57,15 +59,7 @@ const labels: Record<Language, Labels> = {
     sendSeal: ['落'],
     lettersTitle: '笺录',
     pendingMeta: '正在落字…',
-    resend: '重发',
-    resendAria: '重发这条消息',
-    edit: '编辑',
-    editAria: '编辑这条消息',
-    delete: '删除',
-    deleteAria: '删除这条消息',
     pendingAction: '落字中…',
-    retry: '重新落字',
-    retryAria: '重新落字这条消息',
     sealDelivered: '已落',
     sealPending: '落字',
     sealFailed: '未落',
@@ -74,6 +68,7 @@ const labels: Record<Language, Labels> = {
     sealLabelFailed: '未落字',
   },
   en: {
+    ...historyActionLabels('en'),
     h1: 'CursorDrop · Slip: paper-note phone input',
     mainAria: 'CursorDrop · Slip',
     sheetHeadLeft: 'To · Computer cursor',
@@ -84,15 +79,7 @@ const labels: Record<Language, Labels> = {
     sendSeal: ['Send'],
     lettersTitle: 'Letters',
     pendingMeta: 'Dropping…',
-    resend: 'Resend',
-    resendAria: 'Resend this message',
-    edit: 'Edit',
-    editAria: 'Edit this message',
-    delete: 'Delete',
-    deleteAria: 'Delete this message',
     pendingAction: 'Dropping…',
-    retry: 'Drop again',
-    retryAria: 'Drop this message again',
     sealDelivered: 'Done',
     sealPending: 'Drop',
     sealFailed: 'Fail',
@@ -104,43 +91,21 @@ const labels: Record<Language, Labels> = {
 
 const copy: Record<Language, ThemeCopy> = {
   zh: {
-    idleText: '',
-    idleTone: '',
     emptySend: '先写一句，再落字',
-    emptySendTone: 'fail',
-    emptyHistoryLoading: '正在载入记录…',
     emptyHistory: '还没有落过字。写下第一句，它会出现在这里。',
-    emptyHistoryError: '读取记录失败',
     pendingDefault: '正在落字到电脑…',
     pendingRetry: '正在重新落字…',
     pendingResend: '正在重发这一句…',
     failedPrefix: '未落字',
-    invalidEmpty: '内容为空',
-    invalidServer: '电脑返回了异常响应',
-    invalidGeneric: '请求无效',
-    authLost: '授权已失效，请重新配对',
-    historyErrorMore: '加载更早失败，请重试',
-    historyErrorInitial: '读取记录失败，请重试',
     soundDescription: '落字、送达和未落时的轻提示。声音只在本机合成，不播放外部音频。',
   },
   en: {
-    idleText: '',
-    idleTone: '',
     emptySend: 'Write something first, then drop it',
-    emptySendTone: 'fail',
-    emptyHistoryLoading: 'Loading history…',
     emptyHistory: 'Nothing dropped yet. Write your first line and it will appear here.',
-    emptyHistoryError: 'Failed to load history',
     pendingDefault: 'Dropping to the computer…',
     pendingRetry: 'Dropping again…',
     pendingResend: 'Resending this message…',
     failedPrefix: 'Not dropped',
-    invalidEmpty: 'Content is empty',
-    invalidServer: 'The computer returned an unexpected response',
-    invalidGeneric: 'Invalid request',
-    authLost: 'Authorization expired. Please pair again.',
-    historyErrorMore: 'Failed to load older history. Please try again.',
-    historyErrorInitial: 'Failed to load history. Please try again.',
     soundDescription:
       'Gentle cues for dropping, delivery, and failure. Synthesized on this device; no external audio.',
   },
@@ -171,17 +136,12 @@ function todayLabel(lang: Language): string {
 }
 
 function Layout() {
-  const { state, draft, submit, notice, historyRef, onHistoryClick, lang, t } = useApp();
-  const busy = Boolean(state.sendingClientId);
-  const authorized = state.phase === 'authorized';
+  const { lang } = useApp();
   const L = labels[lang];
 
   return (
     <>
-      <a className="skip-link" href="#composer">
-        {t.skipToInput}
-      </a>
-
+      <SkipToInput />
       <div className="stage">
         <main className="app" aria-label={L.mainAria}>
           <h1 className="sr-only">{L.h1}</h1>
@@ -196,7 +156,7 @@ function Layout() {
 
           <Gate />
 
-          <div className="app-body" data-auth hidden={!authorized}>
+          <AppBody>
             <section className="sheet" aria-label={L.sheetLabel}>
               <div className="sheet-head">
                 <span>{L.sheetHeadLeft}</span>
@@ -212,36 +172,22 @@ function Layout() {
               <div className="sheet-foot">
                 <ComposerTools />
                 <div className="send-cluster">
-                  <span className="count">
-                    <span data-count>{charCount(draft)}</span> {t.charUnit}
-                  </span>
-                  <button
-                    className={'seal-btn' + (busy ? ' is-sending' : '')}
-                    id="sendBtn"
-                    type="button"
-                    disabled={busy}
-                    aria-label={busy ? L.sendAriaBusy : L.sendAriaIdle}
-                    onClick={submit}
+                  <CharCount />
+                  <SendButton
+                    className="seal-btn"
+                    busyClassName="is-sending"
+                    idleLabel={L.sendAriaIdle}
+                    busyLabel={L.sendAriaBusy}
                   >
                     {L.sendSeal.map((part, index) => (
                       <span key={index}>{part}</span>
                     ))}
-                  </button>
+                  </SendButton>
                 </div>
               </div>
             </section>
 
-            {notice.text && notice.tone === 'fail' ? (
-              <p
-                className="notice"
-                role="status"
-                aria-live="polite"
-                data-notice
-                data-tone={notice.tone}
-              >
-                {notice.text}
-              </p>
-            ) : null}
+            <ThemeNotice className="notice" />
 
             <HistoryControlDock
               className="letters"
@@ -251,17 +197,9 @@ function Layout() {
               panelsClassName="hc-panels"
               historyPanelClassName="hc-history-panel letters-history"
               controlPanelClassName="hc-control-panel letters-control"
-              history={
-                <div
-                  className="letter-list"
-                  id="history"
-                  data-history
-                  ref={historyRef}
-                  onClick={onHistoryClick}
-                ></div>
-              }
+              history={<HistoryList className="letter-list" />}
             />
-          </div>
+          </AppBody>
         </main>
       </div>
     </>
@@ -269,88 +207,25 @@ function Layout() {
 }
 
 const jianTheme: ThemeDefinition = {
-  id: 'jian',
   soundProfile: 'jian',
-  meta: {
-    title: { zh: '落字 · 笺', en: 'CursorDrop · Slip' },
-    themeColor: '#f2ebde',
-    colorScheme: 'light',
-  },
   copy,
   loadMoreAt: 'bottom',
   renderHistoryItem(message, { busy, animate, lang }) {
     const L = labels[lang];
-    const cls = ['letter', 'is-' + message.status];
-    if (animate) cls.push('is-new');
-    let meta =
-      '<time datetime="' +
-      new Date(message.createdAt).toISOString() +
-      '">' +
-      escapeHtml(formatTime(message.createdAt, undefined, lang)) +
-      '</time>';
-    let action = '';
-    let error = '';
-    if (message.status === 'delivered') {
-      action =
-        '<button class="link-btn" type="button" data-action="edit" data-id="' +
-        escapeHtml(message.id) +
-        '" aria-label="' +
-        escapeHtml(L.editAria) +
-        '">' +
-        escapeHtml(L.edit) +
-        '</button>' +
-        '<button class="link-btn" type="button" data-action="resend" data-id="' +
-        escapeHtml(message.id) +
-        '"' +
-        (busy ? ' disabled' : '') +
-        ' aria-label="' +
-        escapeHtml(L.resendAria) +
-        '">' +
-        escapeHtml(L.resend) +
-        '</button>' +
-        '<button class="link-btn" type="button" data-action="delete" data-id="' +
-        escapeHtml(message.id) +
-        '" aria-label="' +
-        escapeHtml(L.deleteAria) +
-        '">' +
-        escapeHtml(L.delete) +
-        '</button>';
-    } else if (message.status === 'pending') {
+    let meta: string = historyTimeHtml(message, lang);
+    if (message.status === 'pending') {
       meta +=
         '<span class="sep" aria-hidden="true">·</span><span>' +
         escapeHtml(L.pendingMeta) +
         '</span>';
-      action =
-        '<button class="link-btn" type="button" disabled>' +
-        escapeHtml(L.pendingAction) +
-        '</button>';
-    } else {
-      error = '<p class="letter-error">' + escapeHtml(errorText(message, lang)) + '</p>';
-      action =
-        '<button class="link-btn" type="button" data-action="edit" data-id="' +
-        escapeHtml(message.id) +
-        '" aria-label="' +
-        escapeHtml(L.editAria) +
-        '">' +
-        escapeHtml(L.edit) +
-        '</button>' +
-        '<button class="link-btn" type="button" data-action="retry" data-id="' +
-        escapeHtml(message.id) +
-        '"' +
-        (busy ? ' disabled' : '') +
-        ' aria-label="' +
-        escapeHtml(L.retryAria) +
-        '">' +
-        escapeHtml(L.retry) +
-        '</button>' +
-        '<button class="link-btn" type="button" data-action="delete" data-id="' +
-        escapeHtml(message.id) +
-        '" aria-label="' +
-        escapeHtml(L.deleteAria) +
-        '">' +
-        escapeHtml(L.delete) +
-        '</button>';
     }
+    const action = historyActionsHtml(message, {
+      busy,
+      actionClassName: 'link-btn',
+      labels: L,
+      pendingAction: L.pendingAction,
+    });
+    const error = historyErrorHtml(message, lang, 'letter-error');
     const seal =
       message.status === 'delivered'
         ? L.sealDelivered
@@ -363,18 +238,9 @@ const jianTheme: ThemeDefinition = {
         : message.status === 'pending'
           ? L.sealLabelPending
           : L.sealLabelFailed;
-    return (
-      '<article class="' +
-      cls.join(' ') +
-      '" data-id="' +
-      escapeHtml(message.id) +
-      '" data-vitem="' +
-      escapeHtml(message.id) +
-      '">' +
+    const content =
       '<div class="letter-main">' +
-      '<p class="letter-text">' +
-      escapeHtml(message.text) +
-      '</p>' +
+      historyTextHtml(message, 'letter-text') +
       error +
       '<div class="letter-meta">' +
       meta +
@@ -385,9 +251,8 @@ const jianTheme: ThemeDefinition = {
       escapeHtml(sealLabel) +
       '">' +
       escapeHtml(seal) +
-      '</span>' +
-      '</article>'
-    );
+      '</span>';
+    return historyItemHtml(message, 'letter', animate, content);
   },
   Layout,
 };

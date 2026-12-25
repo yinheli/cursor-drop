@@ -1,6 +1,3 @@
-// Presentation tokens for built-in themes. These are not part of the manifest
-// contract: they only tint the site's theme gallery. Unknown theme ids fall
-// back to the neutral paper palette.
 const fallback = {
   bg: '#e8e2d5',
   accent: '#a93b26',

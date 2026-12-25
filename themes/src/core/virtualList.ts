@@ -63,13 +63,6 @@ export function restoreFocus(token: { action: string; id: string } | null): void
   if (target) target.focus({ preventScroll: true });
 }
 
-/**
- * Small dynamic-height virtual list for the message history. Only the visible rows plus
- * a few overscan rows exist in the DOM; older pages keep arriving through `onLoadMore`
- * whenever the scroll position nears the older edge (`loadMoreAt`). Heights are measured
- * after render and cached per message signature (text/status/error/width), with a text-length
- * estimate for rows that have not been rendered yet.
- */
 export function createVirtualList<T extends VirtualItem>(
   options: VirtualListOptions<T>,
 ): VirtualList<T> {
@@ -384,5 +377,4 @@ export function createVirtualList<T extends VirtualItem>(
   return { render, clear, destroy };
 }
 
-/** Type helper for theme history renderers. */
 export type HistoryItem = Message;

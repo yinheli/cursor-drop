@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 
 import type { InputChannel, InputChannelState, SelectionAction } from '../core/client';
 import {
@@ -30,6 +30,20 @@ function tickClass(index: number): string {
   return 'wheel-tick';
 }
 
+const WheelTickMarks = memo(function WheelTickMarks() {
+  return (
+    <>
+      {WHEEL_TICKS.map((index) => (
+        <span
+          key={index}
+          className={tickClass(index)}
+          style={{ top: index * WHEEL_STEP_PX + 'px' }}
+        />
+      ))}
+    </>
+  );
+});
+
 let lastHapticAt = 0;
 
 function haptic(): void {
@@ -40,9 +54,7 @@ function haptic(): void {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(5);
     }
-  } catch {
-    /* haptics are optional */
-  }
+  } catch {}
 }
 
 interface PadPointer {
@@ -146,6 +158,7 @@ export function ControlPanel({ active }: { active: boolean }) {
   }, [active, state.phase, client]);
 
   useEffect(() => {
+    if (!active) return;
     const wheel = wheelRef.current;
     const lane = wheelLaneRef.current;
     const ticks = wheelTicksRef.current;
@@ -348,9 +361,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       lastWheelSend = 0;
       try {
         lane.setPointerCapture(event.pointerId);
-      } catch {
-        /* ignore */
-      }
+      } catch {}
       const now = performance.now();
       wheelDrag = {
         id: event.pointerId,
@@ -510,9 +521,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       event.preventDefault();
       try {
         pad.setPointerCapture(event.pointerId);
-      } catch {
-        /* ignore */
-      }
+      } catch {}
       if (padPointers.has(event.pointerId)) return;
       const firstPointer = padPointers.size === 0;
       const locked = selectionLockedRef.current;
@@ -713,6 +722,17 @@ export function ControlPanel({ active }: { active: boolean }) {
       if (selectionLockedRef.current) {
         releaseSelectionOnHide();
       }
+      if (wheelDrag) {
+        wheelDrag = null;
+        wheel.classList.remove('is-active', 'is-dragging');
+      }
+      if (padPointers.size > 0 || padGesture) {
+        padPointers.clear();
+        padGesture = null;
+        pad.classList.remove('is-active', 'is-arming');
+        setPadVisual(0, 0);
+      }
+      reticle.classList.remove('is-tap');
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', onPageHide);
       stopMomentum();
@@ -735,7 +755,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       lane.removeEventListener('contextmenu', preventMenu);
       pad.removeEventListener('contextmenu', preventMenu);
     };
-  }, [client]);
+  }, [active, client]);
 
   return (
     <div
@@ -773,13 +793,7 @@ export function ControlPanel({ active }: { active: boolean }) {
           aria-label={t.control.wheelLaneAria}
         >
           <div className="wheel-ticks" id="wheelTicks" ref={wheelTicksRef} aria-hidden="true">
-            {WHEEL_TICKS.map((index) => (
-              <span
-                key={index}
-                className={tickClass(index)}
-                style={{ top: index * WHEEL_STEP_PX + 'px' }}
-              />
-            ))}
+            <WheelTickMarks />
           </div>
           <span className="wheel-anchor" id="wheelAnchor" ref={wheelAnchorRef} aria-hidden="true" />
         </div>

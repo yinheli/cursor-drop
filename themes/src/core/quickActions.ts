@@ -416,14 +416,6 @@ export function appendTemplateText(current: string, value: string): string {
   return insertTemplateText(current, value, current.length, current.length).text;
 }
 
-/**
- * Insert template text at the composer caret (replacing the active selection),
- * adding at most one space boundary on each side. Whitespace or punctuation
- * at that boundary suppresses it; full-width CJK punctuation closes a boundary
- * on either side, while ASCII trailing punctuation still gets a following
- * space. Empty sides (caret at the start/end) never receive a space.
- * Returns the new text and caret offset.
- */
 export function insertTemplateText(
   current: string,
   value: string,

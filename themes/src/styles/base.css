@@ -469,9 +469,7 @@ button[data-lang-toggle] {
 }
 
 @media (max-width: 360px) {
-  header .top-actions,
-  header .head-actions,
-  header .unit-keys {
+  header .topbar-actions {
     gap: 5px;
   }
 

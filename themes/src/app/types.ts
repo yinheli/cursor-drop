@@ -4,11 +4,12 @@ import type {
   ClientEventPayload,
   ClientEventReason,
   Message,
-  SoundProfile,
 } from '../core/client';
+import type { SoundProfile } from '../core/sounds';
 import type { Language } from '../i18n';
 
-export type ThemeId = 'jian' | 'liuxian' | 'sudi' | 'luozitai' | 'yehang';
+export type NoticeTone = '' | 'ok' | 'pending' | 'fail';
+export type HistoryMode = 'keep' | 'start' | 'end' | 'more';
 
 export interface ThemeMeta {
   title: Record<Language, string>;
@@ -16,25 +17,33 @@ export interface ThemeMeta {
   colorScheme: 'light' | 'dark';
 }
 
+export interface ThemeSwatch {
+  bg: string;
+  ink: string;
+  accent: string;
+}
+
 export interface ThemeCopy {
-  idleText: string;
-  idleTone: string;
   emptySend: string;
-  emptySendTone: string;
-  emptyHistoryLoading: string;
+  emptySendTone?: NoticeTone;
   emptyHistory: string;
-  emptyHistoryError: string;
+  emptyHistoryLoading?: string;
+  emptyHistoryError?: string;
   pendingDefault: string;
   pendingRetry: string;
   pendingResend: string;
   failedPrefix: string;
-  invalidEmpty: string;
-  invalidServer: string;
-  invalidGeneric: string;
-  authLost: string;
-  historyErrorMore: string;
-  historyErrorInitial: string;
+  invalidEmpty?: string;
+  invalidServer?: string;
+  invalidGeneric?: string;
+  authLost?: string;
+  historyErrorMore?: string;
+  historyErrorInitial?: string;
   soundDescription: string;
+}
+
+export interface ResolvedThemeCopy extends Required<ThemeCopy> {
+  idleTone: NoticeTone;
 }
 
 export interface HistoryRenderContext {
@@ -43,22 +52,44 @@ export interface HistoryRenderContext {
   lang: Language;
 }
 
+export interface HistoryActionLabels {
+  edit: string;
+  editAria: string;
+  resend: string;
+  resendAria: string;
+  delete: string;
+  deleteAria: string;
+  retry: string;
+  retryAria: string;
+}
+
 export interface ThemeDefinition {
-  id: ThemeId;
   soundProfile: SoundProfile;
-  meta: ThemeMeta;
   copy: Record<Language, ThemeCopy>;
   loadMoreAt: 'top' | 'bottom';
   reverseHistory?: boolean;
-  historyMode?: (reason: ClientEventReason, payload: ClientEventPayload) => string;
+  historyMode?: (reason: ClientEventReason, payload: ClientEventPayload) => HistoryMode;
   renderHistoryItem: (message: Message, context: HistoryRenderContext) => string;
   Layout: ComponentType;
+}
+
+export interface ThemeRegistration {
+  meta: ThemeMeta;
+  swatch: ThemeSwatch;
+  load: () => Promise<{ default: ThemeDefinition }>;
+}
+
+export interface ThemeRuntime {
+  id: string;
+  meta: ThemeMeta;
+  swatch: ThemeSwatch;
+  definition: ThemeDefinition;
 }
 
 export function defaultHistoryMode(
   reason: ClientEventReason,
   payload: ClientEventPayload,
-): string {
+): HistoryMode {
   const toTop =
     reason === 'pending' ||
     reason === 'delivered' ||

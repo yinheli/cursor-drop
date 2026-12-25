@@ -1,18 +1,14 @@
 import type { CSSProperties, ReactNode } from 'react';
 
-import { markThemeSwitch, saveThemeDraft, type WheelSide } from '../core/client';
+import type { WheelSide } from '../core/client';
+import { markThemeSwitch, saveThemeDraft } from '../core/themeStorage';
 import type { Language } from '../i18n';
 
 import { Modal } from './Modal';
 import { themeName, useApp } from './context';
+import { BUILTIN_THEMES, isBuiltinThemeId } from './themeRegistry';
 
-const THEME_SWATCHES: Record<string, { bg: string; ink: string; accent: string }> = {
-  jian: { bg: '#f1e9da', ink: '#211c17', accent: '#b23a27' },
-  yehang: { bg: '#08100e', ink: '#e7efe9', accent: '#9fe3bd' },
-  sudi: { bg: '#f5df48', ink: '#101010', accent: '#1f3de0' },
-  liuxian: { bg: '#e7f0ed', ink: '#17312f', accent: '#dd6443' },
-  luozitai: { bg: '#d6d0c3', ink: '#22241f', accent: '#ff6a3d' },
-};
+const CUSTOM_THEME_SWATCH = { bg: '#ece6da', ink: '#3a352c', accent: '#b06a4a' };
 
 const LANGUAGE_OPTIONS: Array<{ id: Language; label: string }> = [
   { id: 'zh', label: '中文' },
@@ -59,6 +55,22 @@ const WHEEL_SIDE_OPTIONS: Array<{ id: WheelSide; icon: ReactNode }> = [
 ];
 
 export function SettingsDialog() {
+  const { closeSettings, settingsOpen } = useApp();
+
+  return (
+    <Modal
+      open={settingsOpen}
+      id="settingsDialog"
+      className="modal theme-dialog settings-dialog"
+      labelledBy="settingsTitle"
+      onClose={closeSettings}
+    >
+      <SettingsPanel />
+    </Modal>
+  );
+}
+
+function SettingsPanel() {
   const {
     client,
     state,
@@ -68,7 +80,6 @@ export function SettingsDialog() {
     setLanguage,
     getDraft,
     closeSettings,
-    settingsOpen,
   } = useApp();
   const authorized = state.phase === 'authorized';
   const sound = state.sound;
@@ -114,11 +125,9 @@ export function SettingsDialog() {
           : theme.builtin
             ? ''
             : t.themeDialog.custom;
-      const colors = THEME_SWATCHES[theme.id] || {
-        bg: '#ece6da',
-        ink: '#3a352c',
-        accent: '#b06a4a',
-      };
+      const colors = isBuiltinThemeId(theme.id)
+        ? BUILTIN_THEMES[theme.id].swatch
+        : CUSTOM_THEME_SWATCH;
       return (
         <button
           key={theme.id}
@@ -179,14 +188,7 @@ export function SettingsDialog() {
   }
 
   return (
-    <Modal
-      open={settingsOpen}
-      id="settingsDialog"
-      className="modal theme-dialog settings-dialog"
-      labelledBy="settingsTitle"
-      onClose={closeSettings}
-    >
-      <div className="modal-panel theme-panel settings-panel">
+    <div className="modal-panel theme-panel settings-panel">
         <header className="modal-head">
           <div>
             <p className="modal-kicker">{t.settings.kicker}</p>
@@ -352,6 +354,5 @@ export function SettingsDialog() {
           </div>
         </section>
       </div>
-    </Modal>
   );
 }

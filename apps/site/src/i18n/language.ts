@@ -1,6 +1,5 @@
 import type { Lang } from '../types';
 
-/** Shared across desktop themes and the official site. */
 export const LANGUAGE_STORAGE_KEY = 'cursordrop.lang';
 
 export function normalizeLanguage(raw: string | null | undefined): Lang | null {
@@ -33,7 +32,6 @@ export function readStoredLanguage(): Lang | null {
   }
 }
 
-/** Optional `?lang=zh|en` override for shareable links. */
 export function readQueryLanguage(search?: string): Lang | null {
   if (typeof window === 'undefined' && search === undefined) return null;
   try {

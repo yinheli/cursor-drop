@@ -8,7 +8,6 @@ export function composerMaxHeight(viewportHeight: number): number {
   );
 }
 
-/** Current visible height (shrinks when the on-screen keyboard opens). */
 export function getViewportHeight(): number {
   const vv = window.visualViewport;
   return Math.max(
