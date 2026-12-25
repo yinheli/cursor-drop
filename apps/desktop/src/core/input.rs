@@ -499,6 +499,11 @@ fn with_enigo(
 }
 
 pub(crate) fn simulate_mouse_move(dx: i32, dy: i32) -> Result<(), ActionFailure> {
+    #[cfg(target_os = "macos")]
+    if let Some(result) = mac_edge::handle_move(dx, dy) {
+        return result;
+    }
+
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
         use enigo::{Coordinate, Mouse};
@@ -913,6 +918,324 @@ mod mac_zoom {
     }
 }
 
+#[cfg(target_os = "macos")]
+mod mac_edge {
+    use std::ffi::c_void;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex, OnceLock};
+    use std::time::{Duration, Instant};
+
+    use super::super::action::{ActionError, ActionFailure};
+
+    const HID_EVENT_TAP: u32 = 0;
+    const MOUSE_MOVED_EVENT: u32 = 5;
+    const LEFT_MOUSE_BUTTON: u32 = 0;
+    const MOUSE_EVENT_DELTA_X_FIELD: u32 = 4;
+    const MOUSE_EVENT_DELTA_Y_FIELD: u32 = 5;
+    const EVENT_FLAG_NON_COALESCED: u64 = 0x100;
+    const EDGE_INSET: f64 = 1.0;
+    const EDGE_TOLERANCE: f64 = 1.0;
+    const DISPLAY_REFRESH_INTERVAL: Duration = Duration::from_secs(1);
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct CGSize {
+        width: f64,
+        height: f64,
+    }
+
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    struct CGRect {
+        origin: CGPoint,
+        size: CGSize,
+    }
+
+    type DisplayReconfigCallback = Option<unsafe extern "C" fn(u32, u32, *mut c_void)>;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventCreate(source: *mut c_void) -> *mut c_void;
+        fn CGEventCreateMouseEvent(
+            source: *mut c_void,
+            mouse_type: u32,
+            cursor_position: CGPoint,
+            mouse_button: u32,
+        ) -> *mut c_void;
+        fn CGEventGetLocation(event: *mut c_void) -> CGPoint;
+        fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
+        fn CGEventSetFlags(event: *mut c_void, flags: u64);
+        fn CGEventPost(tap: u32, event: *mut c_void);
+        fn CGGetActiveDisplayList(
+            max_displays: u32,
+            active_displays: *mut u32,
+            display_count: *mut u32,
+        ) -> i32;
+        fn CGDisplayBounds(display: u32) -> CGRect;
+        fn CGDisplayRegisterReconfigurationCallback(
+            callback: DisplayReconfigCallback,
+            user_info: *mut c_void,
+        ) -> i32;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(cf: *const c_void);
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub(super) struct Point {
+        pub(super) x: f64,
+        pub(super) y: f64,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub(super) struct ScreenRect {
+        pub(super) min_x: f64,
+        pub(super) min_y: f64,
+        pub(super) max_x: f64,
+        pub(super) max_y: f64,
+    }
+
+    impl ScreenRect {
+        fn contains(self, point: Point, tolerance: f64) -> bool {
+            point.x >= self.min_x - tolerance
+                && point.x <= self.max_x + tolerance
+                && point.y >= self.min_y - tolerance
+                && point.y <= self.max_y + tolerance
+        }
+
+        fn bottom_row(self) -> f64 {
+            (self.max_y - EDGE_INSET).max(self.min_y)
+        }
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub(super) struct EdgePush {
+        pub(super) x: f64,
+        pub(super) y: f64,
+        pub(super) dx: i32,
+        pub(super) dy: i32,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub(super) enum MovePlan {
+        PassThrough,
+        BottomPush(EdgePush),
+    }
+
+    struct DisplayCache {
+        rects: Arc<[ScreenRect]>,
+        refreshed_at: Instant,
+    }
+
+    static DISPLAY_CACHE: Mutex<Option<DisplayCache>> = Mutex::new(None);
+    static DISPLAY_LAYOUT_DIRTY: AtomicBool = AtomicBool::new(true);
+    static DISPLAY_CALLBACK: OnceLock<()> = OnceLock::new();
+
+    unsafe extern "C" fn display_reconfigured(_display: u32, _flags: u32, _user_info: *mut c_void) {
+        DISPLAY_LAYOUT_DIRTY.store(true, Ordering::Release);
+    }
+
+    fn ensure_display_callback() {
+        DISPLAY_CALLBACK.get_or_init(|| {
+            let _ = unsafe {
+                CGDisplayRegisterReconfigurationCallback(
+                    Some(display_reconfigured),
+                    std::ptr::null_mut(),
+                )
+            };
+        });
+    }
+
+    fn query_screens() -> Option<Vec<ScreenRect>> {
+        let mut count = 0u32;
+        let error = unsafe { CGGetActiveDisplayList(0, std::ptr::null_mut(), &mut count) };
+        if error != 0 || count == 0 {
+            return None;
+        }
+        let mut ids = vec![0u32; usize::try_from(count).ok()?];
+        let mut actual = 0u32;
+        let error = unsafe { CGGetActiveDisplayList(count, ids.as_mut_ptr(), &mut actual) };
+        if error != 0 || actual == 0 {
+            return None;
+        }
+        ids.truncate(usize::try_from(actual).ok()?);
+        let mut screens = Vec::with_capacity(ids.len());
+        for id in ids {
+            let bounds = unsafe { CGDisplayBounds(id) };
+            if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+                continue;
+            }
+            screens.push(ScreenRect {
+                min_x: bounds.origin.x,
+                min_y: bounds.origin.y,
+                max_x: bounds.origin.x + bounds.size.width,
+                max_y: bounds.origin.y + bounds.size.height,
+            });
+        }
+        if screens.is_empty() {
+            None
+        } else {
+            Some(screens)
+        }
+    }
+
+    fn cached_screens() -> Arc<[ScreenRect]> {
+        ensure_display_callback();
+        {
+            let guard = DISPLAY_CACHE
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if let Some(cache) = guard.as_ref()
+                && !DISPLAY_LAYOUT_DIRTY.load(Ordering::Acquire)
+                && cache.refreshed_at.elapsed() < DISPLAY_REFRESH_INTERVAL
+            {
+                return cache.rects.clone();
+            }
+        }
+
+        DISPLAY_LAYOUT_DIRTY.store(false, Ordering::Release);
+        if let Some(screens) = query_screens() {
+            let rects: Arc<[ScreenRect]> = Arc::from(screens);
+            let mut guard = DISPLAY_CACHE
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            *guard = Some(DisplayCache {
+                rects: rects.clone(),
+                refreshed_at: Instant::now(),
+            });
+            rects
+        } else {
+            DISPLAY_LAYOUT_DIRTY.store(true, Ordering::Release);
+            let guard = DISPLAY_CACHE
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            guard
+                .as_ref()
+                .map(|cache| cache.rects.clone())
+                .unwrap_or_else(|| Arc::from(Vec::<ScreenRect>::new()))
+        }
+    }
+
+    fn current_cursor() -> Option<Point> {
+        let event = unsafe { CGEventCreate(std::ptr::null_mut()) };
+        if event.is_null() {
+            return None;
+        }
+        let location = unsafe { CGEventGetLocation(event) };
+        unsafe { CFRelease(event) };
+        Some(Point {
+            x: location.x,
+            y: location.y,
+        })
+    }
+
+    fn mouse_button_down() -> bool {
+        use objc2_app_kit::NSEvent;
+
+        NSEvent::pressedMouseButtons() != 0
+    }
+
+    pub(super) fn plan_move(current: Point, dx: i32, dy: i32, screens: &[ScreenRect]) -> MovePlan {
+        if dy <= 0 || screens.is_empty() {
+            return MovePlan::PassThrough;
+        }
+        let Some((index, screen)) = screens
+            .iter()
+            .enumerate()
+            .filter(|(_, screen)| screen.contains(current, EDGE_TOLERANCE))
+            .max_by(|(_, left), (_, right)| left.max_y.total_cmp(&right.max_y))
+        else {
+            return MovePlan::PassThrough;
+        };
+
+        let target_x = current.x + f64::from(dx);
+        let target_y = current.y + f64::from(dy);
+        let edge_y = screen.bottom_row();
+        if target_y <= edge_y {
+            return MovePlan::PassThrough;
+        }
+        if target_x < screen.min_x || target_x > screen.max_x {
+            return MovePlan::PassThrough;
+        }
+
+        let target = Point {
+            x: target_x,
+            y: target_y,
+        };
+        if screens
+            .iter()
+            .enumerate()
+            .any(|(other_index, other)| other_index != index && other.contains(target, 0.0))
+        {
+            return MovePlan::PassThrough;
+        }
+        if screens.iter().enumerate().any(|(other_index, other)| {
+            other_index != index
+                && (other.min_y - screen.max_y).abs() <= EDGE_TOLERANCE
+                && target_x >= other.min_x
+                && target_x <= other.max_x
+        }) {
+            return MovePlan::PassThrough;
+        }
+
+        MovePlan::BottomPush(EdgePush {
+            x: target_x,
+            y: edge_y,
+            dx,
+            dy,
+        })
+    }
+
+    fn post_edge_push(plan: EdgePush) -> Result<(), ActionFailure> {
+        let event = unsafe {
+            CGEventCreateMouseEvent(
+                super::mac_scroll::event_source(),
+                MOUSE_MOVED_EVENT,
+                CGPoint {
+                    x: plan.x,
+                    y: plan.y,
+                },
+                LEFT_MOUSE_BUTTON,
+            )
+        };
+        if event.is_null() {
+            return Err(ActionFailure::new(ActionError::MouseFailed));
+        }
+        unsafe {
+            CGEventSetIntegerValueField(event, MOUSE_EVENT_DELTA_X_FIELD, i64::from(plan.dx));
+            CGEventSetIntegerValueField(event, MOUSE_EVENT_DELTA_Y_FIELD, i64::from(plan.dy));
+            CGEventSetFlags(event, EVENT_FLAG_NON_COALESCED);
+            CGEventPost(HID_EVENT_TAP, event);
+            CFRelease(event);
+        }
+        Ok(())
+    }
+
+    pub(super) fn handle_move(dx: i32, dy: i32) -> Option<Result<(), ActionFailure>> {
+        if dy <= 0 || mouse_button_down() {
+            return None;
+        }
+        let current = current_cursor()?;
+        let screens = cached_screens();
+        if screens.is_empty() {
+            return None;
+        }
+        match plan_move(current, dx, dy, &screens) {
+            MovePlan::PassThrough => None,
+            MovePlan::BottomPush(plan) => Some(post_edge_push(plan)),
+        }
+    }
+}
+
 #[cfg(any(target_os = "windows", test))]
 fn accumulate_windows_zoom(remainder: &mut i32, delta: i32, phase: ZoomPhase) -> i32 {
     const ZOOM_UNITS_PER_WHEEL_STEP: i32 = 1200;
@@ -1258,6 +1581,145 @@ mod tests {
         let (_, _, phase, magnification) = mac_zoom::inspect(0, ZoomPhase::End);
         assert_eq!(phase, 4);
         assert_eq!(magnification, 0.0);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn screen(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> mac_edge::ScreenRect {
+        mac_edge::ScreenRect {
+            min_x,
+            min_y,
+            max_x,
+            max_y,
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn cursor(x: f64, y: f64) -> mac_edge::Point {
+        mac_edge::Point { x, y }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_edge_push_clamps_to_outer_bottom_row() {
+        let screens = [screen(0.0, 0.0, 1440.0, 900.0)];
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 895.0), 12, 10, &screens),
+            mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
+                x: 712.0,
+                y: 899.0,
+                dx: 12,
+                dy: 10,
+            })
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 899.0), 0, 3, &screens),
+            mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
+                x: 700.0,
+                y: 899.0,
+                dx: 0,
+                dy: 3,
+            })
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 892.0), 0, 7, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_edge_push_ignores_non_edge_and_side_exits() {
+        let screens = [screen(0.0, 0.0, 1440.0, 900.0)];
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 899.0), 0, -1, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 500.0), 0, 10, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(1435.0, 895.0), 10, 10, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 899.0), 0, 10, &[]),
+            mac_edge::MovePlan::PassThrough
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_edge_push_allows_stacked_screen_crossings() {
+        let screens = [
+            screen(0.0, 0.0, 1440.0, 900.0),
+            screen(0.0, 900.0, 1440.0, 1800.0),
+        ];
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 895.0), 0, 10, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 899.0), 0, 5, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 900.0), 0, 1, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 1795.0), 0, 10, &screens),
+            mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
+                x: 700.0,
+                y: 1799.0,
+                dx: 0,
+                dy: 10,
+            })
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_edge_push_respects_partial_bottom_overlap() {
+        let screens = [
+            screen(0.0, 0.0, 1440.0, 900.0),
+            screen(700.0, 900.0, 1200.0, 1500.0),
+        ];
+        assert_eq!(
+            mac_edge::plan_move(cursor(300.0, 895.0), 0, 10, &screens),
+            mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
+                x: 300.0,
+                y: 899.0,
+                dx: 0,
+                dy: 10,
+            })
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(900.0, 895.0), 0, 10, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+        assert_eq!(
+            mac_edge::plan_move(cursor(650.0, 895.0), 60, 10, &screens),
+            mac_edge::MovePlan::PassThrough
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_edge_push_works_with_mirrored_duplicate_screens() {
+        let screens = [
+            screen(0.0, 0.0, 1440.0, 900.0),
+            screen(0.0, 0.0, 1440.0, 900.0),
+        ];
+        assert_eq!(
+            mac_edge::plan_move(cursor(700.0, 895.0), 0, 10, &screens),
+            mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
+                x: 700.0,
+                y: 899.0,
+                dx: 0,
+                dy: 10,
+            })
+        );
     }
 
     #[cfg(target_os = "macos")]
