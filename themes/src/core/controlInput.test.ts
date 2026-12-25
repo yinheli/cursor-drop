@@ -1,0 +1,129 @@
+import { describe, expect, it } from 'bun:test';
+
+import {
+  MAX_MOVE_DELTA,
+  MAX_SCROLL_PIXELS,
+  MAX_SCROLL_STEPS,
+  WHEEL_FRICTION_FAST,
+  WHEEL_FRICTION_SLOW,
+  WHEEL_STEP_PX,
+  clamp,
+  decayVelocity,
+  momentumFriction,
+  scalePointerDelta,
+  scaleSelectionDelta,
+  scrollPixelsForWheelDelta,
+  scrollStepsForWheelOffset,
+  splitMoveDelta,
+  splitScrollPixels,
+  splitScrollSteps,
+} from './controlInput';
+
+describe('control input math', () => {
+  it('scales slow touches precisely and fast swipes further', () => {
+    const slow = scalePointerDelta(2, 0);
+    const fast = scalePointerDelta(24, 0);
+    expect(slow.dx).toBeGreaterThan(2);
+    expect(slow.dx).toBeLessThan(5);
+    expect(fast.dx / 24).toBeGreaterThan(slow.dx / 2);
+    expect(fast.dx).toBeLessThanOrEqual(24 * 4.8 + 0.001);
+    expect(scalePointerDelta(0, 0)).toEqual({ dx: 0, dy: 0 });
+    expect(scalePointerDelta(Number.NaN, 3)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  it('scales selection drags more precisely than normal pointer movement', () => {
+    const slow = scaleSelectionDelta(3, 0);
+    const fast = scaleSelectionDelta(30, 0);
+    expect(slow.dx / 3).toBeGreaterThan(0.95);
+    expect(slow.dx / 3).toBeLessThan(1.5);
+    expect(slow.dx / 3).toBeLessThan(scalePointerDelta(3, 0).dx / 3);
+    expect(fast.dx / 30).toBeGreaterThan(slow.dx / 3);
+    expect(fast.dx / 30).toBeLessThan(2.6);
+    expect(fast.dx / 30).toBeLessThan(scalePointerDelta(30, 0).dx / 30);
+    expect(scaleSelectionDelta(0, 0)).toEqual({ dx: 0, dy: 0 });
+    expect(scaleSelectionDelta(Number.NaN, 5)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  it('maps wheel offsets to signed scroll steps', () => {
+    expect(scrollStepsForWheelOffset(0)).toBe(0);
+    expect(scrollStepsForWheelOffset(WHEEL_STEP_PX)).toBe(-1);
+    expect(scrollStepsForWheelOffset(-WHEEL_STEP_PX * 3)).toBe(3);
+    expect(scrollStepsForWheelOffset(WHEEL_STEP_PX * 2 + 5)).toBe(-2);
+  });
+
+  it('splits large moves into server-sized chunks that sum exactly', () => {
+    for (const [dx, dy] of [
+      [0, 0],
+      [12, -7],
+      [600, 0],
+      [-1025, 900],
+      [512, 512],
+      [1500, -1200],
+    ] as Array<[number, number]>) {
+      const chunks = splitMoveDelta(dx, dy);
+      if (dx === 0 && dy === 0) {
+        expect(chunks).toEqual([]);
+        continue;
+      }
+      const sumX = chunks.reduce((total, chunk) => total + chunk.dx, 0);
+      const sumY = chunks.reduce((total, chunk) => total + chunk.dy, 0);
+      expect(sumX).toBe(Math.trunc(dx));
+      expect(sumY).toBe(Math.trunc(dy));
+      for (const chunk of chunks) {
+        expect(Math.abs(chunk.dx)).toBeLessThanOrEqual(MAX_MOVE_DELTA);
+        expect(Math.abs(chunk.dy)).toBeLessThanOrEqual(MAX_MOVE_DELTA);
+        expect(chunk.dx !== 0 || chunk.dy !== 0).toBe(true);
+      }
+    }
+  });
+
+  it('splits scroll steps into server-sized chunks that sum exactly', () => {
+    for (const steps of [0, 1, -1, 20, -20, 21, -45, 61]) {
+      const chunks = splitScrollSteps(steps);
+      expect(chunks.reduce((total, chunk) => total + chunk, 0)).toBe(steps);
+      for (const chunk of chunks) {
+        expect(chunk).not.toBe(0);
+        expect(Math.abs(chunk)).toBeLessThanOrEqual(MAX_SCROLL_STEPS);
+      }
+    }
+    expect(splitScrollSteps(0)).toEqual([]);
+    expect(splitScrollSteps(2.9)).toEqual([2]);
+  });
+
+  it('maps wheel offset deltas to smooth scroll pixels and decays momentum', () => {
+    expect(scrollPixelsForWheelDelta(0)).toBe(0);
+    expect(scrollPixelsForWheelDelta(20)).toBeCloseTo(-27, 5);
+    expect(scrollPixelsForWheelDelta(-20)).toBeCloseTo(27, 5);
+    expect(scrollPixelsForWheelDelta(Number.NaN)).toBe(0);
+    expect(momentumFriction(0)).toBeCloseTo(WHEEL_FRICTION_SLOW, 5);
+    expect(momentumFriction(1800)).toBeCloseTo(WHEEL_FRICTION_FAST, 5);
+    expect(momentumFriction(5000)).toBeCloseTo(WHEEL_FRICTION_FAST, 5);
+    const once = decayVelocity(1000, 0.1);
+    expect(once).toBeCloseTo(1000 * Math.exp(-momentumFriction(1000) * 0.1), 5);
+    expect(Math.abs(once)).toBeLessThan(1000);
+    expect(Math.abs(decayVelocity(1800, 0.1))).toBeGreaterThan(
+      Math.abs(decayVelocity(100, 0.1)),
+    );
+    expect(decayVelocity(500, 0)).toBe(500);
+    expect(decayVelocity(500, -1)).toBe(500);
+  });
+
+  it('splits pixel scroll frames into server-sized chunks that sum exactly', () => {
+    for (const pixels of [0, 3, -3, 2048, -2048, 2049, -5000, 4097]) {
+      const chunks = splitScrollPixels(pixels);
+      expect(chunks.reduce((total, chunk) => total + chunk, 0)).toBe(pixels);
+      for (const chunk of chunks) {
+        expect(chunk).not.toBe(0);
+        expect(Math.abs(chunk)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS);
+      }
+    }
+    expect(splitScrollPixels(0)).toEqual([]);
+    expect(splitScrollPixels(4.9)).toEqual([4]);
+  });
+
+  it('clamps values', () => {
+    expect(clamp(5, 0, 3)).toBe(3);
+    expect(clamp(-2, 0, 3)).toBe(0);
+    expect(clamp(2, 0, 3)).toBe(2);
+  });
+});

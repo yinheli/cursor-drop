@@ -1,10 +1,3 @@
-//! Framework-agnostic backend for CursorDrop.
-//!
-//! HTTP endpoints and pairing flow live in `server`, theme manifest rules in
-//! `themes`, config persistence in `config`, and history storage in `history`.
-//! No GUI framework types appear here; the UI consumes [`Snapshot`] and the
-//! methods on [`Backend`].
-
 use std::collections::HashMap;
 use std::fmt;
 use std::net::Ipv4Addr;
@@ -14,9 +7,16 @@ use std::time::{Duration, Instant};
 
 use tokio::runtime::Runtime;
 
+mod action;
+mod actuator;
+mod assets;
 mod config;
+mod devices;
 mod history;
 mod history_migrations;
+mod http;
+mod input;
+mod input_session;
 mod keys;
 mod net;
 mod paste;
@@ -24,7 +24,10 @@ mod server;
 mod system;
 mod themes;
 mod updater;
+mod web;
 
+#[cfg(test)]
+mod test_support;
 #[cfg(test)]
 mod tests;
 
@@ -137,7 +140,6 @@ pub struct DeviceView {
     pub name: String,
     pub ip: String,
     pub last_seen_ms: u64,
-    /// False for a temporary "this session only" approval (remember devices off).
     pub remembered: bool,
 }
 
@@ -164,7 +166,6 @@ pub enum UpdatePhase {
         version: String,
     },
     Failed {
-        /// Some when a download/install failed after the user chose to update.
         version: Option<String>,
         message: String,
     },
@@ -178,12 +179,9 @@ pub struct PortFallback {
 
 #[derive(Clone, Debug)]
 pub struct Snapshot {
-    /// Actively serving port, or the configured port when the service failed to start.
-    /// `config.port` keeps the user's preference when startup fell back to another port.
     pub port: u16,
     pub service_running: bool,
     pub service_error: Option<ServiceError>,
-    /// Set when startup picked a different free port because the configured one was busy.
     pub port_fallback: Option<PortFallback>,
     pub interfaces: Vec<NetInterface>,
     pub selected_interface: String,
@@ -304,15 +302,17 @@ pub(crate) struct Inner {
     pub(crate) notices: Mutex<Vec<Notice>>,
     pub(crate) wake: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) history: history::History,
-    pub(crate) paster: Arc<dyn paste::Paster>,
+    pub(crate) actions: Arc<dyn actuator::DesktopActions>,
     pub(crate) autostart: Arc<dyn system::Autostart>,
     pub(crate) paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
     pub(crate) resolved_ttl: Duration,
     pub(crate) pending_ttl: Duration,
+    pub(crate) runtime: tokio::runtime::Handle,
     pub(crate) send_gate: Arc<tokio::sync::Semaphore>,
+    pub(crate) input_slots: Arc<tokio::sync::Semaphore>,
+    pub(crate) input_handshakes: Arc<tokio::sync::Semaphore>,
     pub(crate) server_task: Mutex<Option<server::ServerHandle>>,
     pub(crate) port_lock: Mutex<()>,
-    /// Background release of the previous listener; joined before the next bind.
     pub(crate) pending_stop: Mutex<Option<std::thread::JoinHandle<()>>>,
 }
 
@@ -362,8 +362,6 @@ pub(crate) fn wake(inner: &Inner) {
     }
 }
 
-/// Removes pending pairing requests older than `pending_ttl`, notifying the UI/listeners
-/// when anything was dropped. Returns whether at least one request expired.
 pub(crate) fn prune_expired_pending(inner: &Inner) -> bool {
     let now_ms = config::now_epoch_ms();
     let ttl_ms = u64::try_from(inner.pending_ttl.as_millis()).unwrap_or(u64::MAX);
@@ -381,6 +379,7 @@ pub(crate) fn prune_expired_pending(inner: &Inner) -> bool {
     removed
 }
 
+// Lock order: persist_lock then state; callers must drop state before persisting.
 pub(crate) fn persist_config(inner: &Inner) {
     let _guard = inner
         .persist_lock
@@ -427,8 +426,6 @@ enum ServiceStartup {
     Failed(ServiceError),
 }
 
-/// Binds `initial_port`, falling back to nearby free ports when it is busy. Fallback only
-/// updates runtime state (`active_port`/`port_fallback`) and never `config.port`.
 fn start_service(inner: &Arc<Inner>, runtime: &Runtime, initial_port: u16) -> ServiceStartup {
     match server::start(inner, runtime, initial_port) {
         Ok(handle) => ServiceStartup::Started {
@@ -533,7 +530,7 @@ impl Backend {
             Arc::new(system::platform_paste_status);
         let backend = Self::create(
             data_dir,
-            Arc::new(paste::SystemPaster),
+            Arc::new(actuator::SystemActions::system()),
             Arc::new(system::SystemAutostart),
             status_provider,
             Duration::from_secs(120),
@@ -544,7 +541,7 @@ impl Backend {
 
     fn create(
         data_dir: PathBuf,
-        paster: Arc<dyn paste::Paster>,
+        actions: Arc<dyn actuator::DesktopActions>,
         autostart: Arc<dyn system::Autostart>,
         paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
         resolved_ttl: Duration,
@@ -573,11 +570,7 @@ impl Backend {
         }
 
         let now_ms = config::now_epoch_ms();
-        let devices_before = config.devices.len();
-        config.devices.retain(|device| {
-            !device_idle_expired(device.last_seen_ms, now_ms, DEVICE_IDLE_TIMEOUT_MS)
-        });
-        if config.devices.len() != devices_before {
+        if devices::retain_active_devices(&mut config, now_ms, DEVICE_IDLE_TIMEOUT_MS) {
             config_dirty = true;
         }
 
@@ -654,12 +647,15 @@ impl Backend {
             notices: Mutex::new(Vec::new()),
             wake: Mutex::new(None),
             history,
-            paster,
+            actions,
             autostart,
             paste_status_provider,
             resolved_ttl,
             pending_ttl: resolved_ttl,
+            runtime: runtime.handle().clone(),
             send_gate: Arc::new(tokio::sync::Semaphore::new(1)),
+            input_slots: Arc::new(tokio::sync::Semaphore::new(input::MAX_INPUT_CONNECTIONS)),
+            input_handshakes: Arc::new(tokio::sync::Semaphore::new(input::MAX_INPUT_HANDSHAKES)),
             server_task: Mutex::new(None),
             port_lock: Mutex::new(()),
             pending_stop: Mutex::new(None),
@@ -699,14 +695,14 @@ impl Backend {
     #[cfg(test)]
     pub(crate) fn create_for_test(
         data_dir: PathBuf,
-        paster: Arc<dyn paste::Paster>,
+        actions: Arc<dyn actuator::DesktopActions>,
         autostart: Arc<dyn system::Autostart>,
         paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
         resolved_ttl: Duration,
     ) -> Result<Self, CoreError> {
         Self::create(
             data_dir,
-            paster,
+            actions,
             autostart,
             paste_status_provider,
             resolved_ttl,
@@ -744,9 +740,6 @@ impl Backend {
                 remembered: true,
             })
             .collect();
-        // Active "this session only" approvals are listed too so they can be removed from
-        // the panel; they disappear when the process exits. Hide ones that already crossed
-        // the idle timeout even before a request lazily removes them.
         devices.extend(
             state
                 .ephemeral
@@ -795,7 +788,6 @@ impl Backend {
         }
     }
 
-    /// Reads the configured UI language without building a [`Snapshot`].
     pub fn language(&self) -> Lang {
         let language = lock_state(&self.inner).config.language.clone();
         Lang::parse(&language).unwrap_or(Lang::Zh)
@@ -806,7 +798,6 @@ impl Backend {
         std::mem::take(&mut *notices)
     }
 
-    /// Switches the listening port synchronously; on error the previous port keeps serving.
     pub fn set_port(&self, port: u16) -> Result<(), PortError> {
         if !(1024..=65535).contains(&port) {
             {
@@ -828,8 +819,6 @@ impl Backend {
             if state.service_running && state.active_port == port {
                 let had_error = state.service_error.take().is_some();
                 let had_fallback = state.port_fallback.take().is_some();
-                // Explicit apply adopts the active fallback port into config instead of
-                // leaving the old busy port recorded.
                 let config_changed = state.config.port != port;
                 if config_changed {
                     state.config.port = port;
@@ -867,8 +856,6 @@ impl Backend {
                     task.replace(new_handle)
                 };
                 if let Some(old_handle) = old_handle {
-                    // Release the old socket off the UI thread (stop() waits up to 1 s). The
-                    // next set_port joins this thread before binding.
                     let stop_thread = std::thread::spawn(move || old_handle.stop());
                     *lock_pending_stop(&self.inner) = Some(stop_thread);
                 }
@@ -906,134 +893,19 @@ impl Backend {
     }
 
     pub fn set_remember_devices(&self, remember: bool) {
-        {
-            let mut state = lock_state(&self.inner);
-            state.config.remember_devices = remember;
-            if !remember {
-                // Turning off "remember approved devices" forgets remembered devices so
-                // re-enabling the switch cannot silently re-authorize old tokens.
-                state.config.devices.clear();
-            }
-        }
-        persist_config(&self.inner);
-        wake(&self.inner);
+        devices::set_remember_devices(&self.inner, remember);
     }
 
     pub fn resolve_pending(&self, request_id: &str, allow: bool) {
-        let now_ms = config::now_epoch_ms();
-        let now = Instant::now();
-        let resolved_ttl = self.inner.resolved_ttl;
-        let mut should_persist = false;
-        let ttl_ms = u64::try_from(self.inner.pending_ttl.as_millis()).unwrap_or(u64::MAX);
-
-        let expired_request = {
-            let mut state = lock_state(&self.inner);
-            let Some(index) = state
-                .pending
-                .iter()
-                .position(|request| request.id == request_id)
-            else {
-                return;
-            };
-            let pending = state.pending.remove(index);
-            state.resolved.retain(|_, pair| pair.expires_at > now);
-            let expired = now_ms.saturating_sub(pending.created_at_ms) >= ttl_ms;
-            // Drop an expired request without issuing a token or rotating pair_token.
-            if !expired {
-                let resolved = if allow {
-                    let token = config::generate_device_token();
-                    // Rotate the QR pairing token after every successful approval so a previously
-                    // photographed/shared QR cannot start new pairing requests. Existing device
-                    // tokens are unaffected.
-                    state.config.pair_token = config::generate_pair_token();
-
-                    // Invalidate any previous active tokens for the same device. Phones re-pair
-                    // after changing the server port because localStorage is per-origin; replace
-                    // a remembered device with the same name+IP so the list does not accumulate
-                    // duplicates for the same phone.
-                    let pending_name = pending.device_name.clone();
-                    let pending_ip = pending.ip.clone();
-                    state.config.devices.retain(|device| {
-                        device.id != pending.device_id
-                            && !(device.name == pending_name && device.ip == pending_ip)
-                    });
-                    state
-                        .ephemeral
-                        .retain(|_, session| session.device_id != pending.device_id);
-
-                    if state.config.remember_devices {
-                        state.config.devices.push(config::StoredDevice {
-                            id: pending.device_id.clone(),
-                            name: pending.device_name.clone(),
-                            ip: pending.ip.clone(),
-                            last_seen_ms: now_ms,
-                            last_seen_persisted_ms: now_ms,
-                            token: token.clone(),
-                        });
-                        should_persist = true;
-                    } else {
-                        state.ephemeral.insert(
-                            token.clone(),
-                            EphemeralSession {
-                                device_id: pending.device_id.clone(),
-                                name: pending.device_name.clone(),
-                                ip: pending.ip.clone(),
-                                last_seen_ms: now_ms,
-                            },
-                        );
-                        should_persist = true;
-                    }
-
-                    ResolvedPair {
-                        outcome: ResolvedOutcome::Approved {
-                            token,
-                            device_id: pending.device_id,
-                            device_name: pending.device_name,
-                        },
-                        expires_at: now + resolved_ttl,
-                    }
-                } else {
-                    ResolvedPair {
-                        outcome: ResolvedOutcome::Denied,
-                        expires_at: now + resolved_ttl,
-                    }
-                };
-
-                state.resolved.insert(request_id.to_string(), resolved);
-            }
-            expired
-        };
-
-        if expired_request {
-            wake(&self.inner);
-            return;
-        }
-        if should_persist {
-            persist_config(&self.inner);
-        }
-        wake(&self.inner);
+        devices::resolve_pending(&self.inner, request_id, allow);
     }
 
     pub fn remove_device(&self, device_id: &str) {
-        {
-            let mut state = lock_state(&self.inner);
-            state.config.devices.retain(|device| device.id != device_id);
-            state
-                .ephemeral
-                .retain(|_, session| session.device_id != device_id);
-        }
-        persist_config(&self.inner);
-        wake(&self.inner);
+        devices::remove_device(&self.inner, device_id);
     }
 
     pub fn remove_all_devices(&self) {
-        {
-            let mut state = lock_state(&self.inner);
-            state.config.devices.clear();
-            state.ephemeral.clear();
-        }
-        persist_config(&self.inner);
-        wake(&self.inner);
+        devices::remove_all_devices(&self.inner);
     }
 
     pub fn select_interface(&self, id: &str) {
@@ -1078,23 +950,18 @@ impl Backend {
         }
     }
 
-    /// Starts a user-requested update check. Manual checks clear the skipped version so
-    /// an explicitly requested check can surface a previously dismissed release.
     pub fn check_update(&self) {
         updater::check_now(&self.inner);
     }
 
-    /// Downloads, verifies and installs the available update after explicit user consent.
     pub fn install_update(&self) {
         updater::install_now(&self.inner);
     }
 
-    /// Permanently skips the given version until a newer release appears.
     pub fn dismiss_update(&self, version: &str) {
         updater::dismiss(&self.inner, version);
     }
 
-    /// Clears a failed download/install banner without skipping the version.
     pub fn clear_update_error(&self) {
         updater::clear_update_error(&self.inner);
     }
@@ -1164,15 +1031,9 @@ impl Backend {
 
 impl Drop for Backend {
     fn drop(&mut self) {
-        // Best-effort flush of remembered devices' latest activity on a normal exit. A kill
-        // loses at most the last persistence interval, which is harmless for idle expiry.
         {
             let mut state = lock_state(&self.inner);
-            for device in &mut state.config.devices {
-                if device.last_seen_ms != 0 {
-                    device.last_seen_persisted_ms = device.last_seen_ms;
-                }
-            }
+            devices::flush_last_seen(&mut state.config);
         }
         persist_config(&self.inner);
         if let Some(stop_thread) = lock_pending_stop(&self.inner).take() {

@@ -1,0 +1,1023 @@
+use serde_json::{Map, Value, json};
+
+use super::action::{ActionError, ActionFailure};
+
+pub(crate) const MAX_INPUT_FRAME_BYTES: usize = 4096;
+pub(crate) const INPUT_AUTH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+pub(crate) const INPUT_ERROR_REPEAT_INTERVAL: std::time::Duration =
+    std::time::Duration::from_millis(400);
+pub(crate) const MAX_INPUT_CONNECTIONS: usize = 16;
+pub(crate) const MAX_INPUT_HANDSHAKES: usize = 32;
+pub(crate) const INPUT_REVALIDATE_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+pub(crate) const INPUT_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
+pub(crate) const MAX_MOVE_DELTA: i64 = 512;
+pub(crate) const MAX_SCROLL_STEPS: i64 = 20;
+pub(crate) const MAX_SCROLL_PIXELS: i64 = 2048;
+pub(crate) const MAX_MOMENTUM_INPUT: i64 = 10_000;
+pub(crate) const MOMENTUM_SCROLL_GAIN: f64 = 1.35;
+#[cfg(target_os = "macos")]
+pub(crate) const TRACKPAD_SCROLL_DEFAULT: f64 = 0.3125;
+#[cfg(target_os = "macos")]
+const TRACKPAD_SCROLL_SCALE_MAX: f64 = 2.1;
+#[cfg(target_os = "macos")]
+pub(crate) fn trackpad_scroll_scale(setting: f64) -> f64 {
+    if !setting.is_finite() {
+        return 1.0;
+    }
+    let s = setting.clamp(0.0, 1.0);
+    let slope = (TRACKPAD_SCROLL_SCALE_MAX - 1.0) / (1.0 - TRACKPAD_SCROLL_DEFAULT);
+    1.0 + slope * (s - TRACKPAD_SCROLL_DEFAULT)
+}
+pub(crate) const MOMENTUM_FRICTION_SLOW: f64 = 4.2;
+pub(crate) const MOMENTUM_FRICTION_FAST: f64 = 1.8;
+pub(crate) const MOMENTUM_FRICTION_SPEED: f64 = 1800.0;
+pub(crate) const MOMENTUM_MIN_VELOCITY: f64 = 70.0;
+pub(crate) const MOMENTUM_STOP_VELOCITY: f64 = 44.0;
+pub(crate) const MOMENTUM_MAX_VELOCITY: f64 = 5000.0;
+const MAX_TOKEN_BYTES: usize = 512;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MouseButton {
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ScrollPhase {
+    DragBegin,
+    DragChange,
+    DragEnd,
+    MomentumBegin,
+    MomentumChange,
+    MomentumEnd,
+}
+
+impl ScrollPhase {
+    fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "drag_begin" => Some(Self::DragBegin),
+            "drag_change" => Some(Self::DragChange),
+            "drag_end" => Some(Self::DragEnd),
+            "momentum_begin" => Some(Self::MomentumBegin),
+            "momentum_change" => Some(Self::MomentumChange),
+            "momentum_end" => Some(Self::MomentumEnd),
+            _ => None,
+        }
+    }
+
+    fn is_end(self) -> bool {
+        matches!(self, Self::DragEnd | Self::MomentumEnd)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DragPhase {
+    Begin,
+    End,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectionAction {
+    Copy,
+    Cancel,
+    Paste,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ClientInput {
+    Auth(String),
+    Move {
+        dx: i32,
+        dy: i32,
+    },
+    ScrollSteps {
+        steps: i32,
+    },
+    ScrollPixels {
+        pixels: i32,
+        phase: Option<ScrollPhase>,
+        momentum: Option<i32>,
+    },
+    ScrollStop,
+    Click {
+        button: MouseButton,
+    },
+    Drag {
+        phase: DragPhase,
+    },
+    Selection {
+        action: SelectionAction,
+    },
+}
+
+pub(crate) fn momentum_friction(speed: f64) -> f64 {
+    let clamped = (speed.abs() / MOMENTUM_FRICTION_SPEED).min(1.0);
+    MOMENTUM_FRICTION_SLOW - (MOMENTUM_FRICTION_SLOW - MOMENTUM_FRICTION_FAST) * clamped
+}
+
+pub(crate) fn decay_momentum_velocity(velocity: f64, dt_seconds: f64) -> f64 {
+    if !velocity.is_finite() || !dt_seconds.is_finite() || dt_seconds <= 0.0 {
+        return velocity;
+    }
+    let friction = momentum_friction(velocity);
+    velocity * (-friction * dt_seconds.min(0.1)).exp()
+}
+
+// Never log the returned auth token.
+pub(crate) fn parse_client_message(text: &str) -> Result<ClientInput, &'static str> {
+    let value: Value = serde_json::from_str(text).map_err(|_| "message must be valid JSON")?;
+    let Value::Object(map) = value else {
+        return Err("message must be a JSON object");
+    };
+    let Some(Value::String(kind)) = map.get("type") else {
+        return Err("type must be a string");
+    };
+    match kind.as_str() {
+        "auth" => parse_auth(&map),
+        "move" => parse_move(&map),
+        "scroll" => parse_scroll(&map),
+        "scroll_stop" => {
+            reject_unknown_fields(
+                &map,
+                &["type"],
+                "unknown field; only type is accepted for scroll_stop",
+            )?;
+            Ok(ClientInput::ScrollStop)
+        }
+        "click" => parse_click(&map),
+        "drag" => parse_drag(&map),
+        "selection" => parse_selection(&map),
+        _ => Err("type must be auth, move, scroll, scroll_stop, click, drag or selection"),
+    }
+}
+
+fn reject_unknown_fields(
+    map: &Map<String, Value>,
+    allowed: &[&str],
+    message: &'static str,
+) -> Result<(), &'static str> {
+    if map.keys().any(|key| !allowed.contains(&key.as_str())) {
+        Err(message)
+    } else {
+        Ok(())
+    }
+}
+
+fn parse_auth(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "token"],
+        "unknown field; only type and token are accepted",
+    )?;
+    let Some(token) = map.get("token").and_then(Value::as_str) else {
+        return Err("token must be a string");
+    };
+    if token.is_empty() || token.len() > MAX_TOKEN_BYTES || token.chars().any(char::is_control) {
+        return Err("token must be a non-empty token without control characters");
+    }
+    Ok(ClientInput::Auth(token.to_string()))
+}
+
+fn parse_move(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "dx", "dy"],
+        "unknown field; only type, dx and dy are accepted",
+    )?;
+    let dx = integer_field(map, "dx", "dx must be an integer")?;
+    let dy = integer_field(map, "dy", "dy must be an integer")?;
+    if !(-MAX_MOVE_DELTA..=MAX_MOVE_DELTA).contains(&dx)
+        || !(-MAX_MOVE_DELTA..=MAX_MOVE_DELTA).contains(&dy)
+    {
+        return Err("dx and dy must be between -512 and 512");
+    }
+    if dx == 0 && dy == 0 {
+        return Err("dx and dy must not both be zero");
+    }
+    Ok(ClientInput::Move {
+        dx: dx as i32,
+        dy: dy as i32,
+    })
+}
+
+fn parse_scroll(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "steps", "pixels", "phase", "momentum"],
+        "unknown field; only type, steps, pixels, phase and momentum are accepted",
+    )?;
+    let has_steps = map.contains_key("steps");
+    let has_pixels = map.contains_key("pixels");
+    if has_steps == has_pixels {
+        return Err("scroll requires exactly one of steps or pixels");
+    }
+    if has_steps {
+        if map.contains_key("phase") || map.contains_key("momentum") {
+            return Err("phase and momentum are only valid with pixels");
+        }
+        let steps = integer_field(map, "steps", "steps must be an integer")?;
+        if steps == 0 || !(-MAX_SCROLL_STEPS..=MAX_SCROLL_STEPS).contains(&steps) {
+            return Err("steps must be between -20 and 20 and not zero");
+        }
+        return Ok(ClientInput::ScrollSteps {
+            steps: steps as i32,
+        });
+    }
+    let phase = match map.get("phase") {
+        None => None,
+        Some(Value::String(raw)) => {
+            Some(ScrollPhase::parse(raw).ok_or("phase must be a valid scroll gesture phase")?)
+        }
+        Some(_) => return Err("phase must be a string"),
+    };
+    let pixels = integer_field(map, "pixels", "pixels must be an integer")?;
+    if !(-MAX_SCROLL_PIXELS..=MAX_SCROLL_PIXELS).contains(&pixels) {
+        return Err("pixels must be between -2048 and 2048");
+    }
+    if pixels == 0 && !phase.is_some_and(ScrollPhase::is_end) {
+        return Err("pixels may be zero only for drag_end or momentum_end");
+    }
+    let momentum = match map.get("momentum") {
+        None => None,
+        Some(_) => {
+            if phase != Some(ScrollPhase::DragEnd) {
+                return Err("momentum is only valid with drag_end");
+            }
+            let value = integer_field(map, "momentum", "momentum must be an integer")?;
+            if !(-MAX_MOMENTUM_INPUT..=MAX_MOMENTUM_INPUT).contains(&value) {
+                return Err("momentum must be between -10000 and 10000");
+            }
+            Some(value as i32)
+        }
+    };
+    Ok(ClientInput::ScrollPixels {
+        pixels: pixels as i32,
+        phase,
+        momentum,
+    })
+}
+
+fn parse_drag(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "phase"],
+        "unknown field; only type and phase are accepted for drag",
+    )?;
+    let phase = match map.get("phase") {
+        Some(Value::String(raw)) => match raw.as_str() {
+            "begin" => DragPhase::Begin,
+            "end" => DragPhase::End,
+            _ => return Err("phase must be begin or end"),
+        },
+        Some(_) => return Err("phase must be begin or end"),
+        None => return Err("phase must be begin or end"),
+    };
+    Ok(ClientInput::Drag { phase })
+}
+
+fn parse_selection(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "action"],
+        "unknown field; only type and action are accepted for selection",
+    )?;
+    let action = match map.get("action") {
+        Some(Value::String(raw)) => match raw.as_str() {
+            "copy" => SelectionAction::Copy,
+            "cancel" => SelectionAction::Cancel,
+            "paste" => SelectionAction::Paste,
+            _ => return Err("action must be copy, cancel or paste"),
+        },
+        Some(_) => return Err("action must be copy, cancel or paste"),
+        None => return Err("action must be copy, cancel or paste"),
+    };
+    Ok(ClientInput::Selection { action })
+}
+
+fn parse_click(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "button"],
+        "unknown field; only type and button are accepted",
+    )?;
+    let Some(button) = map.get("button") else {
+        return Err("button must be left or right");
+    };
+    let Value::String(button) = button else {
+        return Err("button must be left or right");
+    };
+    let button = match button.as_str() {
+        "left" => MouseButton::Left,
+        "right" => MouseButton::Right,
+        _ => return Err("button must be left or right"),
+    };
+    Ok(ClientInput::Click { button })
+}
+
+fn integer_field(
+    map: &Map<String, Value>,
+    key: &'static str,
+    error: &'static str,
+) -> Result<i64, &'static str> {
+    let Some(value) = map.get(key) else {
+        return Err(error);
+    };
+    let Value::Number(number) = value else {
+        return Err(error);
+    };
+    number.as_i64().ok_or(error)
+}
+
+pub(crate) fn ready_json() -> String {
+    json!({
+        "type": "ready",
+        "platform": super::platform_name(),
+    })
+    .to_string()
+}
+
+pub(crate) fn ok_json() -> &'static str {
+    r#"{"type":"ok"}"#
+}
+
+pub(crate) fn error_json(code: &str, error: &str, detail: Option<&str>) -> String {
+    let mut value = json!({
+        "type": "error",
+        "code": code,
+        "error": error,
+    });
+    if let Some(detail) = detail {
+        value["errorDetail"] = Value::String(detail.to_string());
+    }
+    value.to_string()
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+static ENIGO: std::sync::Mutex<Option<enigo::Enigo>> = std::sync::Mutex::new(None);
+
+// One cached Enigo avoids per-frame handle setup and keeps the OS double-click state.
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+fn with_enigo(
+    action: &'static str,
+    run: impl FnOnce(&mut enigo::Enigo) -> enigo::InputResult<()>,
+) -> Result<(), ActionFailure> {
+    use enigo::{Enigo, Settings};
+
+    let mut guard = ENIGO.lock().unwrap_or_else(|error| error.into_inner());
+    if guard.is_none() {
+        // Relative motion keeps multi-monitor setups and pointer speed settings working.
+        let settings = Settings {
+            windows_subject_to_mouse_speed_and_acceleration_level: true,
+            ..Settings::default()
+        };
+        let enigo = Enigo::new(&settings).map_err(|error| {
+            tracing::warn!("failed to initialize input simulation for {action}: {error}");
+            ActionFailure::new(ActionError::MouseFailed)
+        })?;
+        *guard = Some(enigo);
+    }
+    let result = match guard.as_mut() {
+        Some(enigo) => run(enigo),
+        None => Err(enigo::InputError::Simulate("missing input state")),
+    };
+    if let Err(error) = result {
+        tracing::warn!("failed to simulate {action}: {error}");
+        *guard = None;
+        Err(ActionFailure::new(ActionError::MouseFailed))
+    } else {
+        Ok(())
+    }
+}
+
+pub(crate) fn simulate_mouse_move(dx: i32, dy: i32) -> Result<(), ActionFailure> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        use enigo::{Coordinate, Mouse};
+
+        with_enigo("mouse move", |enigo| {
+            enigo.move_mouse(dx, dy, Coordinate::Rel)
+        })
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (dx, dy);
+        Err(ActionFailure::new(ActionError::MouseFailed))
+    }
+}
+
+pub(crate) fn simulate_mouse_scroll(steps: i32) -> Result<(), ActionFailure> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        use enigo::{Axis, Mouse};
+
+        with_enigo("mouse scroll", |enigo| enigo.scroll(steps, Axis::Vertical))
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = steps;
+        Err(ActionFailure::new(ActionError::MouseFailed))
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac_scroll {
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+
+    use super::ScrollPhase;
+
+    const UNITS_PIXEL: u32 = 0;
+    const HID_SYSTEM_STATE: i32 = 1;
+    const HID_EVENT_TAP: u32 = 0;
+    const IS_CONTINUOUS_FIELD: u32 = 88;
+    const SCROLL_PHASE_FIELD: u32 = 99;
+    const MOMENTUM_PHASE_FIELD: u32 = 123;
+    const SCROLL_PHASE_BEGAN: i64 = 1;
+    const SCROLL_PHASE_CHANGED: i64 = 2;
+    const SCROLL_PHASE_ENDED: i64 = 4;
+    const MOMENTUM_PHASE_BEGIN: i64 = 1;
+    const MOMENTUM_PHASE_CONTINUE: i64 = 2;
+    const MOMENTUM_PHASE_END: i64 = 3;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventSourceCreate(state_id: i32) -> *mut c_void;
+        fn CGEventCreateScrollWheelEvent2(
+            source: *mut c_void,
+            units: u32,
+            wheel_count: u32,
+            wheel1: i32,
+            wheel2: i32,
+            wheel3: i32,
+        ) -> *mut c_void;
+        #[cfg(test)]
+        fn CGEventGetIntegerValueField(event: *mut c_void, field: u32) -> i64;
+        fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
+        fn CGEventPost(tap: u32, event: *mut c_void);
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(cf: *const c_void);
+        fn CFStringCreateWithCString(
+            alloc: *const c_void,
+            c_str: *const std::ffi::c_char,
+            encoding: u32,
+        ) -> *const c_void;
+        fn CFPreferencesCopyValue(
+            key: *const c_void,
+            application_id: *const c_void,
+            user_name: *const c_void,
+            host_name: *const c_void,
+        ) -> *const c_void;
+        fn CFGetTypeID(cf: *const c_void) -> usize;
+        fn CFNumberGetTypeID() -> usize;
+        fn CFNumberGetValue(number: *const c_void, the_type: i32, value_ptr: *mut c_void) -> u8;
+        static kCFPreferencesAnyApplication: *const c_void;
+        static kCFPreferencesCurrentUser: *const c_void;
+        static kCFPreferencesAnyHost: *const c_void;
+    }
+
+    static SOURCE: OnceLock<usize> = OnceLock::new();
+
+    fn event_source() -> *mut c_void {
+        let raw = *SOURCE.get_or_init(|| {
+            // Long-lived HID source: native gesture phases only work across one event source.
+            unsafe { CGEventSourceCreate(HID_SYSTEM_STATE) as usize }
+        });
+        raw as *mut c_void
+    }
+
+    fn phase_fields(phase: Option<ScrollPhase>) -> (i64, i64) {
+        match phase {
+            None => (0, 0),
+            Some(ScrollPhase::DragBegin) => (SCROLL_PHASE_BEGAN, 0),
+            Some(ScrollPhase::DragChange) => (SCROLL_PHASE_CHANGED, 0),
+            Some(ScrollPhase::DragEnd) => (SCROLL_PHASE_ENDED, 0),
+            Some(ScrollPhase::MomentumBegin) => (0, MOMENTUM_PHASE_BEGIN),
+            Some(ScrollPhase::MomentumChange) => (0, MOMENTUM_PHASE_CONTINUE),
+            Some(ScrollPhase::MomentumEnd) => (0, MOMENTUM_PHASE_END),
+        }
+    }
+
+    pub(super) fn trackpad_scroll_setting() -> Option<f64> {
+        const UTF8: u32 = 0x0800_0100;
+        const DOUBLE_TYPE: i32 = 13;
+        let key = unsafe {
+            CFStringCreateWithCString(
+                std::ptr::null(),
+                c"com.apple.trackpad.scrolling".as_ptr(),
+                UTF8,
+            )
+        };
+        if key.is_null() {
+            return None;
+        }
+        let value = unsafe {
+            CFPreferencesCopyValue(
+                key,
+                kCFPreferencesAnyApplication,
+                kCFPreferencesCurrentUser,
+                kCFPreferencesAnyHost,
+            )
+        };
+        unsafe { CFRelease(key) };
+        if value.is_null() {
+            return None;
+        }
+        let setting = unsafe {
+            if CFGetTypeID(value) == CFNumberGetTypeID() {
+                let mut number = 0.0_f64;
+                let ok = CFNumberGetValue(value, DOUBLE_TYPE, (&mut number as *mut f64).cast());
+                (ok != 0 && number.is_finite()).then_some(number)
+            } else {
+                None
+            }
+        };
+        unsafe { CFRelease(value) };
+        setting
+    }
+
+    pub(super) fn post(pixels: i32, phase: Option<ScrollPhase>) -> Result<(), ()> {
+        // CGEvent wheel1 is inverted: protocol positive scrolls down, so wheel1 = -pixels.
+        let event = unsafe {
+            CGEventCreateScrollWheelEvent2(event_source(), UNITS_PIXEL, 1, -pixels, 0, 0)
+        };
+        if event.is_null() {
+            return Err(());
+        }
+        let (scroll_phase, momentum_phase) = phase_fields(phase);
+        unsafe {
+            CGEventSetIntegerValueField(event, IS_CONTINUOUS_FIELD, 1);
+            if scroll_phase != 0 {
+                CGEventSetIntegerValueField(event, SCROLL_PHASE_FIELD, scroll_phase);
+            }
+            if momentum_phase != 0 {
+                CGEventSetIntegerValueField(event, MOMENTUM_PHASE_FIELD, momentum_phase);
+            }
+            CGEventPost(HID_EVENT_TAP, event);
+            CFRelease(event);
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn inspect(pixels: i32, phase: Option<ScrollPhase>) -> (i64, i64, i64, i64) {
+        let event = unsafe {
+            CGEventCreateScrollWheelEvent2(event_source(), UNITS_PIXEL, 1, -pixels, 0, 0)
+        };
+        assert!(!event.is_null(), "native scroll event creation failed");
+        let (scroll_phase, momentum_phase) = phase_fields(phase);
+        unsafe {
+            CGEventSetIntegerValueField(event, IS_CONTINUOUS_FIELD, 1);
+            if scroll_phase != 0 {
+                CGEventSetIntegerValueField(event, SCROLL_PHASE_FIELD, scroll_phase);
+            }
+            if momentum_phase != 0 {
+                CGEventSetIntegerValueField(event, MOMENTUM_PHASE_FIELD, momentum_phase);
+            }
+            let result = (
+                CGEventGetIntegerValueField(event, 96), // pointDeltaAxis1
+                CGEventGetIntegerValueField(event, IS_CONTINUOUS_FIELD),
+                CGEventGetIntegerValueField(event, SCROLL_PHASE_FIELD),
+                CGEventGetIntegerValueField(event, MOMENTUM_PHASE_FIELD),
+            );
+            CFRelease(event);
+            result
+        }
+    }
+}
+
+// Background monitor: reading the preference per frame is too slow for 120 Hz scrolling.
+#[cfg(target_os = "macos")]
+fn system_scroll_scale() -> f64 {
+    use std::sync::Once;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
+
+    static SCALE_BITS: AtomicU64 = AtomicU64::new(0x3ff0_0000_0000_0000);
+    static MONITOR: Once = Once::new();
+    MONITOR.call_once(|| {
+        let _ = std::thread::Builder::new()
+            .name("cursordrop-scroll-speed".into())
+            .spawn(|| {
+                loop {
+                    let scale = mac_scroll::trackpad_scroll_setting()
+                        .map(trackpad_scroll_scale)
+                        .unwrap_or_else(|| f64::from_bits(SCALE_BITS.load(Ordering::Relaxed)));
+                    SCALE_BITS.store(scale.to_bits(), Ordering::Relaxed);
+                    std::thread::sleep(Duration::from_secs(2));
+                }
+            });
+    });
+    f64::from_bits(SCALE_BITS.load(Ordering::Relaxed))
+}
+
+#[cfg(target_os = "macos")]
+fn scale_scroll_pixels(pixels: i32, scale: f64, remainder: &mut f64, is_end: bool) -> i32 {
+    let scaled = f64::from(pixels) * scale + *remainder;
+    let out = scaled.trunc() as i32;
+    *remainder = scaled - f64::from(out);
+    if is_end {
+        *remainder = 0.0;
+    }
+    out
+}
+
+#[cfg(target_os = "macos")]
+fn apply_system_scroll_scale(pixels: i32, phase: Option<ScrollPhase>) -> i32 {
+    use std::sync::Mutex;
+
+    static REMAINDER: Mutex<f64> = Mutex::new(0.0);
+    let scale = system_scroll_scale();
+    let mut remainder = REMAINDER.lock().unwrap_or_else(|error| error.into_inner());
+    let is_end = matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd));
+    scale_scroll_pixels(pixels, scale, &mut remainder, is_end)
+}
+
+pub(crate) fn simulate_mouse_scroll_pixels(
+    pixels: i32,
+    phase: Option<ScrollPhase>,
+) -> Result<(), ActionFailure> {
+    #[cfg(target_os = "macos")]
+    {
+        let pixels = apply_system_scroll_scale(pixels, phase);
+        mac_scroll::post(pixels, phase).map_err(|()| {
+            tracing::warn!("failed to create native scroll event");
+            ActionFailure::new(ActionError::MouseFailed)
+        })
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let _ = phase;
+        const PIXELS_PER_STEP: i32 = 48;
+        static REMAINDER: std::sync::Mutex<i32> = std::sync::Mutex::new(0);
+        let mut remainder = REMAINDER.lock().unwrap_or_else(|error| error.into_inner());
+        *remainder = remainder.saturating_add(pixels);
+        let steps = *remainder / PIXELS_PER_STEP;
+        *remainder -= steps * PIXELS_PER_STEP;
+        drop(remainder);
+        if steps == 0 {
+            Ok(())
+        } else {
+            simulate_mouse_scroll(steps)
+        }
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (pixels, phase);
+        Err(ActionFailure::new(ActionError::MouseFailed))
+    }
+}
+
+pub(crate) fn simulate_left_button(pressed: bool) -> Result<(), ActionFailure> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        use enigo::{Button, Direction, Mouse};
+
+        let action = if pressed { "mouse down" } else { "mouse up" };
+        let direction = if pressed {
+            Direction::Press
+        } else {
+            Direction::Release
+        };
+        with_enigo(action, |enigo| enigo.button(Button::Left, direction))
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = pressed;
+        Err(ActionFailure::new(ActionError::MouseFailed))
+    }
+}
+
+pub(crate) fn simulate_mouse_click(button: MouseButton) -> Result<(), ActionFailure> {
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    {
+        use enigo::{Button, Direction, Mouse};
+
+        let target = match button {
+            MouseButton::Left => Button::Left,
+            MouseButton::Right => Button::Right,
+        };
+        with_enigo("mouse click", |enigo| {
+            enigo.button(target, Direction::Click)
+        })
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = button;
+        Err(ActionFailure::new(ActionError::MouseFailed))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_auth_move_and_scroll() {
+        assert_eq!(
+            parse_client_message(r#"{"type":"auth","token":"dt_abc"}"#),
+            Ok(ClientInput::Auth("dt_abc".into()))
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"move","dx":-12,"dy":34}"#),
+            Ok(ClientInput::Move { dx: -12, dy: 34 })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","steps":-3}"#),
+            Ok(ClientInput::ScrollSteps { steps: -3 })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixels":-120}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: -120,
+                phase: None,
+                momentum: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixels":-24,"phase":"drag_begin"}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: -24,
+                phase: Some(ScrollPhase::DragBegin),
+                momentum: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixels":0,"phase":"drag_end"}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: 0,
+                phase: Some(ScrollPhase::DragEnd),
+                momentum: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixels":12,"phase":"momentum_change"}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: 12,
+                phase: Some(ScrollPhase::MomentumChange),
+                momentum: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixels":0,"phase":"momentum_end"}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: 0,
+                phase: Some(ScrollPhase::MomentumEnd),
+                momentum: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll_stop"}"#),
+            Ok(ClientInput::ScrollStop)
+        );
+        assert_eq!(
+            parse_client_message(
+                r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":-1200}"#
+            ),
+            Ok(ClientInput::ScrollPixels {
+                pixels: 0,
+                phase: Some(ScrollPhase::DragEnd),
+                momentum: Some(-1200)
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"click","button":"left"}"#),
+            Ok(ClientInput::Click {
+                button: MouseButton::Left
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"click","button":"right"}"#),
+            Ok(ClientInput::Click {
+                button: MouseButton::Right
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"drag","phase":"begin"}"#),
+            Ok(ClientInput::Drag {
+                phase: DragPhase::Begin
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"drag","phase":"end"}"#),
+            Ok(ClientInput::Drag {
+                phase: DragPhase::End
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"selection","action":"copy"}"#),
+            Ok(ClientInput::Selection {
+                action: SelectionAction::Copy
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"selection","action":"cancel"}"#),
+            Ok(ClientInput::Selection {
+                action: SelectionAction::Cancel
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"selection","action":"paste"}"#),
+            Ok(ClientInput::Selection {
+                action: SelectionAction::Paste
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"move","dx":512,"dy":-512}"#),
+            Ok(ClientInput::Move { dx: 512, dy: -512 })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","steps":20}"#),
+            Ok(ClientInput::ScrollSteps { steps: 20 })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixels":2048}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: 2048,
+                phase: None,
+                momentum: None
+            })
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_scroll_events_carry_native_phases_and_direction() {
+        assert_eq!(
+            mac_scroll::inspect(-27, Some(ScrollPhase::DragBegin)),
+            (27, 1, 1, 0)
+        );
+        assert_eq!(
+            mac_scroll::inspect(12, Some(ScrollPhase::MomentumChange)),
+            (-12, 1, 0, 2)
+        );
+        assert_eq!(
+            mac_scroll::inspect(0, Some(ScrollPhase::MomentumEnd)),
+            (0, 1, 0, 3)
+        );
+        assert_eq!(mac_scroll::inspect(-5, None), (5, 1, 0, 0));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn trackpad_scroll_scale_anchors_on_macos_defaults() {
+        assert!((trackpad_scroll_scale(TRACKPAD_SCROLL_DEFAULT) - 1.0).abs() < 1e-9);
+        assert!((trackpad_scroll_scale(1.0) - 2.1).abs() < 1e-9);
+        assert!((trackpad_scroll_scale(0.0) - 0.5).abs() < 1e-9);
+        assert!((trackpad_scroll_scale(9.0) - 2.1).abs() < 1e-9);
+        assert!((trackpad_scroll_scale(f64::NAN) - 1.0).abs() < 1e-9);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn scroll_scaling_preserves_fractional_pixels_across_frames() {
+        let scale = trackpad_scroll_scale(1.0);
+        let mut remainder = 0.0;
+        let mut total = 0;
+        for _ in 0..10 {
+            total += scale_scroll_pixels(1, scale, &mut remainder, false);
+        }
+        assert_eq!(total, 21);
+        let mut negative_remainder = 0.0;
+        assert_eq!(
+            scale_scroll_pixels(-1, scale, &mut negative_remainder, false),
+            -2
+        );
+        assert_eq!(
+            scale_scroll_pixels(-1, scale, &mut negative_remainder, false),
+            -2
+        );
+        assert_eq!(
+            scale_scroll_pixels(0, scale, &mut negative_remainder, true),
+            0
+        );
+        assert_eq!(negative_remainder, 0.0);
+    }
+
+    #[test]
+    fn momentum_curve_matches_touchpad_style_deceleration() {
+        assert!((momentum_friction(0.0) - MOMENTUM_FRICTION_SLOW).abs() < 1e-9);
+        assert!((momentum_friction(1800.0) - MOMENTUM_FRICTION_FAST).abs() < 1e-9);
+        assert!((momentum_friction(9000.0) - MOMENTUM_FRICTION_FAST).abs() < 1e-9);
+        let fast = decay_momentum_velocity(1800.0, 0.01);
+        let slow = decay_momentum_velocity(100.0, 0.01);
+        assert!(fast / 1800.0 > slow / 100.0);
+        assert!(fast < 1800.0 && slow < 100.0);
+        assert_eq!(decay_momentum_velocity(500.0, 0.0), 500.0);
+    }
+
+    #[test]
+    fn rejects_malformed_unknown_and_out_of_range_messages() {
+        for bad in [
+            "",
+            "not json",
+            "[]",
+            "null",
+            r#"{"type":"ping"}"#,
+            r#"{"type":1}"#,
+            r#"{"type":"auth"}"#,
+            r#"{"type":"auth","token":""}"#,
+            r#"{"type":"auth","token":7}"#,
+            r#"{"type":"auth","token":"dt_abc","extra":1}"#,
+            r#"{"type":"move","dx":1}"#,
+            r#"{"type":"move","dx":0,"dy":0}"#,
+            r#"{"type":"move","dx":1.5,"dy":2}"#,
+            r#"{"type":"move","dx":"1","dy":2}"#,
+            r#"{"type":"move","dx":513,"dy":0}"#,
+            r#"{"type":"move","dx":0,"dy":-513}"#,
+            r#"{"type":"move","dx":-9223372036854775808,"dy":0}"#,
+            r#"{"type":"move","dx":0,"dy":-9223372036854775808}"#,
+            r#"{"type":"move","dx":9223372036854775807,"dy":0}"#,
+            r#"{"type":"move","dx":1,"dy":2,"modifiers":["shift"]}"#,
+            r#"{"type":"scroll","steps":0}"#,
+            r#"{"type":"scroll","steps":21}"#,
+            r#"{"type":"scroll","steps":-21}"#,
+            r#"{"type":"scroll","steps":-9223372036854775808}"#,
+            r#"{"type":"scroll","steps":9223372036854775807}"#,
+            r#"{"type":"scroll","steps":1,"extra":true}"#,
+            r#"{"type":"scroll","steps":1.0}"#,
+            r#"{"type":"scroll"}"#,
+            r#"{"type":"scroll","steps":1,"pixels":100}"#,
+            r#"{"type":"scroll","pixels":0}"#,
+            r#"{"type":"scroll","pixels":2049}"#,
+            r#"{"type":"scroll","pixels":-2049}"#,
+            r#"{"type":"scroll","pixels":-9223372036854775808}"#,
+            r#"{"type":"scroll","pixels":12.5}"#,
+            r#"{"type":"scroll","pixels":"12"}"#,
+            r#"{"type":"scroll","pixels":10,"extra":1}"#,
+            r#"{"type":"scroll","pixels":0}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"drag_begin"}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"momentum_change"}"#,
+            r#"{"type":"scroll","pixels":10,"phase":"bogus"}"#,
+            r#"{"type":"scroll","pixels":10,"phase":1}"#,
+            r#"{"type":"scroll","steps":1,"phase":"drag_begin"}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":10001}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":-10001}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"drag_change","momentum":100}"#,
+            r#"{"type":"scroll","pixels":10,"phase":"drag_end","momentum":"fast"}"#,
+            r#"{"type":"scroll","pixels":10,"phase":"drag_end","momentum":1.5}"#,
+            r#"{"type":"scroll","steps":1,"momentum":100}"#,
+            r#"{"type":"scroll_stop","extra":1}"#,
+            r#"{"type":"click"}"#,
+            r#"{"type":"click","button":"middle"}"#,
+            r#"{"type":"click","button":1}"#,
+            r#"{"type":"click","button":"left","extra":1}"#,
+            r#"{"type":"drag"}"#,
+            r#"{"type":"drag","phase":"hold"}"#,
+            r#"{"type":"drag","phase":"begin","x":1}"#,
+            r#"{"type":"drag","phase":1}"#,
+            r#"{"type":"selection"}"#,
+            r#"{"type":"selection","action":"cut"}"#,
+            r#"{"type":"selection","action":"copy","x":1}"#,
+            r#"{"type":"selection","action":1}"#,
+        ] {
+            assert!(
+                parse_client_message(bad).is_err(),
+                "expected rejection for {bad:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn control_protocol_constants_match_theme_client() {
+        let source = include_str!("../../../../themes/src/core/controlInput.ts");
+        let exported = |name: &str| -> f64 {
+            let prefix = format!("export const {name} = ");
+            let line = source
+                .lines()
+                .find_map(|line| line.trim().strip_prefix(&prefix))
+                .unwrap_or_else(|| panic!("missing exported constant {name}"));
+            let value = line.trim().trim_end_matches(';').trim();
+            value
+                .parse::<f64>()
+                .unwrap_or_else(|_| panic!("{name} is not numeric: {value}"))
+        };
+        let pairs: [(&str, f64); 10] = [
+            ("MAX_MOVE_DELTA", f64::from(super::MAX_MOVE_DELTA as i32)),
+            ("MAX_SCROLL_STEPS", super::MAX_SCROLL_STEPS as f64),
+            ("MAX_SCROLL_PIXELS", super::MAX_SCROLL_PIXELS as f64),
+            ("WHEEL_SCROLL_GAIN", super::MOMENTUM_SCROLL_GAIN),
+            ("WHEEL_FRICTION_SLOW", super::MOMENTUM_FRICTION_SLOW),
+            ("WHEEL_FRICTION_FAST", super::MOMENTUM_FRICTION_FAST),
+            ("WHEEL_FRICTION_SPEED", super::MOMENTUM_FRICTION_SPEED),
+            ("WHEEL_FLING_MIN_VELOCITY", super::MOMENTUM_MIN_VELOCITY),
+            ("WHEEL_STOP_VELOCITY", super::MOMENTUM_STOP_VELOCITY),
+            ("WHEEL_MAX_VELOCITY", super::MOMENTUM_MAX_VELOCITY),
+        ];
+        for (name, expected) in pairs {
+            let actual = exported(name);
+            assert!(
+                (actual - expected).abs() < 1e-9,
+                "{name}: theme client has {actual}, desktop core expects {expected}"
+            );
+        }
+    }
+}

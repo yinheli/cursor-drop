@@ -3,6 +3,7 @@ import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
 import { QuickBar } from '../src/app/QuickBar';
 import { ComposerTools } from '../src/app/ComposerTools';
+import { HistoryControlDock } from '../src/app/HistoryControlDock';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -106,7 +107,7 @@ const copy: Record<Language, ThemeCopy> = {
     idleText: '',
     idleTone: '',
     emptySend: '先写一句，再落字',
-    emptySendTone: '',
+    emptySendTone: 'fail',
     emptyHistoryLoading: '正在载入记录…',
     emptyHistory: '还没有落过字。写下第一句，它会出现在这里。',
     emptyHistoryError: '读取记录失败',
@@ -126,7 +127,7 @@ const copy: Record<Language, ThemeCopy> = {
     idleText: '',
     idleTone: '',
     emptySend: 'Write something first, then drop it',
-    emptySendTone: '',
+    emptySendTone: 'fail',
     emptyHistoryLoading: 'Loading history…',
     emptyHistory: 'Nothing dropped yet. Write your first line and it will appear here.',
     emptyHistoryError: 'Failed to load history',
@@ -209,48 +210,57 @@ function Layout() {
               </label>
               <ComposerTextarea rows={4} placeholder={L.placeholder} />
               <div className="sheet-foot">
-                <span className="count">
-                  <span data-count>{charCount(draft)}</span> {t.charUnit}
-                </span>
                 <ComposerTools />
-                <button
-                  className={'seal-btn' + (busy ? ' is-sending' : '')}
-                  id="sendBtn"
-                  type="button"
-                  disabled={busy}
-                  aria-label={busy ? L.sendAriaBusy : L.sendAriaIdle}
-                  onClick={submit}
-                >
-                  {L.sendSeal.map((part, index) => (
-                    <span key={index}>{part}</span>
-                  ))}
-                </button>
+                <div className="send-cluster">
+                  <span className="count">
+                    <span data-count>{charCount(draft)}</span> {t.charUnit}
+                  </span>
+                  <button
+                    className={'seal-btn' + (busy ? ' is-sending' : '')}
+                    id="sendBtn"
+                    type="button"
+                    disabled={busy}
+                    aria-label={busy ? L.sendAriaBusy : L.sendAriaIdle}
+                    onClick={submit}
+                  >
+                    {L.sendSeal.map((part, index) => (
+                      <span key={index}>{part}</span>
+                    ))}
+                  </button>
+                </div>
               </div>
             </section>
 
-            <p
-              className="notice"
-              role="status"
-              aria-live="polite"
-              data-notice
-              data-empty={notice.text ? undefined : ''}
-              data-tone={notice.tone}
-            >
-              {notice.text}
-            </p>
+            {notice.text && notice.tone === 'fail' ? (
+              <p
+                className="notice"
+                role="status"
+                aria-live="polite"
+                data-notice
+                data-tone={notice.tone}
+              >
+                {notice.text}
+              </p>
+            ) : null}
 
-            <section className="letters" aria-labelledby="lettersTitle">
-              <header className="letters-head">
-                <h2 id="lettersTitle">{L.lettersTitle}</h2>
-              </header>
-              <div
-                className="letter-list"
-                id="history"
-                data-history
-                ref={historyRef}
-                onClick={onHistoryClick}
-              ></div>
-            </section>
+            <HistoryControlDock
+              className="letters"
+              tabsClassName="hc-tabs jian-tabs"
+              tabClassName="hc-tab"
+              indicatorClassName="hc-indicator"
+              panelsClassName="hc-panels"
+              historyPanelClassName="hc-history-panel letters-history"
+              controlPanelClassName="hc-control-panel letters-control"
+              history={
+                <div
+                  className="letter-list"
+                  id="history"
+                  data-history
+                  ref={historyRef}
+                  onClick={onHistoryClick}
+                ></div>
+              }
+            />
           </div>
         </main>
       </div>

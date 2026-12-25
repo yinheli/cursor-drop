@@ -1,0 +1,821 @@
+use std::collections::VecDeque;
+use std::fs;
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+
+use crate::core::action::{ActionError, ActionFailure};
+use crate::core::actuator::DesktopActions;
+use crate::core::input::{MouseButton, ScrollPhase};
+use crate::core::keys::KeyChord;
+use crate::core::paste::PasteSuffix;
+use crate::core::system::Autostart;
+use crate::core::{Backend, PasteStatus};
+
+pub(crate) const TEST_PAIR_TOKEN: &str = "test_pair_token_0123456789abcdefghijklmnopqrstuvwxyz";
+
+pub(crate) struct TempDir(pub(crate) PathBuf);
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+pub(crate) fn temp_dir() -> TempDir {
+    let path = std::env::temp_dir().join(format!(
+        "cursordrop-test-{}-{}",
+        std::process::id(),
+        super::config::random_urlsafe(8)
+    ));
+    fs::create_dir_all(&path).expect("create temp dir");
+    TempDir(path)
+}
+
+pub(crate) fn free_port() -> u16 {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind ephemeral port");
+    listener.local_addr().expect("local addr").port()
+}
+
+pub(crate) fn wait_until_port_released(port: u16) {
+    let address = SocketAddr::from(([127, 0, 0, 1], port));
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        if TcpStream::connect_timeout(&address, Duration::from_millis(200)).is_err() {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "port {port} was not released after switching away"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct FakeActions {
+    pub(crate) calls: AtomicUsize,
+    pub(crate) texts: Mutex<Vec<String>>,
+    pub(crate) suffixes: Mutex<Vec<PasteSuffix>>,
+    pub(crate) key_chords: Mutex<Vec<KeyChord>>,
+    pub(crate) mouse_moves: Mutex<Vec<(i32, i32)>>,
+    pub(crate) scrolls: Mutex<Vec<i32>>,
+    pub(crate) scroll_pixels: Mutex<Vec<(i32, Option<ScrollPhase>)>>,
+    pub(crate) clicks: Mutex<Vec<MouseButton>>,
+    pub(crate) left_buttons: Mutex<Vec<bool>>,
+    pub(crate) failures: Mutex<VecDeque<ActionFailure>>,
+    pub(crate) key_failures: Mutex<VecDeque<ActionFailure>>,
+    pub(crate) input_failures: Mutex<VecDeque<ActionFailure>>,
+    pub(crate) delay_ms: AtomicU64,
+    pub(crate) panic_on_key: std::sync::atomic::AtomicBool,
+    pub(crate) panic_on_input: std::sync::atomic::AtomicBool,
+    pub(crate) drag_end_fails: std::sync::atomic::AtomicBool,
+    pub(crate) events: Mutex<Vec<&'static str>>,
+}
+
+impl FakeActions {
+    pub(crate) fn set_failure(&self, failure: Option<ActionFailure>) {
+        let mut failures = self.failures.lock().unwrap();
+        failures.clear();
+        if let Some(failure) = failure {
+            failures.push_back(failure);
+        }
+    }
+
+    pub(crate) fn set_key_failure(&self, failure: Option<ActionFailure>) {
+        let mut failures = self.key_failures.lock().unwrap();
+        failures.clear();
+        if let Some(failure) = failure {
+            failures.push_back(failure);
+        }
+    }
+
+    pub(crate) fn set_delay_ms(&self, delay_ms: u64) {
+        self.delay_ms.store(delay_ms, Ordering::SeqCst);
+    }
+
+    pub(crate) fn set_panic_on_key(&self, panic: bool) {
+        self.panic_on_key.store(panic, Ordering::SeqCst);
+    }
+
+    pub(crate) fn set_input_failure(&self, failure: Option<ActionFailure>) {
+        let mut failures = self.input_failures.lock().unwrap();
+        failures.clear();
+        if let Some(failure) = failure {
+            failures.push_back(failure);
+        }
+    }
+
+    pub(crate) fn set_panic_on_input(&self, panic: bool) {
+        self.panic_on_input.store(panic, Ordering::SeqCst);
+    }
+
+    pub(crate) fn set_drag_end_failure(&self, fail: bool) {
+        self.drag_end_fails.store(fail, Ordering::SeqCst);
+    }
+
+    pub(crate) fn push_input_failure(&self, failure: ActionFailure) {
+        self.input_failures.lock().unwrap().push_back(failure);
+    }
+
+    pub(crate) fn take_input_failure(&self) -> Option<ActionFailure> {
+        self.input_failures.lock().unwrap().pop_front()
+    }
+}
+
+impl DesktopActions for FakeActions {
+    fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.events.lock().unwrap().push("paste-start");
+        self.texts.lock().unwrap().push(text.to_string());
+        self.suffixes.lock().unwrap().push(suffix);
+        let delay = self.delay_ms.load(Ordering::SeqCst);
+        if delay > 0 {
+            std::thread::sleep(Duration::from_millis(delay));
+        }
+        let failure = self.failures.lock().unwrap().pop_front();
+        self.events.lock().unwrap().push("paste-end");
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn send_key(&self, chord: &KeyChord) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("key-start");
+        self.key_chords.lock().unwrap().push(*chord);
+        if self.panic_on_key.load(Ordering::SeqCst) {
+            panic!("simulated key task panic");
+        }
+        let failure = self.key_failures.lock().unwrap().pop_front();
+        self.events.lock().unwrap().push("key-end");
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("move-start");
+        self.mouse_moves.lock().unwrap().push((dx, dy));
+        if self.panic_on_input.load(Ordering::SeqCst) {
+            panic!("simulated input task panic");
+        }
+        let failure = self.take_input_failure();
+        self.events.lock().unwrap().push("move-end");
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn scroll(&self, steps: i32) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("scroll-start");
+        self.scrolls.lock().unwrap().push(steps);
+        if self.panic_on_input.load(Ordering::SeqCst) {
+            panic!("simulated input task panic");
+        }
+        let failure = self.take_input_failure();
+        self.events.lock().unwrap().push("scroll-end");
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn scroll_pixels(&self, pixels: i32, phase: Option<ScrollPhase>) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("scroll-pixels-start");
+        self.scroll_pixels.lock().unwrap().push((pixels, phase));
+        if self.panic_on_input.load(Ordering::SeqCst) {
+            panic!("simulated input task panic");
+        }
+        let failure = self.take_input_failure();
+        self.events.lock().unwrap().push("scroll-pixels-end");
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn click(&self, button: MouseButton) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("click-start");
+        self.clicks.lock().unwrap().push(button);
+        if self.panic_on_input.load(Ordering::SeqCst) {
+            panic!("simulated input task panic");
+        }
+        let failure = self.take_input_failure();
+        self.events.lock().unwrap().push("click-end");
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn drag_begin(&self) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("drag-begin");
+        self.left_buttons.lock().unwrap().push(true);
+        if self.panic_on_input.load(Ordering::SeqCst) {
+            panic!("simulated input task panic");
+        }
+        let failure = self.take_input_failure();
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn drag_end(&self) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("drag-end");
+        self.left_buttons.lock().unwrap().push(false);
+        if self.drag_end_fails.load(Ordering::SeqCst) {
+            Err(ActionFailure::new(ActionError::MouseFailed))
+        } else {
+            Ok(())
+        }
+    }
+
+    fn scroll_end(&self, phase: ScrollPhase) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("scroll-end-frame");
+        self.scroll_pixels.lock().unwrap().push((0, Some(phase)));
+        Ok(())
+    }
+}
+
+pub(crate) struct FakeAutostart {
+    pub(crate) enabled: Mutex<bool>,
+    pub(crate) failure: Mutex<Option<String>>,
+}
+
+impl Default for FakeAutostart {
+    fn default() -> Self {
+        Self {
+            enabled: Mutex::new(false),
+            failure: Mutex::new(None),
+        }
+    }
+}
+
+impl Autostart for FakeAutostart {
+    fn is_enabled(&self) -> Result<bool, String> {
+        Ok(*self.enabled.lock().unwrap())
+    }
+
+    fn enable(&self) -> Result<(), String> {
+        if let Some(message) = self.failure.lock().unwrap().clone() {
+            return Err(message);
+        }
+        *self.enabled.lock().unwrap() = true;
+        Ok(())
+    }
+
+    fn disable(&self) -> Result<(), String> {
+        if let Some(message) = self.failure.lock().unwrap().clone() {
+            return Err(message);
+        }
+        *self.enabled.lock().unwrap() = false;
+        Ok(())
+    }
+}
+
+pub(crate) struct TestEnv {
+    pub(crate) backend: Backend,
+    pub(crate) port: u16,
+    pub(crate) actions: Arc<FakeActions>,
+    pub(crate) autostart: Arc<FakeAutostart>,
+    pub(crate) status: Arc<Mutex<PasteStatus>>,
+    pub(crate) wake_count: Arc<AtomicUsize>,
+}
+
+impl TestEnv {
+    pub(crate) fn new(data_dir: &Path, port: u16) -> Self {
+        fs::create_dir_all(data_dir).expect("create data dir");
+        fs::write(
+            data_dir.join("config.json"),
+            serde_json::to_vec_pretty(&json!({
+                "pairToken": TEST_PAIR_TOKEN,
+                "port": port,
+            }))
+            .unwrap(),
+        )
+        .expect("write test config");
+        Self::build(data_dir, Duration::from_secs(120))
+    }
+
+    pub(crate) fn new_with_ttl(data_dir: &Path, port: u16, ttl: Duration) -> Self {
+        fs::create_dir_all(data_dir).expect("create data dir");
+        fs::write(
+            data_dir.join("config.json"),
+            serde_json::to_vec_pretty(&json!({
+                "pairToken": TEST_PAIR_TOKEN,
+                "port": port,
+            }))
+            .unwrap(),
+        )
+        .expect("write test config");
+        Self::build(data_dir, ttl)
+    }
+
+    pub(crate) fn existing(data_dir: &Path) -> Self {
+        Self::build(data_dir, Duration::from_secs(120))
+    }
+
+    pub(crate) fn build(data_dir: &Path, ttl: Duration) -> Self {
+        let actions = Arc::new(FakeActions::default());
+        let autostart = Arc::new(FakeAutostart::default());
+        let status = Arc::new(Mutex::new(PasteStatus {
+            accessibility_granted: true,
+            secure_input: false,
+        }));
+        let status_for_provider = status.clone();
+        let provider: Arc<dyn Fn() -> PasteStatus + Send + Sync> =
+            Arc::new(move || *status_for_provider.lock().unwrap());
+        let backend = Backend::create_for_test(
+            data_dir.to_path_buf(),
+            actions.clone(),
+            autostart.clone(),
+            provider,
+            ttl,
+        )
+        .expect("create backend");
+
+        let wake_count = Arc::new(AtomicUsize::new(0));
+        let wake_count_clone = wake_count.clone();
+        backend.set_wake(Box::new(move || {
+            wake_count_clone.fetch_add(1, Ordering::SeqCst);
+        }));
+
+        let port = backend.snapshot().port;
+        Self {
+            backend,
+            port,
+            actions,
+            autostart,
+            status,
+            wake_count,
+        }
+    }
+
+    pub(crate) fn wake_count(&self) -> usize {
+        self.wake_count.load(Ordering::SeqCst)
+    }
+}
+
+pub(crate) struct HttpResponse {
+    pub(crate) status: u16,
+    pub(crate) headers: Vec<(String, String)>,
+    pub(crate) body: Vec<u8>,
+}
+
+impl HttpResponse {
+    pub(crate) fn body_string(&self) -> String {
+        String::from_utf8_lossy(&self.body).to_string()
+    }
+
+    pub(crate) fn json(&self) -> Value {
+        serde_json::from_slice(&self.body).unwrap_or_else(|error| {
+            panic!(
+                "invalid JSON response: {error}; body={:?}",
+                self.body_string()
+            )
+        })
+    }
+
+    pub(crate) fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(key, _)| key.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+pub(crate) fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+    if needle.is_empty() {
+        return Some(0);
+    }
+    haystack
+        .windows(needle.len())
+        .position(|window| window == needle)
+}
+
+pub(crate) fn decode_chunked(mut data: &[u8]) -> Vec<u8> {
+    let mut output = Vec::new();
+    while let Some(position) = find_bytes(data, b"\r\n") {
+        let size_text = String::from_utf8_lossy(&data[..position]);
+        let size = usize::from_str_radix(size_text.trim(), 16).unwrap_or(0);
+        data = &data[position + 2..];
+        if size == 0 {
+            break;
+        }
+        if data.len() < size {
+            output.extend_from_slice(data);
+            break;
+        }
+        output.extend_from_slice(&data[..size]);
+        data = &data[size..];
+        if data.starts_with(b"\r\n") {
+            data = &data[2..];
+        }
+    }
+    output
+}
+
+pub(crate) fn request(
+    port: u16,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: Option<&str>,
+) -> HttpResponse {
+    let mut stream = TcpStream::connect(("127.0.0.1", port))
+        .unwrap_or_else(|error| panic!("connect to 127.0.0.1:{port} failed: {error}"));
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    stream
+        .set_write_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+
+    let mut raw =
+        format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+    for (name, value) in headers {
+        raw.push_str(&format!("{name}: {value}\r\n"));
+    }
+    if let Some(body) = body {
+        raw.push_str("Content-Type: application/json\r\n");
+        raw.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
+    raw.push_str("\r\n");
+    if let Some(body) = body {
+        raw.push_str(body);
+    }
+    use std::io::{Read, Write};
+    stream.write_all(raw.as_bytes()).unwrap();
+    stream.flush().unwrap();
+
+    let mut buffer = Vec::new();
+    stream.read_to_end(&mut buffer).unwrap();
+
+    let header_end = find_bytes(&buffer, b"\r\n\r\n").unwrap_or_else(|| {
+        panic!(
+            "no header terminator in response: {:?}",
+            String::from_utf8_lossy(&buffer)
+        )
+    });
+    let header_text = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+    let mut lines = header_text.split("\r\n");
+    let status_line = lines.next().unwrap_or("");
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|value| value.parse::<u16>().ok())
+        .unwrap_or_else(|| panic!("bad status line: {status_line:?}"));
+    let headers = lines
+        .filter_map(|line| {
+            line.split_once(':')
+                .map(|(name, value)| (name.trim().to_string(), value.trim().to_string()))
+        })
+        .collect::<Vec<_>>();
+    let raw_body = &buffer[header_end + 4..];
+    let chunked = headers.iter().any(|(name, value)| {
+        name.eq_ignore_ascii_case("transfer-encoding") && value.contains("chunked")
+    });
+    let body = if chunked {
+        decode_chunked(raw_body)
+    } else {
+        raw_body.to_vec()
+    };
+    HttpResponse {
+        status,
+        headers,
+        body,
+    }
+}
+
+pub(crate) fn bearer_header(token: &str) -> String {
+    format!("Bearer {token}")
+}
+
+pub(crate) fn pair_request(port: u16, token: &str, device_id: &str, name: &str) -> HttpResponse {
+    let body = json!({
+        "token": token,
+        "deviceId": device_id,
+        "name": name,
+        "client": "web"
+    })
+    .to_string();
+    request(port, "POST", "/api/pair/request", &[], Some(&body))
+}
+
+pub(crate) fn pair_status(port: u16, request_id: &str) -> HttpResponse {
+    request(
+        port,
+        "GET",
+        &format!("/api/pair/status?requestId={request_id}"),
+        &[],
+        None,
+    )
+}
+
+pub(crate) fn session(port: u16, token: &str) -> HttpResponse {
+    let authorization = bearer_header(token);
+    request(
+        port,
+        "GET",
+        "/api/session",
+        &[("Authorization", authorization.as_str())],
+        None,
+    )
+}
+
+pub(crate) fn post_message(port: u16, token: &str, payload: Value) -> HttpResponse {
+    let authorization = bearer_header(token);
+    request(
+        port,
+        "POST",
+        "/api/messages",
+        &[("Authorization", authorization.as_str())],
+        Some(&payload.to_string()),
+    )
+}
+
+pub(crate) fn post_key(port: u16, token: &str, payload: Value) -> HttpResponse {
+    let authorization = bearer_header(token);
+    request(
+        port,
+        "POST",
+        "/api/keys",
+        &[("Authorization", authorization.as_str())],
+        Some(&payload.to_string()),
+    )
+}
+
+pub(crate) fn get_messages(port: u16, token: &str, path: &str) -> HttpResponse {
+    let authorization = bearer_header(token);
+    request(
+        port,
+        "GET",
+        path,
+        &[("Authorization", authorization.as_str())],
+        None,
+    )
+}
+
+pub(crate) fn delete_message(port: u16, token: &str, id: &str) -> HttpResponse {
+    let authorization = bearer_header(token);
+    request(
+        port,
+        "DELETE",
+        &format!("/api/messages/{id}"),
+        &[("Authorization", authorization.as_str())],
+        None,
+    )
+}
+
+pub(crate) fn pair_and_approve(env: &TestEnv, device_id: &str, name: &str) -> String {
+    let pair_token = env.backend.snapshot().pair_token;
+    let response = pair_request(env.port, &pair_token, device_id, name);
+    assert_eq!(response.status, 200, "{}", response.body_string());
+    let body = response.json();
+    let request_id = body["requestId"].as_str().unwrap().to_string();
+    env.backend.resolve_pending(&request_id, true);
+    let status = pair_status(env.port, &request_id);
+    assert_eq!(status.status, 200);
+    let status_body = status.json();
+    assert_eq!(status_body["status"], "approved");
+    status_body["deviceToken"].as_str().unwrap().to_string()
+}
+
+pub(crate) fn set_config_port(data_dir: &Path, port: u16) {
+    let path = data_dir.join("config.json");
+    let mut config: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    config["port"] = json!(port);
+    fs::write(&path, serde_json::to_vec_pretty(&config).unwrap()).unwrap();
+}
+
+pub(crate) fn read_config(data_dir: &Path) -> Value {
+    serde_json::from_slice(&fs::read(data_dir.join("config.json")).unwrap()).unwrap()
+}
+
+pub(crate) struct WsClient {
+    pub(crate) stream: TcpStream,
+    pub(crate) buffered: Vec<u8>,
+}
+
+impl WsClient {
+    pub(crate) fn connect(port: u16, origin: Option<&str>) -> Self {
+        use std::io::{Read, Write};
+
+        let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        stream
+            .set_write_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut raw = format!(
+            "GET /api/input HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n"
+        );
+        if let Some(origin) = origin {
+            raw.push_str(&format!("Origin: {origin}\r\n"));
+        }
+        raw.push_str("\r\n");
+        stream.write_all(raw.as_bytes()).unwrap();
+        stream.flush().unwrap();
+
+        let mut header = Vec::new();
+        let mut byte = [0u8; 1];
+        loop {
+            stream.read_exact(&mut byte).unwrap();
+            header.push(byte[0]);
+            if header.ends_with(b"\r\n\r\n") {
+                break;
+            }
+            assert!(
+                header.len() < 8192,
+                "oversized WebSocket handshake response"
+            );
+        }
+        let text = String::from_utf8_lossy(&header);
+        let status = text.lines().next().unwrap_or("");
+        assert!(
+            status.starts_with("HTTP/1.1 101"),
+            "WebSocket handshake failed: {status}; headers={text}"
+        );
+        Self {
+            stream,
+            buffered: Vec::new(),
+        }
+    }
+
+    pub(crate) fn write_all(&mut self, bytes: &[u8]) {
+        use std::io::Write;
+        self.stream.write_all(bytes).unwrap();
+        self.stream.flush().unwrap();
+    }
+
+    pub(crate) fn send_text(&mut self, text: &str) {
+        let payload = text.as_bytes();
+        let mask = [0x12u8, 0x34, 0x56, 0x78];
+        let mut frame = Vec::with_capacity(payload.len() + 14);
+        frame.push(0x81);
+        if payload.len() < 126 {
+            frame.push(0x80 | payload.len() as u8);
+        } else if payload.len() <= 65535 {
+            frame.push(0x80 | 126);
+            frame.extend_from_slice(&(payload.len() as u16).to_be_bytes());
+        } else {
+            frame.push(0x80 | 127);
+            frame.extend_from_slice(&(payload.len() as u64).to_be_bytes());
+        }
+        frame.extend_from_slice(&mask);
+        for (index, byte) in payload.iter().enumerate() {
+            frame.push(byte ^ mask[index % 4]);
+        }
+        self.write_all(&frame);
+    }
+
+    pub(crate) fn read_exact_bytes(&mut self, out: &mut [u8]) -> bool {
+        use std::io::Read;
+        let mut filled = 0;
+        while filled < out.len() {
+            if !self.buffered.is_empty() {
+                let take = (out.len() - filled).min(self.buffered.len());
+                out[filled..filled + take].copy_from_slice(&self.buffered[..take]);
+                self.buffered.drain(..take);
+                filled += take;
+                continue;
+            }
+            match self.stream.read(&mut out[filled..]) {
+                Ok(0) => return false,
+                Ok(read) => filled += read,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => panic!("WebSocket read failed: {error}"),
+            }
+        }
+        true
+    }
+
+    pub(crate) fn read_frame(&mut self) -> Option<(u8, Vec<u8>)> {
+        let mut head = [0u8; 2];
+        if !self.read_exact_bytes(&mut head) {
+            return None;
+        }
+        let opcode = head[0] & 0x0f;
+        let masked = head[1] & 0x80 != 0;
+        let mut length = usize::from(head[1] & 0x7f);
+        if length == 126 {
+            let mut bytes = [0u8; 2];
+            if !self.read_exact_bytes(&mut bytes) {
+                return None;
+            }
+            length = usize::from(u16::from_be_bytes(bytes));
+        } else if length == 127 {
+            let mut bytes = [0u8; 8];
+            if !self.read_exact_bytes(&mut bytes) {
+                return None;
+            }
+            length = usize::try_from(u64::from_be_bytes(bytes)).unwrap();
+        }
+        let mut mask = [0u8; 4];
+        if masked && !self.read_exact_bytes(&mut mask) {
+            return None;
+        }
+        let mut payload = vec![0u8; length];
+        if !self.read_exact_bytes(&mut payload) {
+            return None;
+        }
+        if masked {
+            for (index, byte) in payload.iter_mut().enumerate() {
+                *byte ^= mask[index % 4];
+            }
+        }
+        Some((opcode, payload))
+    }
+
+    pub(crate) fn next_json(&mut self) -> Option<Value> {
+        loop {
+            let (opcode, payload) = self.read_frame()?;
+            match opcode {
+                0x1 => {
+                    return Some(
+                        serde_json::from_slice(&payload).expect("server sent invalid JSON frame"),
+                    );
+                }
+                0x8 => return None,
+                0x9 | 0xa => continue,
+                other => panic!("unexpected server frame opcode {other}"),
+            }
+        }
+    }
+}
+
+pub(crate) fn ws_rejection(port: u16, origin: &str) -> (u16, String, Value) {
+    use std::io::{Read, Write};
+
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let raw = format!(
+        "GET /api/input HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\nOrigin: {origin}\r\n\r\n"
+    );
+    stream.write_all(raw.as_bytes()).unwrap();
+    stream.flush().unwrap();
+
+    let mut header = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        stream.read_exact(&mut byte).unwrap();
+        header.push(byte[0]);
+        if header.ends_with(b"\r\n\r\n") {
+            break;
+        }
+        assert!(header.len() < 8192, "oversized rejection response");
+    }
+    let text = String::from_utf8_lossy(&header).to_string();
+    let status = text
+        .lines()
+        .next()
+        .and_then(|line| line.split_whitespace().nth(1))
+        .and_then(|value| value.parse::<u16>().ok())
+        .expect("status line");
+    let content_length = text
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok())
+        .unwrap_or(0);
+    let mut body = vec![0u8; content_length];
+    if content_length > 0 {
+        stream.read_exact(&mut body).unwrap();
+    }
+    let json: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    (status, text, json)
+}
+
+pub(crate) fn ws_authenticated(port: u16, token: &str) -> WsClient {
+    let origin = format!("http://127.0.0.1:{port}");
+    let mut client = WsClient::connect(port, Some(&origin));
+    client.send_text(&json!({"type": "auth", "token": token}).to_string());
+    let ready = client.next_json().expect("expected ready frame");
+    assert_eq!(ready["type"], "ready");
+    assert_eq!(ready["platform"], super::platform_name());
+    client
+}
+
+pub(crate) fn first_stylesheet_path(html: &str) -> String {
+    let tag_index = html
+        .find("rel=\"stylesheet\"")
+        .expect("index.html should reference a stylesheet");
+    let rest = &html[tag_index..];
+    let href_index = rest
+        .find("href=\"")
+        .expect("stylesheet link should have href");
+    let after = &rest[href_index + 6..];
+    let end = after.find('"').expect("stylesheet href should be quoted");
+    after[..end].trim_start_matches("./").to_string()
+}

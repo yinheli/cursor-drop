@@ -1,9 +1,3 @@
-//! Persistent configuration and storage helpers.
-//!
-//! Everything lives in `<data_dir>/config.json` and is written atomically
-//! (temp file + rename). Corrupt config files are backed up by rename and
-//! replaced with sane defaults rather than crashing the app.
-
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -48,14 +42,12 @@ pub(crate) struct Config {
     pub(crate) remember_devices: bool,
     #[serde(default = "default_auto_update")]
     pub(crate) auto_update: bool,
-    /// Release version the user chose to ignore; a newer release prompts again.
     pub(crate) skipped_update_version: String,
     pub(crate) language: String,
     pub(crate) autostart: bool,
     pub(crate) selected_theme: String,
     pub(crate) selected_interface: String,
     pub(crate) devices: Vec<StoredDevice>,
-    /// Legacy inline history from older builds; migrated into `history.db` on startup.
     #[serde(rename = "messages", default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) legacy_messages: Vec<MessageRecord>,
 }
@@ -104,7 +96,6 @@ pub(crate) fn random_urlsafe(byte_len: usize) -> String {
 }
 
 pub(crate) fn generate_pair_token() -> String {
-    // 32 bytes = 256 bits of entropy, URL-safe base64 without padding.
     random_urlsafe(32)
 }
 
@@ -223,8 +214,6 @@ pub(crate) fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> std::io
     let tmp_path = parent.join(tmp_name);
 
     let write_result = (|| -> std::io::Result<()> {
-        // Config holds the pairing token and remembered device tokens; create the temp file
-        // with 0600 from the start on Unix so there is no readable window before chmod.
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -243,9 +232,7 @@ pub(crate) fn write_json_atomic<T: Serialize>(path: &Path, value: &T) -> std::io
         return Err(error);
     }
 
-    // On Windows, replacing a file can briefly fail with a sharing violation while an
-    // antivirus/indexer has the destination open. Retry a few times; a failed rename never
-    // leaves a half-written config behind because the temp file is removed.
+    // Windows can fail rename with a sharing violation while AV/indexer holds the destination.
     let mut result = fs::rename(&tmp_path, path);
     for delay_ms in [15u64, 30, 60] {
         if result.is_ok() {
@@ -298,4 +285,65 @@ pub(crate) fn load_or_init(path: &Path) -> Config {
     }
 
     config
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use serde_json::Value;
+
+    use crate::core::test_support::{FakeActions, FakeAutostart, temp_dir};
+    use crate::core::{APP_VERSION, Backend, Lang, PasteStatus};
+
+    #[test]
+    fn corrupt_config_is_backed_up_and_recovered() {
+        let temp = temp_dir();
+        let config_path = temp.0.join("config.json");
+        fs::write(&config_path, b"{not valid json").unwrap();
+
+        let backend = Backend::create_for_test(
+            temp.0.clone(),
+            Arc::new(FakeActions::default()),
+            Arc::new(FakeAutostart::default()),
+            Arc::new(|| PasteStatus {
+                accessibility_granted: true,
+                secure_input: false,
+            }),
+            Duration::from_secs(120),
+        )
+        .expect("backend starts with repaired config");
+
+        let snapshot = backend.snapshot();
+        assert!(snapshot.pair_token.len() >= 22);
+        assert!(
+            snapshot
+                .pair_token
+                .chars()
+                .all(|ch| ch.is_ascii_alphanumeric() || ch == '-' || ch == '_')
+        );
+        assert_eq!(snapshot.version, APP_VERSION);
+        assert!(snapshot.remember_devices);
+        assert_eq!(snapshot.language, Lang::Zh);
+        assert!(!snapshot.autostart);
+        assert_eq!(snapshot.custom_theme_dir, temp.0.join("themes"));
+
+        let mut backup_found = false;
+        for entry in fs::read_dir(&temp.0).unwrap() {
+            let entry = entry.unwrap();
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with("config.json.bak-") {
+                backup_found = true;
+                assert_eq!(fs::read(entry.path()).unwrap(), b"{not valid json");
+            }
+        }
+        assert!(backup_found, "corrupt config should be backed up by rename");
+
+        let repaired: Value = serde_json::from_slice(&fs::read(&config_path).unwrap()).unwrap();
+        assert_eq!(repaired["pairToken"], snapshot.pair_token);
+        assert_eq!(repaired["rememberDevices"], true);
+        drop(backend);
+    }
 }

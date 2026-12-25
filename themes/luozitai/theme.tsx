@@ -3,6 +3,7 @@ import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
 import { QuickBar } from '../src/app/QuickBar';
 import { ComposerTools } from '../src/app/ComposerTools';
+import { HistoryControlDock } from '../src/app/HistoryControlDock';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -100,10 +101,10 @@ const labels: Record<Language, Labels> = {
 
 const copy: Record<Language, ThemeCopy> = {
   zh: {
-    idleText: '已连接 · 可发送',
-    idleTone: 'idle',
+    idleText: '',
+    idleTone: '',
     emptySend: '先写一句，再按下落字键',
-    emptySendTone: 'idle',
+    emptySendTone: 'fail',
     emptyHistoryLoading: '正在载入记录…',
     emptyHistory: '还没有落字条。写下第一句，按下落字键。',
     emptyHistoryError: '读取记录失败',
@@ -120,10 +121,10 @@ const copy: Record<Language, ThemeCopy> = {
     soundDescription: '按键、送达和未落时的轻提示。声音只在本机合成，像机械键与一枚小继电器。',
   },
   en: {
-    idleText: 'Connected · Ready to send',
-    idleTone: 'idle',
+    idleText: '',
+    idleTone: '',
     emptySend: 'Write something first, then press Drop',
-    emptySendTone: 'idle',
+    emptySendTone: 'fail',
     emptyHistoryLoading: 'Loading history…',
     emptyHistory: 'No slips yet. Write your first line and press Drop.',
     emptyHistoryError: 'Failed to load history',
@@ -143,7 +144,7 @@ const copy: Record<Language, ThemeCopy> = {
 };
 
 function Layout() {
-  const { state, draft, submit, notice, historyRef, onHistoryClick, lang, t, copy } = useApp();
+  const { state, draft, submit, notice, historyRef, onHistoryClick, lang, t } = useApp();
   const busy = Boolean(state.sendingClientId);
   const authorized = state.phase === 'authorized';
   const L = labels[lang];
@@ -173,73 +174,83 @@ function Layout() {
           <Gate />
 
           <div className="app-body" data-auth hidden={!authorized}>
-            <section className="readout" aria-label={L.readoutAria}>
-              <div
-                className="readout-status"
-                role="status"
-                aria-live="polite"
-                data-notice
-                data-tone={notice.tone || copy.idleTone || 'idle'}
-              >
-                <i className="status-led" aria-hidden="true"></i>
-                <span data-notice-text>{notice.text || copy.idleText}</span>
-              </div>
-            </section>
+            {notice.text && notice.tone === 'fail' ? (
+              <section className="readout" aria-label={L.readoutAria}>
+                <div
+                  className="readout-status"
+                  role="status"
+                  aria-live="polite"
+                  data-notice
+                  data-tone={notice.tone}
+                >
+                  <i className="status-led" aria-hidden="true"></i>
+                  <span data-notice-text>{notice.text}</span>
+                </div>
+              </section>
+            ) : null}
 
             <section className="input-bay" aria-label={L.inputAria}>
-              <div className="bay-head">
-                <label htmlFor="composer">{L.inputLabel}</label>
-                <span className="count">
-                  <span data-count>{charCount(draft)}</span> {t.charUnit}
-                </span>
-              </div>
+              <label className="sr-only" htmlFor="composer">
+                {L.inputLabel}
+              </label>
               <QuickBar />
               <ComposerTextarea rows={3} placeholder={L.placeholder} />
             </section>
 
             <section className="send-tray" aria-label={L.sendTrayAria}>
               <ComposerTools />
-              <button
-                className="send-key"
-                id="sendBtn"
-                type="button"
-                disabled={busy}
-                aria-label={busy ? L.sendAriaBusy : L.sendAriaIdle}
-                onClick={submit}
-              >
-                <span className="send-main">
-                  <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="16"
-                    height="16"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M4.5 12h14M12.5 6l6 6-6 6" />
-                  </svg>
+              <div className="send-cluster">
+                <span className="count">
+                  <span data-count>{charCount(draft)}</span> {t.charUnit}
                 </span>
-              </button>
-            </section>
-
-            <section className="printout" aria-labelledby="printTitle">
-              <header className="print-head">
-                <h2 id="printTitle">{L.printTitle}</h2>
-              </header>
-              <div className="paper-slot">
-                <div
-                  className="paper-strip"
-                  id="history"
-                  data-history
-                  ref={historyRef}
-                  onClick={onHistoryClick}
-                ></div>
+                <button
+                  className="send-key"
+                  id="sendBtn"
+                  type="button"
+                  disabled={busy}
+                  aria-label={busy ? L.sendAriaBusy : L.sendAriaIdle}
+                  onClick={submit}
+                >
+                  <span className="send-main">
+                    <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="16"
+                      height="16"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M4.5 12h14M12.5 6l6 6-6 6" />
+                    </svg>
+                  </span>
+                </button>
               </div>
             </section>
+
+            <HistoryControlDock
+              className="printout"
+              tabsClassName="hc-tabs print-tabs"
+              tabClassName="hc-tab"
+              indicatorClassName="hc-indicator"
+              panelsClassName="hc-panels"
+              historyPanelClassName="hc-history-panel print-history"
+              controlPanelClassName="hc-control-panel print-control"
+              history={
+                <div className="paper-slot">
+                  <div
+                    className="paper-strip"
+                    id="history"
+                    data-history
+                    ref={historyRef}
+                    onClick={onHistoryClick}
+                  ></div>
+                </div>
+              }
+            />
           </div>
         </main>
       </div>

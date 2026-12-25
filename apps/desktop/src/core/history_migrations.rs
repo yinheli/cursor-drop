@@ -1,9 +1,3 @@
-//! Versioned SQLite schema migrations for `history.db`.
-//!
-//! `PRAGMA user_version` stores the applied schema version. Each migration runs in its own
-//! immediate transaction and records the new version in that same transaction, so a failed
-//! migration rolls back to the previous schema without touching user data.
-
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -49,8 +43,6 @@ pub(super) struct Migration {
     pub(super) version: i32,
     pub(super) name: &'static str,
     pub(super) apply: fn(&Transaction<'_>) -> Result<(), MigrationError>,
-    /// Rebuild migrations temporarily disable foreign keys outside the transaction and
-    /// validate referential integrity before committing.
     pub(super) rebuild: bool,
 }
 
@@ -856,5 +848,377 @@ mod tests {
             .unwrap();
         assert_eq!(leaked_tables, 0);
         assert_eq!(foreign_keys(&violation_conn), initially_enabled);
+    }
+
+    use std::fs;
+    use std::path::Path;
+
+    use serde_json::json;
+
+    use crate::core::test_support::{TEST_PAIR_TOKEN, temp_dir};
+
+    const LEGACY_HISTORY_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS messages (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    client_id TEXT NOT NULL,
+    device_id TEXT NOT NULL,
+    device_name TEXT NOT NULL,
+    text TEXT NOT NULL,
+    source TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    error TEXT,
+    error_detail TEXT,
+    latency_ms INTEGER NOT NULL,
+    UNIQUE(device_id, client_id)
+);
+CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
+";
+
+    fn legacy_history_schema_only(path: &Path) {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.execute_batch(LEGACY_HISTORY_SCHEMA).unwrap();
+    }
+
+    fn history_pragma_i32(path: &Path, pragma: &str) -> i32 {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.pragma_query_value(None, pragma, |row| row.get(0))
+            .unwrap()
+    }
+
+    fn history_pragma_text(path: &Path, pragma: &str) -> String {
+        let conn = rusqlite::Connection::open(path).unwrap();
+        conn.pragma_query_value(None, pragma, |row| row.get(0))
+            .unwrap()
+    }
+
+    fn history_backups(data_dir: &Path) -> Vec<String> {
+        fs::read_dir(data_dir)
+            .unwrap()
+            .filter_map(Result::ok)
+            .filter_map(|entry| entry.file_name().into_string().ok())
+            .filter(|name| name.starts_with("history.db.bak-"))
+            .collect()
+    }
+
+    fn history_should_not_run(_tx: &rusqlite::Transaction<'_>) -> Result<(), MigrationError> {
+        Err(MigrationError::Message(
+            "migration must not run".to_string(),
+        ))
+    }
+
+    fn history_failing_v2(tx: &rusqlite::Transaction<'_>) -> Result<(), MigrationError> {
+        tx.execute_batch("CREATE TABLE migration_rollback_probe (id INTEGER);")
+            .unwrap();
+        Err(MigrationError::Message(
+            "forced migration failure".to_string(),
+        ))
+    }
+
+    #[test]
+    fn history_migration_initializes_fresh_database() {
+        let temp = temp_dir();
+        let path = temp.0.join("history.db");
+        let history = match crate::core::history::History::open_with(
+            &temp.0,
+            migrations(),
+            CURRENT_SCHEMA_VERSION,
+        ) {
+            Ok(history) => history,
+            Err(error) => panic!("fresh history open failed: {error}"),
+        };
+        drop(history);
+
+        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        assert_eq!(history_pragma_i32(&path, "auto_vacuum"), 2);
+        assert_eq!(
+            history_pragma_text(&path, "journal_mode").to_ascii_lowercase(),
+            "wal"
+        );
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        assert_eq!(
+            conn.query_row("SELECT count(*) FROM messages", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        drop(conn);
+        assert!(history_backups(&temp.0).is_empty());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&temp.0).unwrap().permissions().mode() & 0o777,
+                0o700
+            );
+            assert_eq!(
+                fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+    }
+
+    #[test]
+    fn history_migration_adopts_unversioned_database_without_data_loss() {
+        let temp = temp_dir();
+        let path = temp.0.join("history.db");
+        {
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute_batch(LEGACY_HISTORY_SCHEMA).unwrap();
+            conn.execute(
+            "INSERT INTO messages
+             (id, client_id, device_id, device_name, text, source, created_at, status, error, error_detail, latency_ms)
+             VALUES ('m_old_1', 'c_old_1', 'd_old', 'Old Phone', 'old text', 'text', 100, 'delivered', NULL, NULL, 9)",
+            [],
+        )
+        .unwrap();
+            conn.execute(
+            "INSERT INTO messages
+             (id, client_id, device_id, device_name, text, source, created_at, status, error, error_detail, latency_ms)
+             VALUES ('m_old_2', 'c_old_2', 'd_old', 'Old Phone', 'old failed text', 'dictation', 200, 'failed', 'secure_input', 'detail', 4)",
+            [],
+        )
+        .unwrap();
+        }
+        assert_eq!(history_pragma_i32(&path, "user_version"), 0);
+
+        let history = crate::core::history::History::open(&temp.0)
+            .unwrap_or_else(|error| panic!("legacy history adopt failed: {error}"));
+        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        let (messages, has_more) = history.list(None, 10).unwrap();
+        assert!(!has_more);
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].id, "m_old_2");
+        assert_eq!(messages[0].status, "failed");
+        assert_eq!(messages[0].error.as_deref(), Some("secure_input"));
+        assert_eq!(messages[0].error_detail.as_deref(), Some("detail"));
+        assert_eq!(messages[0].source, "dictation");
+        assert_eq!(messages[1].id, "m_old_1");
+        assert_eq!(messages[1].text, "old text");
+        assert_eq!(messages[1].latency_ms, 9);
+        drop(history);
+
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        let created_index: i64 = conn
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE type = 'index' AND name = 'messages_created_at'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+        assert_eq!(created_index, 1);
+        let high_water: i64 = conn
+            .query_row(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'messages'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(high_water, 2);
+        drop(conn);
+        assert!(history_backups(&temp.0).is_empty());
+
+        let plan = [Migration {
+            version: 1,
+            name: "should_not_run",
+            apply: history_should_not_run,
+            rebuild: false,
+        }];
+        assert!(
+            crate::core::history::History::open_with(&temp.0, &plan, 1).is_ok(),
+            "already-v1 database must skip migrations"
+        );
+    }
+
+    #[test]
+    fn history_migration_rejects_newer_version_and_preserves_files() {
+        let temp = temp_dir();
+        let path = temp.0.join("history.db");
+        {
+            let history = crate::core::history::History::open(&temp.0).unwrap();
+            drop(history);
+            let conn = rusqlite::Connection::open(&path).unwrap();
+            conn.execute(
+            "INSERT INTO messages
+             (id, client_id, device_id, device_name, text, source, created_at, status, error, error_detail, latency_ms)
+             VALUES ('m_secret', 'c_secret', 'd_secret', 'Secret Phone', 'SECRET_MESSAGE_TEXT', 'text', 1, 'delivered', NULL, NULL, 5)",
+            [],
+        )
+        .unwrap();
+            conn.pragma_update(None, "user_version", 2).unwrap();
+        }
+        let db_before = fs::read(&path).unwrap();
+        let config_path = temp.0.join("config.json");
+        fs::write(
+            &config_path,
+            serde_json::to_vec_pretty(&json!({
+                "pairToken": TEST_PAIR_TOKEN,
+                "port": 12345,
+                "messages": [{"id": "legacy", "text": "SECRET_CONFIG_TEXT"}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let config_before = fs::read(&config_path).unwrap();
+
+        let error = match crate::core::history::History::open(&temp.0) {
+            Ok(_) => panic!("newer schema version must be rejected"),
+            Err(error) => error,
+        };
+        assert!(
+            error.contains("schema version 2"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), db_before);
+        assert_eq!(fs::read(&config_path).unwrap(), config_before);
+        assert!(history_backups(&temp.0).is_empty());
+
+        let log_path = temp.0.join("history-error.log");
+        let log = fs::read_to_string(&log_path).unwrap();
+        assert!(log.contains("category=unsupported_version"));
+        assert!(log.contains("found 2") || log.contains("schema version 2"));
+        assert!(!log.contains("SECRET_MESSAGE_TEXT"));
+        assert!(!log.contains("SECRET_CONFIG_TEXT"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                fs::metadata(&log_path).unwrap().permissions().mode() & 0o777,
+                0o600
+            );
+        }
+    }
+
+    #[test]
+    fn history_migration_failure_rolls_back_and_keeps_database_untouched() {
+        let temp = temp_dir();
+        let path = temp.0.join("history.db");
+        {
+            let history = crate::core::history::History::open(&temp.0).unwrap();
+            history
+                .insert(&crate::core::history::MessageRecord {
+                    id: "m_keep".to_string(),
+                    client_id: "c_keep".to_string(),
+                    text: "keep this message".to_string(),
+                    source: "text".to_string(),
+                    created_at: 1,
+                    status: "delivered".to_string(),
+                    error: None,
+                    error_detail: None,
+                    latency_ms: 3,
+                    device_id: "d_keep".to_string(),
+                    device_name: "Keep Phone".to_string(),
+                })
+                .unwrap();
+        }
+        let config_path = temp.0.join("config.json");
+        let config_bytes = b"{\"messages\":[{\"id\":\"legacy-keep\"}]}".to_vec();
+        fs::write(&config_path, &config_bytes).unwrap();
+        let base = &migrations()[0];
+        let plan = [
+            Migration {
+                version: base.version,
+                name: base.name,
+                apply: base.apply,
+                rebuild: base.rebuild,
+            },
+            Migration {
+                version: 2,
+                name: "test_fail",
+                apply: history_failing_v2,
+                rebuild: false,
+            },
+        ];
+        let error = match crate::core::history::History::open_with(&temp.0, &plan, 2) {
+            Ok(_) => panic!("failing migration must fail open"),
+            Err(error) => error,
+        };
+        assert!(
+            matches!(&error, HistoryOpenError::Migration { version: 2, .. }),
+            "unexpected error: {error}"
+        );
+        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        let probe: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_master WHERE name = 'migration_rollback_probe'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(probe, 0);
+        let text: String = conn
+            .query_row("SELECT text FROM messages WHERE id = 'm_keep'", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(text, "keep this message");
+        drop(conn);
+        assert!(history_backups(&temp.0).is_empty());
+        assert_eq!(fs::read(&config_path).unwrap(), config_bytes);
+    }
+
+    #[test]
+    fn history_corrupt_database_is_backed_up_and_recreated() {
+        let temp = temp_dir();
+        let path = temp.0.join("history.db");
+        let corrupt_bytes = b"this is definitely not a sqlite database file".to_vec();
+        fs::write(&path, &corrupt_bytes).unwrap();
+
+        let history = crate::core::history::History::open(&temp.0)
+            .unwrap_or_else(|error| panic!("corrupt history recovery failed: {error}"));
+        drop(history);
+        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        let backups = history_backups(&temp.0);
+        assert_eq!(backups.len(), 1, "expected one backup, got {backups:?}");
+        let backup_path = temp.0.join(&backups[0]);
+        assert_eq!(fs::read(&backup_path).unwrap(), corrupt_bytes);
+    }
+
+    #[test]
+    fn history_header_valid_page_corruption_recovers() {
+        let temp = temp_dir();
+        let path = temp.0.join("history.db");
+        legacy_history_schema_only(&path);
+        let mut bytes = fs::read(&path).unwrap();
+        assert!(bytes.len() >= 4096);
+        let corrupt_end = bytes.len().min(1000);
+        for byte in &mut bytes[100..corrupt_end] {
+            *byte = 0xff;
+        }
+        fs::write(&path, &bytes).unwrap();
+
+        let history = crate::core::history::History::open(&temp.0)
+            .unwrap_or_else(|error| panic!("page-corrupt history recovery failed: {error}"));
+        drop(history);
+        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        assert_eq!(history_backups(&temp.0).len(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn history_backup_failure_keeps_source_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = temp_dir();
+        let read_only_dir = temp.0.join("readonly");
+        fs::create_dir(&read_only_dir).unwrap();
+        let path = read_only_dir.join("history.db");
+        let corrupt_bytes = b"still not a sqlite database".to_vec();
+        fs::write(&path, &corrupt_bytes).unwrap();
+        fs::set_permissions(&read_only_dir, fs::Permissions::from_mode(0o500)).unwrap();
+
+        let error = crate::core::history::backup_database(&path)
+            .expect_err("backup must fail in a read-only directory");
+
+        fs::set_permissions(&read_only_dir, fs::Permissions::from_mode(0o700)).unwrap();
+        assert!(
+            error.contains("failed to back up"),
+            "unexpected error: {error}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), corrupt_bytes);
+        assert!(history_backups(&read_only_dir).is_empty());
     }
 }

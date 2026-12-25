@@ -1,5 +1,11 @@
 import { gateCopy, getLanguage, localizeDeviceName, type Language } from '../i18n';
 
+import {
+  splitMoveDelta,
+  splitScrollPixels,
+  splitScrollSteps,
+} from './controlInput';
+
 export type MessageStatus = 'pending' | 'delivered' | 'failed';
 
 export interface Message {
@@ -26,6 +32,7 @@ export interface SoundSettings {
 
 export type SendSuffix = 'none' | 'enter' | 'alt_enter';
 export type HostPlatform = 'macos' | 'windows' | 'other';
+export type WheelSide = 'left' | 'right';
 
 export interface KeyChordPayload {
   key: string;
@@ -36,6 +43,38 @@ export interface SendKeyResult {
   ok: boolean;
   reason?: string;
   code?: string;
+}
+
+export type InputChannelStatus = 'connecting' | 'ready' | 'offline' | 'closed';
+
+export interface InputChannelState {
+  status: InputChannelStatus;
+  errorCode: string | null;
+  errorDetail: string | null;
+}
+
+export type ScrollPixelPhase =
+  | 'drag_begin'
+  | 'drag_change'
+  | 'drag_end'
+  | 'momentum_begin'
+  | 'momentum_change'
+  | 'momentum_end';
+
+export type SelectionAction = 'copy' | 'cancel' | 'paste';
+
+export interface InputChannel {
+  start(): void;
+  close(): void;
+  subscribe(listener: (state: InputChannelState) => void): () => void;
+  getState(): InputChannelState;
+  sendMove(dx: number, dy: number): void;
+  sendScroll(steps: number): void;
+  sendScrollPixels(pixels: number, phase?: ScrollPixelPhase, momentum?: number): boolean;
+  sendScrollStop(): void;
+  sendClick(button: 'left' | 'right'): void;
+  sendDrag(phase: 'begin' | 'end'): boolean;
+  sendSelection(action: SelectionAction): boolean;
 }
 
 export type SoundKind = 'tap' | 'send' | 'delivered' | 'failed';
@@ -78,6 +117,7 @@ export interface ClientState {
   sendingClientId: string | null;
   sound: SoundSettings;
   sendSuffix: SendSuffix;
+  wheelSide: WheelSide;
   platform: HostPlatform;
   themes: ThemeInfo[];
   themesStatus: ThemesStatus;
@@ -103,6 +143,7 @@ export type ClientEventReason =
   | 'invalid'
   | 'sound'
   | 'suffix'
+  | 'layout'
   | 'themes'
   | 'theme';
 
@@ -171,8 +212,11 @@ export interface Client {
   selectTheme(themeId: string): Promise<SelectThemeResult>;
   setSound(patch: Partial<SoundSettings>): SoundSettings;
   setSendSuffix(suffix: SendSuffix): SendSuffix;
+  setWheelSide(side: WheelSide): WheelSide;
   sendKey(chord: KeyChordPayload): Promise<SendKeyResult>;
+  openInputChannel(): InputChannel;
   play(kind: SoundKind): void;
+  playTick(direction: 1 | -1): void;
   gateKey(): string;
   themeId: string;
 }
@@ -216,6 +260,7 @@ const THEME_SWITCH_KEY = 'cursordrop.themeSwitch';
 const SEND_SUFFIX_KEY = 'cursordrop.sendSuffix';
 const LEGACY_AUTO_ENTER_KEY = 'cursordrop.autoEnter';
 const PLATFORM_KEY = 'cursordrop.platform';
+const WHEEL_SIDE_KEY = 'cursordrop.wheelSide';
 
 function clamp01(n: unknown): number {
   const value = Number(n);
@@ -302,6 +347,14 @@ function loadSendSuffix(): SendSuffix {
 function writeSendSuffix(suffix: SendSuffix): void {
   storageSet(SEND_SUFFIX_KEY, suffix);
   storageRemove(LEGACY_AUTO_ENTER_KEY);
+}
+
+function loadWheelSide(): WheelSide {
+  return storageGet(WHEEL_SIDE_KEY) === 'right' ? 'right' : 'left';
+}
+
+function writeWheelSide(side: WheelSide): void {
+  storageSet(WHEEL_SIDE_KEY, side === 'right' ? 'right' : 'left');
 }
 
 function parsePlatform(value: unknown): HostPlatform | null {
@@ -542,12 +595,15 @@ const SoundKit = (() => {
 
   interface SoundKitPlayer {
     play(kind: SoundKind, settings: SoundSettings): void;
+    tick(direction: 1 | -1, settings: SoundSettings): void;
   }
 
   function create(profileName: SoundProfile): SoundKitPlayer {
     const profile = profiles[profileName] || profiles.night;
     let ctx: AudioContext | null = null;
     let master: GainNode | null = null;
+    let tickBuffer: AudioBuffer | null = null;
+    let lastTickAt = 0;
 
     function ensure(): AudioContext | null {
       if (ctx) return ctx;
@@ -556,14 +612,21 @@ const SoundKit = (() => {
       if (!AC) return null;
       ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = 0.055;
-      master.connect(ctx.destination);
+      master.gain.value = 0.32;
+      const limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -6;
+      limiter.knee.value = 4;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.12;
+      master.connect(limiter);
+      limiter.connect(ctx.destination);
       return ctx;
     }
 
     function applyLevel(level: number): void {
       if (!ctx || !master) return;
-      const value = 0.022 + clamp01(level) * 0.085;
+      const value = 0.06 + clamp01(level) * 0.8;
       master.gain.setTargetAtTime(value, ctx.currentTime, 0.015);
     }
 
@@ -580,7 +643,70 @@ const SoundKit = (() => {
       }
     }
 
-    return { play };
+    function ensureTickBuffer(c: AudioContext): AudioBuffer {
+      if (tickBuffer) return tickBuffer;
+      const duration = 0.036;
+      const rate = c.sampleRate;
+      const length = Math.max(1, Math.floor(rate * duration));
+      const buffer = c.createBuffer(1, length, rate);
+      const data = buffer.getChannelData(0);
+      const partials = [
+        { freq: 4300, drop: 700, tau: 0.0018, gain: 0.22 },
+        { freq: 2850, drop: 420, tau: 0.0032, gain: 0.36 },
+        { freq: 1750, drop: 240, tau: 0.006, gain: 0.34 },
+        { freq: 760, drop: 90, tau: 0.011, gain: 0.13 },
+      ];
+      const phases = new Array<number>(partials.length).fill(0);
+      let peak = 0;
+      for (let i = 0; i < length; i++) {
+        const t = i / rate;
+        const progress = i / length;
+        const attack = Math.min(1, t / 0.00035);
+        const tail = Math.min(1, (length - 1 - i) / (rate * 0.003));
+        let sample = 0;
+        for (let p = 0; p < partials.length; p++) {
+          const partial = partials[p];
+          sample += Math.sin(phases[p]) * Math.exp(-t / partial.tau) * partial.gain;
+          const freq = partial.freq - partial.drop * progress;
+          phases[p] += (Math.PI * 2 * freq) / rate;
+        }
+        sample *= attack * tail;
+        data[i] = sample;
+        if (Math.abs(sample) > peak) peak = Math.abs(sample);
+      }
+      if (peak > 0) {
+        const normal = 0.86 / peak;
+        for (let i = 0; i < length; i++) data[i] *= normal;
+      }
+      tickBuffer = buffer;
+      return buffer;
+    }
+
+    function tick(direction: 1 | -1, settings: SoundSettings): void {
+      if (!settings || !settings.on) return;
+      try {
+        const nowMs =
+          typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (nowMs - lastTickAt < 45) return;
+        const c = ensure();
+        if (!c) return;
+        lastTickAt = nowMs;
+        if (c.state === 'suspended') void c.resume();
+        applyLevel(settings.level);
+        if (!master) return;
+        const source = c.createBufferSource();
+        source.buffer = ensureTickBuffer(c);
+        source.playbackRate.value = direction > 0 ? 1 : 0.86;
+        const gain = c.createGain();
+        gain.gain.value = 0.55;
+        source.connect(gain).connect(master);
+        source.start();
+      } catch {
+        /* sound is optional */
+      }
+    }
+
+    return { play, tick };
   }
 
   return { create };
@@ -779,6 +905,7 @@ export function createClient(options: ClientOptions): Client {
     sendingClientId: null,
     sound: { on: true, level: 0.35 },
     sendSuffix: 'none',
+    wheelSide: 'left',
     platform: 'macos',
     themes: [],
     themesStatus: 'idle',
@@ -802,6 +929,7 @@ export function createClient(options: ClientOptions): Client {
   }
 
   state.sendSuffix = loadSendSuffix();
+  state.wheelSide = loadWheelSide();
   state.platform = readPlatform();
 
   let deviceToken = storageGet(KEYS.deviceToken) || '';
@@ -843,6 +971,11 @@ export function createClient(options: ClientOptions): Client {
     soundKit.play(kind, state.sound);
   }
 
+  function playTick(direction: 1 | -1): void {
+    if (!state.sound.on) return;
+    soundKit.tick(direction, state.sound);
+  }
+
   function setSound(patch: Partial<SoundSettings>): SoundSettings {
     if (patch && typeof patch.on === 'boolean') state.sound.on = patch.on;
     if (patch && patch.level !== undefined) state.sound.level = clamp01(patch.level);
@@ -856,6 +989,13 @@ export function createClient(options: ClientOptions): Client {
     writeSendSuffix(state.sendSuffix);
     notify('suffix', { suffix: state.sendSuffix });
     return state.sendSuffix;
+  }
+
+  function setWheelSide(side: WheelSide): WheelSide {
+    state.wheelSide = side === 'right' ? 'right' : 'left';
+    writeWheelSide(state.wheelSide);
+    notify('layout', { side: state.wheelSide });
+    return state.wheelSide;
   }
 
   function api(
@@ -1586,6 +1726,377 @@ export function createClient(options: ClientOptions): Client {
     });
   }
 
+  function openInputChannel(): InputChannel {
+    let listeners: Array<(state: InputChannelState) => void> = [];
+    let channelState: InputChannelState = {
+      status: 'connecting',
+      errorCode: null,
+      errorDetail: null,
+    };
+    let socket: WebSocket | null = null;
+    let started = false;
+    let closed = false;
+    let fatal = false;
+    let ready = false;
+    let connectionGen = 0;
+    let reconnectTimer = 0;
+    let reconnectAttempt = 0;
+    let reconnectFailures = 0;
+    let lastServerError: { code: string; detail: string | null } | null = null;
+
+    function onVisibilityChange(): void {
+      if (document.hidden || closed || fatal || !started) return;
+      if (state.phase !== 'authorized' || !deviceToken) return;
+      const ws = socket;
+      if (ws && (ws.readyState === WebSocket.CLOSING || ws.readyState === WebSocket.CLOSED)) {
+        socket = null;
+        ready = false;
+      }
+      if (!socket) {
+        if (reconnectTimer) {
+          window.clearTimeout(reconnectTimer);
+          reconnectTimer = 0;
+        }
+        connectChannel();
+      }
+    }
+
+    function notifyChannel(patch: Partial<InputChannelState>): void {
+      const next: InputChannelState = { ...channelState, ...patch };
+      if (
+        next.status === channelState.status &&
+        next.errorCode === channelState.errorCode &&
+        next.errorDetail === channelState.errorDetail
+      ) {
+        return;
+      }
+      channelState = next;
+      const current = listeners.slice();
+      for (let i = 0; i < current.length; i++) {
+        try {
+          current[i](channelState);
+        } catch (error) {
+          if (window.console && console.error) console.error(error);
+        }
+      }
+    }
+
+    function socketReady(): boolean {
+      return Boolean(socket && socket.readyState === WebSocket.OPEN && ready);
+    }
+
+    function sendJson(payload: unknown): boolean {
+      if (!socketReady()) return false;
+      try {
+        socket?.send(JSON.stringify(payload));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function sendMoveNow(dx: number, dy: number): void {
+      const chunks = splitMoveDelta(dx, dy);
+      for (const chunk of chunks) {
+        if (!sendJson({ type: 'move', dx: chunk.dx, dy: chunk.dy })) break;
+      }
+    }
+
+    function sendScrollNow(steps: number): void {
+      const chunks = splitScrollSteps(steps);
+      for (const chunk of chunks) {
+        if (!sendJson({ type: 'scroll', steps: chunk })) break;
+      }
+    }
+
+    function sendScrollPixelsNow(
+      pixels: number,
+      phase?: ScrollPixelPhase,
+      momentum?: number,
+    ): boolean {
+      if (phase) {
+        if (pixels === 0) {
+          if (phase === 'drag_end' || phase === 'momentum_end') {
+            const payload: Record<string, unknown> = { type: 'scroll', pixels: 0, phase };
+            if (phase === 'drag_end' && momentum !== undefined) {
+              payload.momentum = Math.trunc(momentum);
+            }
+            return sendJson(payload);
+          }
+          return false;
+        }
+        const chunks = splitScrollPixels(pixels);
+        let sent = false;
+        for (let i = 0; i < chunks.length; i++) {
+          let chunkPhase = phase;
+          if (i > 0) {
+            if (phase === 'drag_begin') chunkPhase = 'drag_change';
+            else if (phase === 'momentum_begin') chunkPhase = 'momentum_change';
+          }
+          let payload: Record<string, unknown>;
+          if (chunks.length === 1 && phase === 'drag_end' && momentum !== undefined) {
+            payload = {
+              type: 'scroll',
+              pixels: chunks[i],
+              phase: chunkPhase,
+              momentum: Math.trunc(momentum),
+            };
+          } else {
+            payload = { type: 'scroll', pixels: chunks[i], phase: chunkPhase };
+          }
+          if (!sendJson(payload)) break;
+          sent = true;
+        }
+        return sent;
+      }
+      const chunks = splitScrollPixels(pixels);
+      let sent = false;
+      for (const chunk of chunks) {
+        if (!sendJson({ type: 'scroll', pixels: chunk })) break;
+        sent = true;
+      }
+      return sent;
+    }
+
+    function scheduleReconnect(): void {
+      if (closed || fatal || reconnectTimer) return;
+      const exponent = Math.min(reconnectAttempt, 4);
+      reconnectAttempt += 1;
+      const delay = Math.min(4000, 250 * Math.pow(2, exponent));
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = 0;
+        connectChannel();
+      }, delay);
+    }
+
+    function connectChannel(): void {
+      if (closed || fatal || !started) return;
+      if (state.phase !== 'authorized' || !deviceToken) {
+        notifyChannel({ status: 'offline', errorCode: 'unauthorized', errorDetail: null });
+        return;
+      }
+      if (socket) return;
+      const WS = window.WebSocket;
+      if (typeof WS !== 'function') {
+        reconnectFailures += 1;
+        notifyChannel({
+          status: 'connecting',
+          errorCode:
+            reconnectFailures >= 2
+              ? (lastServerError?.code ?? 'network')
+              : (channelState.errorCode ?? null),
+          errorDetail:
+            reconnectFailures >= 2
+              ? (lastServerError?.detail ?? null)
+              : channelState.errorDetail,
+        });
+        scheduleReconnect();
+        return;
+      }
+      const gen = ++connectionGen;
+      const scheme = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
+      let ws: WebSocket;
+      try {
+        ws = new WS(scheme + window.location.host + '/api/input');
+      } catch {
+        reconnectFailures += 1;
+        if (reconnectFailures >= 2) {
+          notifyChannel({
+            status: 'connecting',
+            errorCode: lastServerError?.code ?? 'network',
+            errorDetail: lastServerError?.detail ?? null,
+          });
+        } else {
+          notifyChannel({ status: 'connecting' });
+        }
+        scheduleReconnect();
+        return;
+      }
+      socket = ws;
+      ready = false;
+      notifyChannel({ status: 'connecting' });
+      ws.onopen = () => {
+        if (gen !== connectionGen || socket !== ws) return;
+        try {
+          ws.send(JSON.stringify({ type: 'auth', token: deviceToken }));
+        } catch {
+          try {
+            ws.close();
+          } catch {
+            /* ignore */
+          }
+        }
+      };
+      ws.onmessage = (event) => {
+        if (gen !== connectionGen || socket !== ws) return;
+        let data: Record<string, unknown> | null = null;
+        try {
+          const parsed: unknown = JSON.parse(String(event.data));
+          if (parsed && typeof parsed === 'object') {
+            data = parsed as Record<string, unknown>;
+          }
+        } catch {
+          data = null;
+        }
+        if (!data) return;
+        const type = data.type;
+        if (type === 'ready') {
+          ready = true;
+          reconnectAttempt = 0;
+          reconnectFailures = 0;
+          lastServerError = null;
+          notifyChannel({ status: 'ready', errorCode: null, errorDetail: null });
+          return;
+        }
+        if (type === 'ok') {
+          lastServerError = null;
+          if (channelState.errorCode || channelState.errorDetail) {
+            notifyChannel({ status: 'ready', errorCode: null, errorDetail: null });
+          }
+          return;
+        }
+        if (type === 'error') {
+          const code = typeof data.code === 'string' && data.code ? data.code : 'internal';
+          const detail = typeof data.errorDetail === 'string' ? data.errorDetail : null;
+          if (code === 'unauthorized') {
+            fatal = true;
+            notifyChannel({ status: 'offline', errorCode: 'unauthorized', errorDetail: detail });
+            try {
+              ws.close();
+            } catch {
+              /* ignore */
+            }
+            handleUnauthorized(null, 'input');
+            return;
+          }
+          lastServerError = { code, detail };
+          notifyChannel({
+            status: ready ? 'ready' : 'connecting',
+            errorCode: code,
+            errorDetail: detail,
+          });
+        }
+      };
+      ws.onerror = () => {
+      };
+      ws.onclose = () => {
+        if (gen !== connectionGen || socket !== ws) return;
+        socket = null;
+        ready = false;
+        if (closed || fatal || !started) return;
+        if (state.phase !== 'authorized' || !deviceToken) {
+          notifyChannel({ status: 'closed', errorCode: null, errorDetail: null });
+          return;
+        }
+        reconnectFailures += 1;
+        if (reconnectFailures >= 2) {
+          notifyChannel({
+            status: 'connecting',
+            errorCode: lastServerError?.code ?? 'network',
+            errorDetail: lastServerError?.detail ?? null,
+          });
+        } else {
+          notifyChannel({ status: 'connecting' });
+        }
+        scheduleReconnect();
+      };
+    }
+
+    function start(): void {
+      if (started || closed) return;
+      started = true;
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      window.addEventListener('online', onVisibilityChange);
+      connectChannel();
+    }
+
+    function close(): void {
+      if (closed) return;
+      closed = true;
+      started = false;
+      connectionGen += 1;
+      if (reconnectTimer) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = 0;
+      }
+      ready = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', onVisibilityChange);
+      if (socket) {
+        const ws = socket;
+        socket = null;
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        try {
+          ws.close();
+        } catch {
+          /* ignore */
+        }
+      }
+      channelState = { status: 'closed', errorCode: null, errorDetail: null };
+    }
+
+    return {
+      start,
+      close,
+      subscribe(listener) {
+        listeners.push(listener);
+        return () => {
+          listeners = listeners.filter((item) => item !== listener);
+        };
+      },
+      getState: () => channelState,
+      sendMove(dx, dy) {
+        if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
+        if (dx === 0 && dy === 0) return;
+        if (socketReady()) sendMoveNow(dx, dy);
+      },
+      sendScroll(steps) {
+        if (!Number.isFinite(steps)) return;
+        const value = Math.trunc(steps);
+        if (value === 0) return;
+        if (socketReady()) sendScrollNow(value);
+      },
+      sendScrollPixels(pixels, phase, momentum) {
+        if (!Number.isFinite(pixels)) return false;
+        const value = Math.trunc(pixels);
+        const momentumValue =
+          typeof momentum === 'number' && Number.isFinite(momentum)
+            ? Math.trunc(momentum)
+            : undefined;
+        if (value === 0) {
+          if (phase === 'drag_end' || phase === 'momentum_end') {
+            return socketReady()
+              ? sendScrollPixelsNow(0, phase, momentumValue)
+              : false;
+          }
+          return false;
+        }
+        if (!socketReady()) return false;
+        return sendScrollPixelsNow(value, phase, momentumValue);
+      },
+      sendScrollStop() {
+        if (socketReady()) sendJson({ type: 'scroll_stop' });
+      },
+      sendClick(button) {
+        if (button !== 'left' && button !== 'right') return;
+        if (socketReady()) sendJson({ type: 'click', button });
+      },
+      sendDrag(phase) {
+        if (phase !== 'begin' && phase !== 'end') return false;
+        if (!socketReady()) return false;
+        return sendJson({ type: 'drag', phase });
+      },
+      sendSelection(action) {
+        if (action !== 'copy' && action !== 'cancel' && action !== 'paste') return false;
+        if (!socketReady()) return false;
+        return sendJson({ type: 'selection', action });
+      },
+    };
+  }
+
   function retry(): void {
     if (state.phase === 'boot') return;
     if (state.phase === 'gate') {
@@ -1794,8 +2305,11 @@ export function createClient(options: ClientOptions): Client {
     selectTheme,
     setSound,
     setSendSuffix,
+    setWheelSide,
     sendKey,
+    openInputChannel,
     play,
+    playTick,
     gateKey: () => gateKey(state),
     themeId,
   };

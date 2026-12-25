@@ -1,19 +1,4 @@
-//! Paste pipeline: permission checks, clipboard swap and simulated paste.
-//!
-//! The pipeline is behind the [`Paster`] trait so tests can inject a fake
-//! implementation without touching the real clipboard or keyboard.
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PasteFailure {
-    pub(crate) code: &'static str,
-    pub(crate) detail: Option<String>,
-}
-
-impl PasteFailure {
-    pub(crate) fn new(code: &'static str) -> Self {
-        Self { code, detail: None }
-    }
-}
+use super::action::{ActionError, ActionFailure};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PasteSuffix {
@@ -33,53 +18,6 @@ impl PasteSuffix {
     }
 }
 
-pub(crate) trait Paster: Send + Sync + 'static {
-    fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), PasteFailure>;
-    fn send_key(&self, chord: &super::keys::KeyChord) -> Result<(), PasteFailure>;
-}
-
-pub(crate) struct SystemPaster;
-
-impl SystemPaster {
-    fn preflight() -> Result<(), PasteFailure> {
-        let status = super::system::platform_paste_status();
-        if !status.accessibility_granted {
-            return Err(PasteFailure::new("accessibility_missing"));
-        }
-        if status.secure_input {
-            return Err(PasteFailure::new("secure_input"));
-        }
-        if super::system::frontmost_is_self_or_absent() {
-            return Err(PasteFailure::new("target_not_focused"));
-        }
-        Ok(())
-    }
-}
-
-impl Paster for SystemPaster {
-    fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), PasteFailure> {
-        Self::preflight()?;
-
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        {
-            paste_via_clipboard(text)?;
-            simulate_suffix_key(suffix)?;
-            Ok(())
-        }
-
-        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-        {
-            let _ = (text, suffix);
-            Err(PasteFailure::new("paste_failed"))
-        }
-    }
-
-    fn send_key(&self, chord: &super::keys::KeyChord) -> Result<(), PasteFailure> {
-        Self::preflight()?;
-        super::keys::simulate_key_chord(chord)
-    }
-}
-
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
 
@@ -95,9 +33,6 @@ enum SavedClipboard {
     Empty,
 }
 
-/// Writes text without exposing it to Windows clipboard history, cloud clipboard sync or
-/// clipboard monitoring. CursorDrop only uses the clipboard as a transient paste transport; a
-/// sent message must not linger in Win+V history or get synced to another device.
 #[cfg(target_os = "windows")]
 fn set_text_private(clipboard: &mut arboard::Clipboard, text: &str) -> Result<(), arboard::Error> {
     use arboard::SetExtWindows;
@@ -138,8 +73,6 @@ fn set_files_private(
 ) -> Result<(), arboard::Error> {
     use arboard::SetExtWindows;
 
-    // arboard's Windows file-list setter adds CF_HDROP without emptying the clipboard first;
-    // clear explicitly so the message text does not stay as an extra format.
     clipboard.clear()?;
     clipboard
         .set()
@@ -162,25 +95,18 @@ fn restore_clipboard(
             height,
             bytes,
         } => set_image_private(clipboard, width, height, bytes),
-        // Windows has no API for restoring arbitrary formats through arboard; an originally
-        // empty clipboard (or one holding only unsupported formats) is cleared so the message
-        // text is never left behind.
         SavedClipboard::Empty => clipboard.clear(),
     }
 }
 
-/// Best-effort snapshot of the formats CursorDrop can restore on Windows: text, copied
-/// Explorer files, or an image. Other formats (rich HTML, custom app data, ...) cannot be
-/// restored through arboard and are cleared after pasting. All writes made by CursorDrop
-/// exclude the transient contents from clipboard history, cloud sync and monitoring.
 #[cfg(target_os = "windows")]
-fn capture_clipboard(clipboard: &mut arboard::Clipboard) -> Result<SavedClipboard, PasteFailure> {
+fn capture_clipboard(clipboard: &mut arboard::Clipboard) -> Result<SavedClipboard, ActionFailure> {
     match clipboard.get_text() {
         Ok(previous) => return Ok(SavedClipboard::Text(previous)),
         Err(arboard::Error::ContentNotAvailable) => {}
         Err(error) => {
             tracing::warn!("failed to read existing clipboard contents: {error}");
-            return Err(PasteFailure::new("clipboard_read"));
+            return Err(ActionFailure::new(ActionError::ClipboardRead));
         }
     }
     match clipboard.get().file_list() {
@@ -188,7 +114,7 @@ fn capture_clipboard(clipboard: &mut arboard::Clipboard) -> Result<SavedClipboar
         Ok(_) | Err(arboard::Error::ContentNotAvailable) => {}
         Err(error) => {
             tracing::warn!("failed to read existing clipboard file list: {error}");
-            return Err(PasteFailure::new("clipboard_read"));
+            return Err(ActionFailure::new(ActionError::ClipboardRead));
         }
     }
     match clipboard.get_image() {
@@ -203,13 +129,13 @@ fn capture_clipboard(clipboard: &mut arboard::Clipboard) -> Result<SavedClipboar
         Ok(_) | Err(arboard::Error::ContentNotAvailable) => Ok(SavedClipboard::Empty),
         Err(error) => {
             tracing::warn!("failed to read existing clipboard image: {error}");
-            Err(PasteFailure::new("clipboard_read"))
+            Err(ActionFailure::new(ActionError::ClipboardRead))
         }
     }
 }
 
 #[cfg(target_os = "windows")]
-fn paste_via_clipboard(text: &str) -> Result<(), PasteFailure> {
+pub(crate) fn paste_text(text: &str) -> Result<(), ActionFailure> {
     use std::thread;
     use std::time::Duration;
 
@@ -217,7 +143,7 @@ fn paste_via_clipboard(text: &str) -> Result<(), PasteFailure> {
         Ok(clipboard) => clipboard,
         Err(error) => {
             tracing::warn!("clipboard is unavailable: {error}");
-            return Err(PasteFailure::new("clipboard_read"));
+            return Err(ActionFailure::new(ActionError::ClipboardRead));
         }
     };
 
@@ -225,23 +151,18 @@ fn paste_via_clipboard(text: &str) -> Result<(), PasteFailure> {
 
     if let Err(error) = set_text_private(&mut clipboard, text) {
         tracing::warn!("failed to write message text to clipboard: {error}");
-        // Some platforms clear the clipboard before writing; restore what we captured. Never
-        // mask the write failure.
         if let Err(restore_error) = restore_clipboard(&mut clipboard, saved) {
             tracing::warn!("failed to restore clipboard after write failure: {restore_error}");
         }
-        return Err(PasteFailure::new("clipboard_write"));
+        return Err(ActionFailure::new(ActionError::ClipboardWrite));
     }
     // SAFETY: `GetClipboardSequenceNumber` is a plain query and takes no pointers.
     let written_sequence = unsafe { GetClipboardSequenceNumber() };
 
-    // Give the clipboard owner/target app time to observe the new contents.
     thread::sleep(Duration::from_millis(40));
 
     let paste_result = simulate_paste_shortcut();
 
-    // Keep the pasted contents available briefly so the target app can read
-    // them before we restore the user's clipboard.
     thread::sleep(Duration::from_millis(120));
 
     // SAFETY: as above. If another application changed the clipboard while we were pasting,
@@ -258,16 +179,15 @@ fn paste_via_clipboard(text: &str) -> Result<(), PasteFailure> {
 }
 
 #[cfg(target_os = "macos")]
-fn paste_via_clipboard(text: &str) -> Result<(), PasteFailure> {
+pub(crate) fn paste_text(text: &str) -> Result<(), ActionFailure> {
     macos_clipboard::paste(text)
 }
 
-/// macOS clipboard snapshot/restore through NSPasteboard.
-///
-/// Unlike a text/image-only abstraction, NSPasteboard items carry every representation the
-/// clipboard owner exposed (file URLs, rich text, images, multi-item selections, ...). Copying
-/// all types/data before the simulated paste lets us put the user's clipboard back byte-for-byte
-/// instead of replacing files or rich text with plain text or an empty clipboard.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub(crate) fn paste_text(_text: &str) -> Result<(), ActionFailure> {
+    Err(ActionFailure::new(ActionError::PasteFailed))
+}
+
 #[cfg(target_os = "macos")]
 mod macos_clipboard {
     use std::thread;
@@ -279,7 +199,8 @@ mod macos_clipboard {
     };
     use objc2_foundation::{NSArray, NSData, NSString};
 
-    use super::{PasteFailure, simulate_paste_shortcut};
+    use super::simulate_paste_shortcut;
+    use crate::core::action::{ActionError, ActionFailure};
 
     #[derive(Debug, Default, PartialEq, Eq)]
     struct SavedPasteboard {
@@ -314,7 +235,6 @@ mod macos_clipboard {
         }
 
         if !declared_types && let Some(types) = pasteboard.types() {
-            // Legacy pasteboard owners may expose flat types without NSPasteboardItem.
             declared_types = !types.is_empty();
             let mut saved_types = Vec::new();
             for ty in types.iter() {
@@ -363,13 +283,13 @@ mod macos_clipboard {
         }
     }
 
-    pub(super) fn paste(text: &str) -> Result<(), PasteFailure> {
+    pub(super) fn paste(text: &str) -> Result<(), ActionFailure> {
         let pasteboard = NSPasteboard::generalPasteboard();
         let saved = match capture(&pasteboard) {
             Ok(saved) => saved,
             Err(error) => {
                 tracing::warn!("failed to snapshot existing clipboard: {error}");
-                return Err(PasteFailure::new("clipboard_read"));
+                return Err(ActionFailure::new(ActionError::ClipboardRead));
             }
         };
 
@@ -380,7 +300,7 @@ mod macos_clipboard {
             if let Err(error) = restore(&pasteboard, &saved) {
                 tracing::warn!("failed to restore clipboard after write failure: {error}");
             }
-            return Err(PasteFailure::new("clipboard_write"));
+            return Err(ActionFailure::new(ActionError::ClipboardWrite));
         }
         let written_change_count = pasteboard.changeCount();
 
@@ -393,7 +313,6 @@ mod macos_clipboard {
                 tracing::warn!("failed to restore previous clipboard contents: {error}");
             }
         } else {
-            // Another app copied something in the meantime; keep the newer contents.
             tracing::info!("clipboard changed while pasting; leaving newer contents untouched");
         }
 
@@ -448,7 +367,6 @@ mod macos_clipboard {
             let captured = capture(&pasteboard).expect("capture temporary pasteboard");
             assert_eq!(captured.items.len(), 2);
 
-            // Replace it with a message like the paste pipeline does, then restore.
             pasteboard.clearContents();
             let message = NSString::from_str("sent message");
             assert!(pasteboard.setString_forType(&message, unsafe { NSPasteboardTypeString }));
@@ -473,7 +391,6 @@ mod macos_clipboard {
                 Some(&[0, 1, 2, 3, 255][..])
             );
 
-            // Restoring an originally empty clipboard clears the sent message.
             restore(&pasteboard, &SavedPasteboard::default()).expect("clear temporary pasteboard");
             assert!(
                 pasteboard
@@ -485,14 +402,14 @@ mod macos_clipboard {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn simulate_paste_shortcut() -> Result<(), PasteFailure> {
+fn simulate_paste_shortcut() -> Result<(), ActionFailure> {
     use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 
     let mut enigo = match Enigo::new(&Settings::default()) {
         Ok(enigo) => enigo,
         Err(error) => {
             tracing::warn!("failed to initialize input simulation: {error}");
-            return Err(PasteFailure::new("paste_failed"));
+            return Err(ActionFailure::new(ActionError::PasteFailed));
         }
     };
 
@@ -503,16 +420,11 @@ fn simulate_paste_shortcut() -> Result<(), PasteFailure> {
 
     if let Err(error) = enigo.key(modifier, Direction::Press) {
         tracing::warn!("failed to press paste modifier: {error}");
-        return Err(PasteFailure::new("paste_failed"));
+        return Err(ActionFailure::new(ActionError::PasteFailed));
     }
 
-    // Use fixed virtual-key codes with the modifier rather than `Key::Unicode('v')`.
-    // On Windows, `Key::Unicode` goes through `VkKeyScanExW`, which can fail or select another
-    // key on non-Latin layouts/IMEs; `Key::V` is the layout-independent VK_V. On macOS, enigo
-    // resolves `Key::Unicode` by calling Text Input Source Services (`TISCopyCurrentKeyboardInputSource`
-    // / `TSMGetInputSourceProperty`) to scan the keyboard layout; those APIs assert the main
-    // queue and trap (EXC_BREAKPOINT) when CursorDrop's paste pipeline runs on its HTTP worker
-    // thread. KeyCode 9 is the macOS ANSI V key (kVK_ANSI_V).
+    // Fixed virtual-key codes: Windows `Key::Unicode` fails on non-Latin layouts, and macOS
+    // TIS lookup traps off the main queue. KeyCode 9 is kVK_ANSI_V.
     #[cfg(target_os = "macos")]
     let paste_key = Key::Other(9);
     #[cfg(target_os = "windows")]
@@ -525,36 +437,7 @@ fn simulate_paste_shortcut() -> Result<(), PasteFailure> {
         (Ok(()), Ok(())) => Ok(()),
         (Err(error), _) | (_, Err(error)) => {
             tracing::warn!("failed to simulate paste shortcut: {error}");
-            Err(PasteFailure::new("paste_failed"))
+            Err(ActionFailure::new(ActionError::PasteFailed))
         }
     }
-}
-
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-fn simulate_suffix_key(suffix: PasteSuffix) -> Result<(), PasteFailure> {
-    use std::thread;
-    use std::time::Duration;
-
-    use super::keys::{KeyChord, KeyId, Modifiers};
-
-    let chord = match suffix {
-        PasteSuffix::None => return Ok(()),
-        PasteSuffix::Enter => KeyChord {
-            key: KeyId::Enter,
-            modifiers: Modifiers::default(),
-        },
-        PasteSuffix::AltEnter => KeyChord {
-            key: KeyId::Enter,
-            modifiers: Modifiers {
-                alt: true,
-                ..Modifiers::default()
-            },
-        },
-    };
-    thread::sleep(Duration::from_millis(40));
-    if let Err(failure) = super::keys::simulate_key_chord(&chord) {
-        tracing::warn!("failed to simulate post-paste suffix key: {}", failure.code);
-        return Err(PasteFailure::new("enter_failed"));
-    }
-    Ok(())
 }

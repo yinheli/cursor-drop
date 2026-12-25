@@ -52,4 +52,4 @@ https://github.com/DEEIX-AI/cpui/blob/main/TRADEMARKS.md.
 
 ## Rust 依赖
 
-其余 Rust crate（例如 `axum`、`tokio`、`arboard`、`enigo`、`rust-embed`、`fast_qr`、`directories`、`auto-launch`、`image` 等）分别遵循各自的 MIT / Apache-2.0 / 其他宽松许可证；Windows 构建期依赖 [`winresource`](https://github.com/BenjaminRi/winresource)（MIT，版本 `0.1.34`）用于把 `assets/icon.ico` 与版本信息嵌入可执行文件，不随运行时发行。Rust 依赖的许可证白名单由根目录 `deny.toml` 约束，CI 通过 `cargo deny check licenses` 强制校验；发行构建时仍请以 `cargo metadata` 导出的许可证清单为准，并保留本文件与项目根目录的许可证文本。
+其余 Rust crate（例如 `axum`、`tokio`、`tokio-tungstenite` / `tungstenite`、`arboard`、`enigo`、`rust-embed`、`fast_qr`、`directories`、`auto-launch`、`image` 等）分别遵循各自的 MIT / Apache-2.0 / 其他宽松许可证；其中本地控制通道的 WebSocket 栈（`tokio-tungstenite`、`tungstenite`）为 MIT 许可；Windows 构建期依赖 [`winresource`](https://github.com/BenjaminRi/winresource)（MIT，版本 `0.1.34`）用于把 `assets/icon.ico` 与版本信息嵌入可执行文件，不随运行时发行。Rust 依赖的许可证白名单由根目录 `deny.toml` 约束，CI 通过 `cargo deny check licenses` 强制校验；发行构建时仍请以 `cargo metadata` 导出的许可证清单为准，并保留本文件与项目根目录的许可证文本。

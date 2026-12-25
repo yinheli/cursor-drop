@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 
 import { DemoStage } from '../src/components/DemoStage';
+import { ControlSection } from '../src/components/ControlSection';
 import { ImeSection } from '../src/components/ImeSection';
 import { ThemesSection } from '../src/components/ThemesSection';
 import { I18nProvider } from '../src/i18n/I18nProvider';
@@ -180,6 +181,25 @@ describe('DemoStage', () => {
     fireEvent.change(textarea, { target: { value: 'hi 👋 耳语' } });
     expect(document.getElementById('phoneCount')?.textContent).toBe('7');
     expect(document.getElementById('imeMode')?.textContent).toBe('语音输入');
+  });
+});
+
+describe('ControlSection', () => {
+  it('presents the remote trackpad scenarios and mock control page in both languages', () => {
+    render(<ControlSection />);
+    expect(document.querySelector('#w-control')?.textContent).toContain('离开键盘');
+    expect(document.querySelectorAll('.control__points li')).toHaveLength(3);
+    expect(document.querySelectorAll('.control__facts li')).toHaveLength(3);
+    expect(document.querySelector('.control__visual')?.getAttribute('aria-label')).toContain('触控板');
+    cleanup();
+    render(
+      <I18nProvider initialLang="en">
+        <ControlSection />
+      </I18nProvider>,
+    );
+    expect(document.querySelector('#w-control')?.textContent).toContain('Step away from the desk');
+    expect(document.querySelectorAll('.control__points li')).toHaveLength(3);
+    expect(document.querySelector('.control__phone-tabs .is-active')?.textContent).toBe('Control');
   });
 });
 

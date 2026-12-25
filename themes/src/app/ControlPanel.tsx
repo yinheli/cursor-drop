@@ -1,0 +1,921 @@
+import { useEffect, useRef, useState } from 'react';
+
+import type { InputChannel, InputChannelState, SelectionAction } from '../core/client';
+import {
+  clamp,
+  decayVelocity,
+  scalePointerDelta,
+  scaleSelectionDelta,
+  scrollPixelsForWheelDelta,
+  WHEEL_FLING_MIN_VELOCITY,
+  WHEEL_MAX_VELOCITY,
+  WHEEL_REBASE_PX,
+  WHEEL_STEP_PX,
+  WHEEL_STOP_VELOCITY,
+} from '../core/controlInput';
+
+import { useApp } from './context';
+
+const WHEEL_TICKS = Array.from({ length: 161 }, (_, index) => index - 80);
+const CLICK_MOVE_LIMIT = 8;
+const CLICK_MAX_MS = 340;
+const PAD_DRAG_THRESHOLD = 5;
+const LONG_PRESS_MS = 420;
+const MOVE_SEND_INTERVAL_MS = 4;
+const HAPTIC_INTERVAL_MS = 36;
+
+function tickClass(index: number): string {
+  if (index % 4 === 0) return 'wheel-tick is-major';
+  if (index % 2 === 0) return 'wheel-tick is-medium';
+  return 'wheel-tick';
+}
+
+let lastHapticAt = 0;
+
+function haptic(): void {
+  try {
+    const now = performance.now();
+    if (now - lastHapticAt < HAPTIC_INTERVAL_MS) return;
+    lastHapticAt = now;
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(5);
+    }
+  } catch {
+    /* haptics are optional */
+  }
+}
+
+interface PadPointer {
+  startX: number;
+  startY: number;
+  lastX: number;
+  lastY: number;
+}
+
+interface PadGesture {
+  startedAt: number;
+  maxMove: number;
+  pointers: number;
+  invalid: boolean;
+  dragging: boolean;
+  armed: boolean;
+  continuing: boolean;
+  tapPoints: Array<{ x: number; y: number }>;
+}
+
+export function ControlPanel({ active }: { active: boolean }) {
+  const { client, state, t, reportControlError } = useApp();
+  const wheelRef = useRef<HTMLElement>(null);
+  const wheelLaneRef = useRef<HTMLDivElement>(null);
+  const wheelTicksRef = useRef<HTMLDivElement>(null);
+  const wheelAnchorRef = useRef<HTMLSpanElement>(null);
+  const padRef = useRef<HTMLElement>(null);
+  const padReticleRef = useRef<HTMLDivElement>(null);
+  const channelRef = useRef<InputChannel | null>(null);
+  const reportRef = useRef(reportControlError);
+  reportRef.current = reportControlError;
+  const platformRef = useRef(state.platform);
+  platformRef.current = state.platform;
+  const [selectionLocked, setSelectionLocked] = useState(false);
+  const selectionLockedRef = useRef(false);
+
+  function setSelectionLock(next: boolean): void {
+    if (selectionLockedRef.current === next) return;
+    selectionLockedRef.current = next;
+    setSelectionLocked(next);
+    padRef.current?.classList.toggle('is-selecting', next);
+  }
+
+  function triggerClick(button: 'left' | 'right'): void {
+    if (selectionLockedRef.current) return;
+    channelRef.current?.sendScrollStop();
+    channelRef.current?.sendClick(button);
+    client.playTick(button === 'right' ? -1 : 1);
+    haptic();
+  }
+
+  function triggerSelection(action: SelectionAction): void {
+    if (action === 'paste' && selectionLockedRef.current) return;
+    const channel = channelRef.current;
+    if (!channel) return;
+    channel.sendScrollStop();
+    if (!channel.sendSelection(action)) return;
+    if (selectionLockedRef.current) setSelectionLock(false);
+    client.playTick(action === 'cancel' ? -1 : 1);
+    haptic();
+  }
+
+  useEffect(() => {
+    if (!active || state.phase !== 'authorized') return;
+    const channel = client.openInputChannel();
+    channelRef.current = channel;
+    let lastCode = '';
+    let lastDetail = '';
+    let hadError = false;
+    const unsubscribe = channel.subscribe((next: InputChannelState) => {
+      if (selectionLockedRef.current && next.status !== 'ready') {
+        setSelectionLock(false);
+      }
+      const code = next.errorCode;
+      const detail = next.errorDetail ?? '';
+      if (code) {
+        hadError = true;
+        if (code !== lastCode || detail !== lastDetail) {
+          lastCode = code;
+          lastDetail = detail;
+          reportRef.current(code, detail || null);
+        }
+      } else if (hadError) {
+        hadError = false;
+        lastCode = '';
+        lastDetail = '';
+        reportRef.current(null);
+      }
+    });
+    channel.start();
+    return () => {
+      if (selectionLockedRef.current) {
+        channel.sendDrag('end');
+        setSelectionLock(false);
+      }
+      unsubscribe();
+      channel.close();
+      if (channelRef.current === channel) channelRef.current = null;
+      if (hadError) reportRef.current(null);
+    };
+  }, [active, state.phase, client]);
+
+  useEffect(() => {
+    const wheel = wheelRef.current;
+    const lane = wheelLaneRef.current;
+    const ticks = wheelTicksRef.current;
+    const anchor = wheelAnchorRef.current;
+    const pad = padRef.current;
+    const reticle = padReticleRef.current;
+    if (!wheel || !lane || !ticks || !anchor || !pad || !reticle) return;
+
+    const preventTouch = (event: TouchEvent) => event.preventDefault();
+    const preventMenu = (event: Event) => event.preventDefault();
+    const isMac = () => platformRef.current === 'macos';
+
+    
+    let wheelOffset = 0;
+    let lastScrollOffset = 0;
+    let lastScrollDetent = 0;
+    let lastSoundDetent = 0;
+    let scrollPixelRemainder = 0;
+    let wheelFlushRaf = 0;
+    let lastWheelSend = 0;
+    let momentumRaf = 0;
+    let wheelVelocity = 0;
+    let lastMomentumTime = 0;
+    let dragPhaseOpen = false;
+    let wheelDrag: {
+      id: number;
+      startY: number;
+      startOffset: number;
+      samples: Array<{ t: number; offset: number }>;
+    } | null = null;
+
+    const renderWheel = () => {
+      ticks.style.transform = 'translate3d(0, ' + wheelOffset + 'px, 0)';
+    };
+
+    const pulseAnchor = () => {
+      anchor.classList.remove('is-pulse');
+      void anchor.offsetWidth;
+      anchor.classList.add('is-pulse');
+    };
+
+    let lastPulseAt = 0;
+    const wheelFeedback = (direction: number) => {
+      const now = performance.now();
+      if (now - lastPulseAt >= 45) {
+        lastPulseAt = now;
+        pulseAnchor();
+      }
+      client.playTick(direction >= 0 ? 1 : -1);
+      haptic();
+    };
+
+    const rebaseWheel = () => {
+      if (wheelDrag) return;
+      if (Math.abs(wheelOffset) < WHEEL_REBASE_PX * 15) return;
+      const shift = Math.trunc(wheelOffset / WHEEL_REBASE_PX) * WHEEL_REBASE_PX;
+      wheelOffset -= shift;
+      lastScrollOffset -= shift;
+      const detentShift = shift / WHEEL_STEP_PX;
+      lastScrollDetent -= detentShift;
+      lastSoundDetent -= detentShift;
+      renderWheel();
+    };
+
+    const finishDragPhase = (momentumVelocity = 0): boolean => {
+      if (!isMac()) {
+        dragPhaseOpen = false;
+        return true;
+      }
+      const momentum = Math.round(momentumVelocity);
+      if (!dragPhaseOpen && momentum === 0) return true;
+      const sent =
+        channelRef.current?.sendScrollPixels(0, 'drag_end', momentum) ?? false;
+      dragPhaseOpen = false;
+      return sent;
+    };
+
+    const updateWheelFeedback = () => {
+      const soundDetent = Math.round(wheelOffset / WHEEL_STEP_PX);
+      if (soundDetent !== lastSoundDetent) {
+        const direction = soundDetent > lastSoundDetent ? 1 : -1;
+        lastSoundDetent = soundDetent;
+        wheelFeedback(direction);
+      }
+      rebaseWheel();
+    };
+
+    const flushWheelScroll = (mode: 'idle' | 'drag' | 'momentum') => {
+      if (wheelFlushRaf) {
+        window.cancelAnimationFrame(wheelFlushRaf);
+        wheelFlushRaf = 0;
+      }
+      const deltaOffset = wheelOffset - lastScrollOffset;
+      if (deltaOffset !== 0) {
+        if (isMac()) {
+          if (mode !== 'momentum') {
+            scrollPixelRemainder += scrollPixelsForWheelDelta(deltaOffset);
+            const pixels = Math.trunc(scrollPixelRemainder);
+            if (pixels !== 0) {
+              scrollPixelRemainder -= pixels;
+              if (mode === 'drag') {
+                const sent =
+                  channelRef.current?.sendScrollPixels(
+                    pixels,
+                    dragPhaseOpen ? 'drag_change' : 'drag_begin',
+                  ) ?? false;
+                if (sent) dragPhaseOpen = true;
+              } else {
+                channelRef.current?.sendScrollPixels(pixels);
+              }
+            }
+          }
+        } else {
+          const detent = Math.round(wheelOffset / WHEEL_STEP_PX);
+          const steps = lastScrollDetent - detent;
+          if (steps !== 0) {
+            lastScrollDetent = detent;
+            channelRef.current?.sendScroll(steps);
+          }
+        }
+        lastScrollOffset = wheelOffset;
+      }
+      updateWheelFeedback();
+    };
+
+    const queueWheelFlush = () => {
+      const now = performance.now();
+      if (now - lastWheelSend >= MOVE_SEND_INTERVAL_MS) {
+        flushWheelScroll('drag');
+        lastWheelSend = now;
+        return;
+      }
+      if (wheelFlushRaf) return;
+      wheelFlushRaf = window.requestAnimationFrame(() => {
+        wheelFlushRaf = 0;
+        flushWheelScroll('drag');
+        lastWheelSend = performance.now();
+      });
+    };
+
+    const resetWheelAnchors = () => {
+      lastScrollOffset = wheelOffset;
+      lastScrollDetent = Math.round(wheelOffset / WHEEL_STEP_PX);
+      lastSoundDetent = lastScrollDetent;
+      scrollPixelRemainder = 0;
+    };
+
+    const stopMomentum = () => {
+      if (momentumRaf) {
+        window.cancelAnimationFrame(momentumRaf);
+        momentumRaf = 0;
+      }
+      wheelVelocity = 0;
+    };
+
+    const momentumFrame = (now: number) => {
+      momentumRaf = 0;
+      const dt = Math.min(0.05, Math.max(0, (now - lastMomentumTime) / 1000));
+      lastMomentumTime = now;
+      if (dt > 0) {
+        wheelOffset += wheelVelocity * dt;
+        renderWheel();
+        if (isMac()) {
+          updateWheelFeedback();
+        } else {
+          flushWheelScroll('momentum');
+        }
+        wheelVelocity = decayVelocity(wheelVelocity, dt);
+      }
+      if (Math.abs(wheelVelocity) > WHEEL_STOP_VELOCITY) {
+        momentumRaf = window.requestAnimationFrame(momentumFrame);
+      } else {
+        wheelVelocity = 0;
+        scrollPixelRemainder = 0;
+      }
+    };
+
+    const startMomentum = (velocity: number) => {
+      stopMomentum();
+      if (!Number.isFinite(velocity)) return;
+      const clamped = clamp(velocity, -WHEEL_MAX_VELOCITY, WHEEL_MAX_VELOCITY);
+      if (Math.abs(clamped) < WHEEL_FLING_MIN_VELOCITY) return;
+      wheelVelocity = clamped;
+      lastMomentumTime = performance.now();
+      momentumRaf = window.requestAnimationFrame(momentumFrame);
+    };
+
+    const onWheelDown = (event: PointerEvent) => {
+      if (selectionLockedRef.current) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      channelRef.current?.sendScrollStop();
+      stopMomentum();
+      finishDragPhase();
+      if (wheelFlushRaf) {
+        window.cancelAnimationFrame(wheelFlushRaf);
+        wheelFlushRaf = 0;
+      }
+      resetWheelAnchors();
+      lastWheelSend = 0;
+      try {
+        lane.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      const now = performance.now();
+      wheelDrag = {
+        id: event.pointerId,
+        startY: event.clientY,
+        startOffset: wheelOffset,
+        samples: [{ t: now, offset: wheelOffset }],
+      };
+      wheel.classList.add('is-active', 'is-dragging');
+      anchor.classList.remove('is-pulse');
+    };
+
+    const onWheelMove = (event: PointerEvent) => {
+      if (!wheelDrag || event.pointerId !== wheelDrag.id) return;
+      event.preventDefault();
+      wheelOffset = wheelDrag.startOffset + (event.clientY - wheelDrag.startY);
+      renderWheel();
+      const now = performance.now();
+      const samples = wheelDrag.samples;
+      samples.push({ t: now, offset: wheelOffset });
+      while (samples.length > 2 && now - samples[0].t > 120) {
+        samples.shift();
+      }
+      queueWheelFlush();
+    };
+
+    const endWheelDrag = (event: PointerEvent | undefined, allowMomentum: boolean) => {
+      if (!wheelDrag || (event && event.pointerId !== wheelDrag.id)) return;
+      const drag = wheelDrag;
+      wheelDrag = null;
+      wheel.classList.remove('is-active', 'is-dragging');
+      flushWheelScroll('drag');
+      let velocity = 0;
+      if (allowMomentum && drag.samples.length >= 2) {
+        const now = performance.now();
+        const newest = drag.samples[drag.samples.length - 1];
+        const oldest = drag.samples[0];
+        const span = newest.t - oldest.t;
+        if (now - newest.t < 90 && span > 12) {
+          velocity = (newest.offset - oldest.offset) / (span / 1000);
+        }
+      }
+      if (isMac()) {
+        const clamped = clamp(velocity, -WHEEL_MAX_VELOCITY, WHEEL_MAX_VELOCITY);
+        const momentumVelocity =
+          allowMomentum && Math.abs(clamped) >= WHEEL_FLING_MIN_VELOCITY ? clamped : 0;
+        const sentEnd = finishDragPhase(momentumVelocity);
+        if (momentumVelocity !== 0 && sentEnd) {
+          startMomentum(momentumVelocity);
+        }
+      } else {
+        finishDragPhase(0);
+        if (allowMomentum) startMomentum(velocity);
+      }
+    };
+
+    const onWheelUp = (event: PointerEvent) => endWheelDrag(event, true);
+    const onWheelCancel = (event: PointerEvent) => endWheelDrag(event, false);
+    const onWheelLost = () => endWheelDrag(undefined, false);
+
+    const arrows = Array.from(wheel.querySelectorAll<HTMLButtonElement>('[data-wheel-step]'));
+    const onArrowClick = (event: Event) => {
+      if (selectionLockedRef.current) return;
+      const button = event.currentTarget as HTMLButtonElement;
+      const isUp = button.dataset.wheelStep === 'up';
+      const direction = isUp ? -1 : 1;
+      channelRef.current?.sendScrollStop();
+      stopMomentum();
+      finishDragPhase(0);
+      if (wheelFlushRaf) {
+        window.cancelAnimationFrame(wheelFlushRaf);
+        wheelFlushRaf = 0;
+      }
+      wheelOffset += isUp ? WHEEL_STEP_PX : -WHEEL_STEP_PX;
+      renderWheel();
+      resetWheelAnchors();
+      channelRef.current?.sendScroll(direction);
+      wheelFeedback(direction);
+      rebaseWheel();
+    };
+
+    lane.addEventListener('pointerdown', onWheelDown);
+    lane.addEventListener('pointermove', onWheelMove);
+    lane.addEventListener('pointerup', onWheelUp);
+    lane.addEventListener('pointercancel', onWheelCancel);
+    lane.addEventListener('lostpointercapture', onWheelLost);
+    for (const arrow of arrows) arrow.addEventListener('click', onArrowClick);
+
+    
+    const padPointers = new Map<number, PadPointer>();
+    let padGesture: PadGesture | null = null;
+    let pendingX = 0;
+    let pendingY = 0;
+    let padFrame = 0;
+    let lastPadSend = 0;
+    let longPressTimer = 0;
+
+    const clearLongPress = () => {
+      if (longPressTimer) {
+        window.clearTimeout(longPressTimer);
+        longPressTimer = 0;
+      }
+    };
+
+    const disarmLongPress = () => {
+      clearLongPress();
+      pad.classList.remove('is-arming');
+      if (padGesture) padGesture.armed = false;
+    };
+
+    const setPadVisual = (dx: number, dy: number) => {
+      const rx = clamp(dx * 0.14, -18, 18);
+      const ry = clamp(dy * 0.14, -18, 18);
+      pad.style.setProperty('--ret-x', rx.toFixed(2) + 'px');
+      pad.style.setProperty('--ret-y', ry.toFixed(2) + 'px');
+      pad.style.setProperty('--grid-x', (-rx * 0.42).toFixed(2) + 'px');
+      pad.style.setProperty('--grid-y', (-ry * 0.42).toFixed(2) + 'px');
+    };
+
+    const flushPad = () => {
+      if (padFrame) {
+        window.cancelAnimationFrame(padFrame);
+        padFrame = 0;
+      }
+      const dx = Math.trunc(pendingX);
+      const dy = Math.trunc(pendingY);
+      if (dx !== 0 || dy !== 0) {
+        pendingX -= dx;
+        pendingY -= dy;
+        lastPadSend = performance.now();
+        channelRef.current?.sendMove(dx, dy);
+      }
+    };
+
+    const queuePadFlush = () => {
+      const now = performance.now();
+      if (now - lastPadSend >= MOVE_SEND_INTERVAL_MS) {
+        flushPad();
+      } else if (!padFrame) {
+        padFrame = window.requestAnimationFrame(flushPad);
+      }
+    };
+
+    const spawnRipple = (clientX: number, clientY: number) => {
+      const rect = pad.getBoundingClientRect();
+      const ripple = document.createElement('span');
+      ripple.className = 'pad-ripple';
+      ripple.style.left = clientX - rect.left + 'px';
+      ripple.style.top = clientY - rect.top + 'px';
+      pad.appendChild(ripple);
+      window.setTimeout(() => ripple.remove(), 520);
+    };
+
+    const onPadDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      if (target?.closest?.('.pad-actions')) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      event.preventDefault();
+      try {
+        pad.setPointerCapture(event.pointerId);
+      } catch {
+        /* ignore */
+      }
+      if (padPointers.has(event.pointerId)) return;
+      const firstPointer = padPointers.size === 0;
+      const locked = selectionLockedRef.current;
+      padPointers.set(event.pointerId, {
+        startX: event.clientX,
+        startY: event.clientY,
+        lastX: event.clientX,
+        lastY: event.clientY,
+      });
+      if (firstPointer) {
+        if (!locked) channelRef.current?.sendScrollStop();
+        const gesture: PadGesture = {
+          startedAt: performance.now(),
+          maxMove: 0,
+          pointers: 1,
+          invalid: false,
+          dragging: false,
+          armed: false,
+          continuing: locked,
+          tapPoints: locked ? [] : [{ x: event.clientX, y: event.clientY }],
+        };
+        padGesture = gesture;
+        pendingX = 0;
+        pendingY = 0;
+        if (padFrame) {
+          window.cancelAnimationFrame(padFrame);
+          padFrame = 0;
+        }
+        pad.classList.add('is-active');
+        if (!locked) {
+          reticle.classList.remove('is-tap');
+          clearLongPress();
+          longPressTimer = window.setTimeout(() => {
+            longPressTimer = 0;
+            if (padGesture !== gesture || gesture.invalid || gesture.dragging) return;
+            if (gesture.pointers !== 1 || padPointers.size !== 1) return;
+            if (gesture.maxMove >= CLICK_MOVE_LIMIT) return;
+            gesture.armed = true;
+            pad.classList.add('is-arming');
+            client.playTick(1);
+            haptic();
+          }, LONG_PRESS_MS);
+        }
+        setPadVisual(0, 0);
+      } else if (padGesture) {
+        disarmLongPress();
+        padGesture.pointers = Math.max(padGesture.pointers, padPointers.size);
+        if (padPointers.size <= 2 && !padGesture.continuing) {
+          padGesture.tapPoints.push({ x: event.clientX, y: event.clientY });
+        }
+        if (padFrame) {
+          window.cancelAnimationFrame(padFrame);
+          padFrame = 0;
+        }
+        pendingX = 0;
+        pendingY = 0;
+        setPadVisual(0, 0);
+      }
+    };
+
+    const onPadMove = (event: PointerEvent) => {
+      const pointer = padPointers.get(event.pointerId);
+      if (!pointer || !padGesture) return;
+      event.preventDefault();
+      const totalX = event.clientX - pointer.startX;
+      const totalY = event.clientY - pointer.startY;
+      padGesture.maxMove = Math.max(padGesture.maxMove, Math.hypot(totalX, totalY));
+      const stepX = event.clientX - pointer.lastX;
+      const stepY = event.clientY - pointer.lastY;
+      pointer.lastX = event.clientX;
+      pointer.lastY = event.clientY;
+      if (padPointers.size !== 1 || padGesture.pointers !== 1) return;
+      setPadVisual(totalX, totalY);
+      if (!padGesture.dragging) {
+        if (padGesture.maxMove < PAD_DRAG_THRESHOLD) return;
+        if (padGesture.armed && !padGesture.continuing) {
+          const sent = channelRef.current?.sendDrag('begin') ?? false;
+          if (!sent) {
+            padGesture.invalid = true;
+            disarmLongPress();
+            return;
+          }
+          padGesture.armed = false;
+          padGesture.dragging = true;
+          pad.classList.remove('is-arming');
+          setSelectionLock(true);
+          const scaled = scaleSelectionDelta(totalX, totalY);
+          pendingX += scaled.dx;
+          pendingY += scaled.dy;
+          queuePadFlush();
+          return;
+        }
+        padGesture.dragging = true;
+        clearLongPress();
+        if (padGesture.armed) {
+          padGesture.armed = false;
+          pad.classList.remove('is-arming');
+        }
+        const scaled = padGesture.continuing
+          ? scaleSelectionDelta(totalX, totalY)
+          : scalePointerDelta(totalX, totalY);
+        pendingX += scaled.dx;
+        pendingY += scaled.dy;
+        queuePadFlush();
+        return;
+      }
+      const scaled =
+        padGesture.continuing || selectionLockedRef.current
+          ? scaleSelectionDelta(stepX, stepY)
+          : scalePointerDelta(stepX, stepY);
+      pendingX += scaled.dx;
+      pendingY += scaled.dy;
+      queuePadFlush();
+    };
+
+    const endPadPointer = (event: PointerEvent | undefined, invalid: boolean) => {
+      if (event) {
+        if (!padPointers.has(event.pointerId)) return;
+        if (invalid && padGesture) padGesture.invalid = true;
+        padPointers.delete(event.pointerId);
+      } else {
+        if (!padPointers.size) return;
+        if (padGesture) padGesture.invalid = true;
+        padPointers.clear();
+      }
+      if (padPointers.size > 0) return;
+      const gesture = padGesture;
+      padGesture = null;
+      clearLongPress();
+      pad.classList.remove('is-active', 'is-arming');
+      setPadVisual(0, 0);
+      if (padFrame) {
+        window.cancelAnimationFrame(padFrame);
+        padFrame = 0;
+      }
+      flushPad();
+      pendingX = 0;
+      pendingY = 0;
+      const duration = gesture ? performance.now() - gesture.startedAt : Infinity;
+      const isTap = Boolean(
+        gesture &&
+          !gesture.invalid &&
+          !gesture.dragging &&
+          !gesture.continuing &&
+          !gesture.armed &&
+          !selectionLockedRef.current &&
+          gesture.maxMove < CLICK_MOVE_LIMIT &&
+          duration < CLICK_MAX_MS &&
+          gesture.pointers <= 2,
+      );
+      if (isTap && gesture) {
+        const button: 'left' | 'right' = gesture.pointers >= 2 ? 'right' : 'left';
+        for (const point of gesture.tapPoints) {
+          spawnRipple(point.x, point.y);
+        }
+        reticle.classList.remove('is-tap');
+        void reticle.offsetWidth;
+        reticle.classList.add('is-tap');
+        client.playTick(button === 'right' ? -1 : 1);
+        haptic();
+        channelRef.current?.sendClick(button);
+      }
+    };
+
+    const onPadUp = (event: PointerEvent) => endPadPointer(event, false);
+    const onPadCancel = (event: PointerEvent) => endPadPointer(event, true);
+    const onPadLost = (event: PointerEvent) => {
+      if (padPointers.has(event.pointerId)) endPadPointer(event, true);
+    };
+    const onTapAnimationEnd = () => reticle.classList.remove('is-tap');
+
+    pad.addEventListener('pointerdown', onPadDown);
+    pad.addEventListener('pointermove', onPadMove);
+    pad.addEventListener('pointerup', onPadUp);
+    pad.addEventListener('pointercancel', onPadCancel);
+    pad.addEventListener('lostpointercapture', onPadLost);
+    reticle.addEventListener('animationend', onTapAnimationEnd);
+
+    lane.addEventListener('touchmove', preventTouch, { passive: false });
+    pad.addEventListener('touchmove', preventTouch, { passive: false });
+    lane.addEventListener('contextmenu', preventMenu);
+    pad.addEventListener('contextmenu', preventMenu);
+
+    const releaseSelectionOnHide = () => {
+      if (!selectionLockedRef.current) return;
+      channelRef.current?.sendDrag('end');
+      setSelectionLock(false);
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) releaseSelectionOnHide();
+    };
+    const onPageHide = () => releaseSelectionOnHide();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+
+    return () => {
+      clearLongPress();
+      if (selectionLockedRef.current) {
+        releaseSelectionOnHide();
+      }
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      stopMomentum();
+      if (wheelFlushRaf) window.cancelAnimationFrame(wheelFlushRaf);
+      if (padFrame) window.cancelAnimationFrame(padFrame);
+      lane.removeEventListener('pointerdown', onWheelDown);
+      lane.removeEventListener('pointermove', onWheelMove);
+      lane.removeEventListener('pointerup', onWheelUp);
+      lane.removeEventListener('pointercancel', onWheelCancel);
+      lane.removeEventListener('lostpointercapture', onWheelLost);
+      for (const arrow of arrows) arrow.removeEventListener('click', onArrowClick);
+      pad.removeEventListener('pointerdown', onPadDown);
+      pad.removeEventListener('pointermove', onPadMove);
+      pad.removeEventListener('pointerup', onPadUp);
+      pad.removeEventListener('pointercancel', onPadCancel);
+      pad.removeEventListener('lostpointercapture', onPadLost);
+      reticle.removeEventListener('animationend', onTapAnimationEnd);
+      lane.removeEventListener('touchmove', preventTouch);
+      pad.removeEventListener('touchmove', preventTouch);
+      lane.removeEventListener('contextmenu', preventMenu);
+      pad.removeEventListener('contextmenu', preventMenu);
+    };
+  }, [client]);
+
+  return (
+    <div
+      className={selectionLocked ? 'control-deck is-selecting' : 'control-deck'}
+      data-wheel-side={state.wheelSide}
+    >
+      <section className="wheel" id="wheel" ref={wheelRef} aria-label={t.control.wheelAria}>
+        <button
+          className="wheel-arrow"
+          type="button"
+          data-wheel-step="up"
+          disabled={selectionLocked}
+          aria-label={t.control.wheelUpAria}
+          title={t.control.wheelUpAria}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 14.5L12 8.5l6 6" />
+          </svg>
+        </button>
+        <div
+          className="wheel-lane"
+          id="wheelLane"
+          ref={wheelLaneRef}
+          role="group"
+          aria-label={t.control.wheelLaneAria}
+        >
+          <div className="wheel-ticks" id="wheelTicks" ref={wheelTicksRef} aria-hidden="true">
+            {WHEEL_TICKS.map((index) => (
+              <span
+                key={index}
+                className={tickClass(index)}
+                style={{ top: index * WHEEL_STEP_PX + 'px' }}
+              />
+            ))}
+          </div>
+          <span className="wheel-anchor" id="wheelAnchor" ref={wheelAnchorRef} aria-hidden="true" />
+        </div>
+        <button
+          className="wheel-arrow"
+          type="button"
+          data-wheel-step="down"
+          disabled={selectionLocked}
+          aria-label={t.control.wheelDownAria}
+          title={t.control.wheelDownAria}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M6 9.5L12 15.5l6-6" />
+          </svg>
+        </button>
+      </section>
+
+      <div className="pad-column">
+        <section className="pad" id="pad" ref={padRef} role="group" aria-label={t.control.padAria}>
+          <div className="pad-grid" id="padGrid" aria-hidden="true" />
+          <div className="pad-reticle" id="padReticle" ref={padReticleRef} aria-hidden="true">
+            <span className="pad-ring" />
+            <span className="pad-dot" />
+          </div>
+          <div
+            className="pad-actions"
+            role="group"
+            aria-label={t.control.selectionGroupAria}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <button
+              className="pad-action"
+              type="button"
+              data-selection="copy"
+              aria-label={t.control.copyAria}
+              title={t.control.copyAria}
+              onClick={() => triggerSelection('copy')}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="5.2" y="5.2" width="7" height="7.6" rx="1.4" />
+                <path d="M10.8 5.2v-.8A1.4 1.4 0 0 0 9.4 3H4.6a1.4 1.4 0 0 0-1.4 1.4v5.8a1.4 1.4 0 0 0 1.4 1.4h.6" />
+              </svg>
+            </button>
+            <button
+              className="pad-action"
+              type="button"
+              data-selection="cancel"
+              disabled={!selectionLocked}
+              aria-label={t.control.cancelSelectionAria}
+              title={t.control.cancelSelectionAria}
+              onClick={() => triggerSelection('cancel')}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+              </svg>
+            </button>
+            <button
+              className="pad-action"
+              type="button"
+              data-selection="paste"
+              disabled={selectionLocked}
+              aria-label={t.control.pasteAria}
+              title={t.control.pasteAria}
+              onClick={() => triggerSelection('paste')}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="4" y="3.5" width="8" height="9.5" rx="1.4" />
+                <path d="M6 3.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v.5M6 7h4M6 9.5h3" />
+              </svg>
+            </button>
+          </div>
+        </section>
+        <div className="click-row" role="group" aria-label={t.control.clickGroupAria}>
+          <button
+            className="click-btn"
+            type="button"
+            data-click="left"
+            disabled={selectionLocked}
+            aria-label={t.control.leftClickAria}
+            title={t.control.leftClickAria}
+            onClick={() => triggerClick('left')}
+          >
+            {t.control.leftClick}
+          </button>
+          <button
+            className="click-btn"
+            type="button"
+            data-click="right"
+            disabled={selectionLocked}
+            aria-label={t.control.rightClickAria}
+            title={t.control.rightClickAria}
+            onClick={() => triggerClick('right')}
+          >
+            {t.control.rightClick}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

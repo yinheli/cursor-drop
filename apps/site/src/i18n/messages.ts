@@ -7,44 +7,45 @@ export const zh = {
   meta: {
     homeTitle: '落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标',
     homeDescription:
-      '落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史、发送后缀与快捷条。',
+      '落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法或键盘打字，文字直达 Mac 与 Windows 当前光标；同一 Wi-Fi 下手机还能当作随身触控板，移动、滚动、点击、拖选与复制粘贴。无账号、无云端、不录音。',
     promptTitle: '落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题',
     promptDescription:
       '落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。',
   },
   seo: {
     keywords: {
-      home: '落字, Cursor Drop, CursorDrop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, 剪贴板工具, macOS, Windows, Claude Code',
+      home: '落字, Cursor Drop, CursorDrop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, 剪贴板工具, 远程触控板, 手机鼠标, phone trackpad, macOS, Windows, Claude Code',
       prompt: '落字 Cursor Drop, 主题制作提示词, 手机主题, manifest.json, AI 编程助手, 静态主题, 自定义界面',
       software: '落字, Cursor Drop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, macOS, Windows',
     },
     ogImageAlt: {
-      home: '落字 Cursor Drop — 手机语音输入，文字落进电脑光标',
+      home: '落字 Cursor Drop — 手机语音输入与随身触控板，文字落进电脑光标',
       prompt: '落字 Cursor Drop 主题制作提示词',
     },
     twitter: {
       homeDescription:
-        '本地优先的手机到电脑输入工具：手机语音输入法耳语一句，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标。无账号、无云端、不录音。',
+        '本地优先的手机到电脑输入工具：手机语音输入法耳语一句，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标；同一 Wi-Fi 下，手机也能当触控板操作电脑。无账号、无云端、不录音。',
       promptDescription:
         '把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题。',
     },
     organizationDescription:
-      '落字 Cursor Drop 是本地优先的手机到电脑输入工具，用手机语音输入法或键盘把文字通过局域网送进 macOS 与 Windows 当前光标。',
+      '落字 Cursor Drop 是本地优先的手机到电脑输入工具，用手机语音输入法或键盘把文字通过局域网送进 macOS 与 Windows 当前光标，也能把手机当触控板和鼠标操作电脑。',
     websiteDescription:
-      '落字 Cursor Drop 官方网站：手机语音输入法耳语一句，整理好的文字直接落进电脑当前光标。',
-    applicationSubCategory: 'Phone-to-computer text input and dictation utility',
+      '落字 Cursor Drop 官方网站：手机语音输入法耳语一句，整理好的文字直接落进电脑当前光标；手机也能当随身触控板。',
+    applicationSubCategory: 'Phone-to-computer text input, dictation, and remote trackpad utility',
     applicationDescription:
-      '本地优先的手机到电脑输入工具：用手机语音输入法听写或打字，通过局域网把文字直接粘贴到 macOS 或 Windows 当前聚焦光标。手机端无需安装 App，无账号、无云端、无遥测、不录音。',
+      '本地优先的手机到电脑输入工具：用手机语音输入法听写或打字，通过局域网把文字直接粘贴到 macOS 或 Windows 当前聚焦光标；手机还能当随身触控板，移动指针、滚动、点击、拖选与复制粘贴。手机端无需安装 App，无账号、无云端、无遥测、不录音。',
     featureList: [
       '手机浏览器扫码配对，手机端无需安装 App 或注册账号',
       '配合手机语音输入法听写，电脑端不需要麦克风，落字不录音',
       '局域网直连，把文字粘贴到 macOS 与 Windows 当前聚焦光标',
+      '五套内置主题都带控制页：同一 Wi-Fi 下把手机当随身触控板，移动指针、带惯性滚动、左右点击、长按拖选与复制/取消/粘贴，滚轮可在设置中放左侧或右侧，剪贴板内容不离开电脑',
       '粘贴成功后可附加回车或 Option/Alt+Enter，也可用快捷条一键发送组合键或把常用语句填入输入框，失败时如实报告原因并可重试',
       '五套内置中英双语主题，支持纯静态自定义主题',
       '本地消息历史，支持编辑、重发、重试与单条删除',
       '本地优先：无账号、无云端、无公网中继、无遥测',
     ],
-    audienceType: 'macOS and Windows users who want local phone-to-computer text input',
+    audienceType: 'macOS and Windows users who want local phone-to-computer text input and a pocket trackpad',
     articleDescription:
       '把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题，并按 JSON Schema 校验 manifest。',
     articleSection: 'Theme authoring',
@@ -74,6 +75,7 @@ export const zh = {
     custom: 'AI 主题',
     themes: '五套主题',
     mini: 'Mac mini',
+    control: '远程控制',
     flow: '怎么用',
     local: '隐私',
     faq: '常见问题',
@@ -85,6 +87,7 @@ export const zh = {
     demo: '演示',
     themes: '五套主题',
     mini: 'Mac mini',
+    control: '远程控制',
     flow: '怎么用',
     local: '隐私',
     faq: '常见问题',
@@ -255,6 +258,47 @@ export const zh = {
     customNoteLink: '让 AI 帮你做一套',
     customNoteEnd: '。',
   },
+  control: {
+    kicker: '远程触控板',
+    titleLine1: '离开键盘，',
+    titleLine2: '也能操作电脑。',
+    leadBefore: '手机也是电脑的随身触控板。',
+    leadStrong: '不用为了滚一下、点一下、复制一段又坐回电脑前。',
+    leadAfter: '大屏继续亮着，人站起来、走到旁边，单手就能接着操作。',
+    pointsAria: '远程触控板的使用场景',
+    points: [
+      {
+        title: '站起身，接着操作',
+        text: '同一 Wi-Fi 下，手机就是触控板和鼠标：移动指针、带惯性滚动、左右点击，不用回到桌前找键鼠。',
+      },
+      {
+        title: '单手选中、复制、粘贴',
+        text: '长按触控板锁定左键拖动，抬起拇指还能继续拖；右下角就是复制、取消、粘贴。滚轮在设置里可放左侧或右侧。',
+      },
+      {
+        title: '手机发完，顺手操作大屏',
+        text: '给 Claude Code 这类终端 Agent 发完需求，顺手滚动看输出、选中复制、点击确认，手不用在手机和键盘之间来回切换。',
+      },
+    ],
+    facts: ['五套内置主题都带控制页', '同一 Wi-Fi · 不投屏', '剪贴板内容不离开电脑'],
+    mock: {
+      visualAria: '手机控制页的触控板与滚轮操作电脑大屏上文字选区的示意图',
+      desktopLabel: '电脑大屏',
+      desktopTitle: '终端 · 正在运行',
+      desktopLine1: '检查页面滚动和文字选区',
+      desktopLine2Before: '已选中',
+      desktopLine2Mark: '这一段文字',
+      desktopLine2After: '，准备复制。',
+      desktopHint: '光标和选区留在电脑上，手机只负责操作',
+      phoneLabel: '手机控制页',
+      tabsHistory: '历史消息',
+      tabsControl: '控制',
+      wheelLabel: '滚轮',
+      clickLeft: '左键',
+      clickRight: '右键',
+      linkLabel: '同一 Wi-Fi · 不投屏 · 无云端',
+    },
+  },
   mini: {
     titleLine1: 'Mac mini 上，',
     titleLine2: '也能这样输入。',
@@ -302,7 +346,7 @@ export const zh = {
       },
     ],
     footStrong: '它不是远程桌面。',
-    footRest: '不切换窗口，不接管鼠标——落字只负责把内容送到当前光标。',
+    footRest: '不切换窗口；内置主题里可选的滚轮、触控板与点击控制让手机也能操作电脑；其余时候落字只负责把内容送到当前光标。',
   },
   honest: {
     titleLine1: '没落到，',
@@ -387,6 +431,10 @@ export const zh = {
         a: '可以。内置五套中英双语主题；也可以在数据目录放入静态自定义主题，或按主题制作提示词让 AI 帮你生成一套。',
       },
       {
+        q: '手机可以当触控板和鼠标用吗？',
+        a: '可以。五套内置主题都带「控制」页：同一 Wi-Fi 下移动指针、带惯性滚动、左右点击、长按拖选，以及复制/取消/粘贴；设置里可把滚轮放左侧或右侧。它不投屏，复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。',
+      },
+      {
         q: '可以在手机上按回车或组合键吗？',
         a: '可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序，只保存在这台手机的浏览器里。',
       },
@@ -452,44 +500,45 @@ export const en: Messages = {
   meta: {
     homeTitle: 'Cursor Drop — Whisper on your phone, land at the cursor',
     homeDescription:
-      'Cursor Drop sends whispered phone voice input straight to your computer’s cursor over your LAN on macOS and Windows — no app, account, cloud, or recording.',
+      'Whisper or type on your phone, send to your computer’s cursor over LAN, or use the phone as a pocket trackpad. No app, account, cloud, or recording.',
     promptTitle: 'Cursor Drop theme prompt — let AI build a phone theme',
     promptDescription:
       'Cursor Drop theme prompt for AI coding assistants: manifest fields, APIs, offline rules, UI requirements, and a self-test checklist to build a phone theme.',
   },
   seo: {
     keywords: {
-      home: 'Cursor Drop, CursorDrop, phone voice input, phone to computer input, LAN input, voice dictation, clipboard tool, macOS, Windows, Claude Code',
+      home: 'Cursor Drop, CursorDrop, phone voice input, phone to computer input, LAN input, voice dictation, clipboard tool, remote trackpad, phone mouse, phone trackpad, macOS, Windows, Claude Code',
       prompt: 'Cursor Drop, theme authoring prompt, phone theme, manifest.json, AI coding assistant, static theme, custom interface',
-      software: 'Cursor Drop, phone voice input, phone to computer input, LAN input, voice dictation, macOS, Windows',
+      software: 'Cursor Drop, phone voice input, phone to computer input, LAN input, voice dictation, remote trackpad, phone mouse, macOS, Windows',
     },
     ogImageAlt: {
-      home: 'Cursor Drop — phone voice input lands at your computer’s cursor',
+      home: 'Cursor Drop — phone voice input and pocket trackpad for your computer',
       prompt: 'Cursor Drop theme authoring prompt',
     },
     twitter: {
       homeDescription:
-        'A local-first phone-to-computer input tool: whisper with your phone voice input and land the tidied text at the cursor on macOS and Windows over your LAN. No account, cloud, or recording.',
+        'A local-first phone-to-computer input tool: whisper with your phone voice input and land the tidied text at the cursor on macOS and Windows over your LAN — or use the phone as a pocket trackpad to move, scroll, click, drag-select, and copy/paste. No account, cloud, or recording.',
       promptDescription:
         'Hand the short prompt to an AI coding assistant — it reads the full theme spec on GitHub and builds a self-contained, offline Cursor Drop phone theme.',
     },
     organizationDescription:
-      'Cursor Drop is a local-first phone-to-computer input tool that sends text from phone voice input or typing straight to the focused cursor on macOS and Windows over your local network.',
+      'Cursor Drop is a local-first phone-to-computer input tool that sends text from phone voice input or typing straight to the focused cursor on macOS and Windows over your local network, and can turn the phone into a pocket trackpad and mouse.',
     websiteDescription:
-      'Cursor Drop official site: whisper a line with your phone voice input and land the tidied text at your computer’s cursor.',
-    applicationSubCategory: 'Phone-to-computer text input and dictation utility',
+      'Cursor Drop official site: whisper a line with your phone voice input and land the tidied text at your computer’s cursor — or use your phone as a pocket trackpad.',
+    applicationSubCategory: 'Phone-to-computer text input, dictation, and remote trackpad utility',
     applicationDescription:
-      'Local-first phone-to-computer input tool: dictate or type with phone voice input and paste text straight into the focused cursor on macOS or Windows over your LAN. No phone app, account, cloud, or telemetry.',
+      'Local-first phone-to-computer input tool: dictate or type with phone voice input and paste text straight into the focused cursor on macOS or Windows over your LAN; the phone also works as a pocket trackpad for pointer movement, momentum scrolling, clicks, drag-selection, and copy/paste. No phone app, account, cloud, or telemetry.',
     featureList: [
       'Pair by scanning a QR code in the phone browser — no phone app to install and no account to register',
       'Dictate with your phone voice input; no microphone needed on the computer, and Cursor Drop never records audio',
       'Direct LAN connection pastes text at the focused cursor on macOS and Windows',
+      'Every built-in theme includes a remote trackpad control page: move the pointer, scroll with momentum, left/right click, long-press to drag-select, and copy/cancel/paste over the same LAN, with the wheel on either side in Settings — clipboard contents stay on the computer',
       'Optionally follow a successful paste with Enter or Option/Alt+Enter, or use the quick bar to send key combos or fill the input with saved phrases; failures are reported honestly and can be retried',
       'Five built-in bilingual themes plus static custom themes',
       'Local message history with edit, resend, retry, and single-message delete',
       'Local-first: no account, cloud, public relay, or telemetry',
     ],
-    audienceType: 'macOS and Windows users who want local phone-to-computer text input',
+    audienceType: 'macOS and Windows users who want local phone-to-computer text input and a pocket trackpad',
     articleDescription:
       'Hand the short prompt to an AI coding assistant; it reads the full theme spec on GitHub, builds a self-contained offline Cursor Drop phone theme, and validates the manifest against the JSON Schema.',
     articleSection: 'Theme authoring',
@@ -519,6 +568,7 @@ export const en: Messages = {
     custom: 'AI themes',
     themes: 'Themes',
     mini: 'Mac mini',
+    control: 'Remote control',
     flow: 'How it works',
     local: 'Privacy',
     faq: 'FAQ',
@@ -530,6 +580,7 @@ export const en: Messages = {
     demo: 'Demo',
     themes: 'Themes',
     mini: 'Mac mini',
+    control: 'Remote control',
     flow: 'How it works',
     local: 'Privacy',
     faq: 'FAQ',
@@ -702,6 +753,47 @@ export const en: Messages = {
     customNoteLink: 'have AI make one for you',
     customNoteEnd: '.',
   },
+  control: {
+    kicker: 'Remote trackpad',
+    titleLine1: 'Step away from the desk.',
+    titleLine2: 'Stay in control.',
+    leadBefore: 'Your phone is also a pocket trackpad for your computer.',
+    leadStrong: 'No need to sit back down just to scroll, click, or copy a line.',
+    leadAfter: 'Leave the big screen on, stand up, and keep working with one hand.',
+    pointsAria: 'Remote trackpad scenarios',
+    points: [
+      {
+        title: 'Stand up, keep going',
+        text: 'On the same Wi-Fi, your phone works as a trackpad and mouse: move the pointer, scroll with momentum, and left/right click without reaching for a keyboard.',
+      },
+      {
+        title: 'Select, copy, paste — one-handed',
+        text: 'Press and hold the pad to keep the left button down while you drag; lift your thumb and keep dragging. Copy, cancel, and paste sit in the corner, and the wheel can switch sides in Settings.',
+      },
+      {
+        title: 'Send to the Agent, then stay in control',
+        text: 'After sending a prompt to a terminal Agent like Claude Code, scroll the output, select and copy a line, or tap a button — without bouncing between phone and keyboard.',
+      },
+    ],
+    facts: ['All five built-in themes include it', 'Same Wi-Fi · no screen mirroring', 'Clipboard stays on the computer'],
+    mock: {
+      visualAria: 'Illustration: the phone Control tab trackpad and wheel operating a selected text range on the computer screen',
+      desktopLabel: 'Computer screen',
+      desktopTitle: 'Terminal · running',
+      desktopLine1: 'Check page scrolling and text selection',
+      desktopLine2Before: 'Selected ',
+      desktopLine2Mark: 'this passage',
+      desktopLine2After: ', ready to copy.',
+      desktopHint: 'Cursor and selection stay on the computer; the phone only controls them',
+      phoneLabel: 'Phone Control tab',
+      tabsHistory: 'History',
+      tabsControl: 'Control',
+      wheelLabel: 'Wheel',
+      clickLeft: 'Left',
+      clickRight: 'Right',
+      linkLabel: 'Same Wi-Fi · no screen mirroring · no cloud',
+    },
+  },
   mini: {
     titleLine1: 'On a Mac mini,',
     titleLine2: 'you can type like this.',
@@ -750,7 +842,7 @@ export const en: Messages = {
     ],
     footStrong: 'It isn’t remote desktop.',
     footRest:
-      'No switching windows, no taking over the mouse — Cursor Drop only delivers text to the cursor that’s already focused.',
+      'No switching windows; apart from the optional wheel, touchpad, and click controls available in the built-in themes, Cursor Drop only delivers text to the cursor that’s already focused.',
   },
   honest: {
     titleLine1: 'If it didn’t land,',
@@ -836,6 +928,10 @@ export const en: Messages = {
       {
         q: 'Can I replace the phone interface?',
         a: 'Yes. Five built-in bilingual themes are included; you can drop a static custom theme into the data folder or use the theme authoring prompt to have AI build one.',
+      },
+      {
+        q: 'Can my phone also act as a trackpad and mouse?',
+        a: 'Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.',
       },
       {
         q: 'Can I press Enter or shortcuts from the phone?',

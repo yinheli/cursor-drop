@@ -34,8 +34,7 @@ import { describeError, errorText, getLanguage, setLanguage, ui, type Language }
 
 import { Modal } from './Modal';
 import { QuickBarEditor } from './QuickBarEditor';
-import { SoundDialog } from './SoundDialog';
-import { ThemeDialog } from './ThemeDialog';
+import { SettingsDialog } from './SettingsDialog';
 import { AppContext, type AppContextValue, type NoticeState, type ThemeEvent } from './context';
 import { applyThemeDocument } from './themeDocument';
 import { COMPOSER_MIN_MAX_HEIGHT, composerMaxHeight, getViewportHeight } from './viewport';
@@ -46,6 +45,7 @@ const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
   'themes',
   'theme',
   'suffix',
+  'layout',
 ]);
 
 type NoticeSource =
@@ -53,6 +53,7 @@ type NoticeSource =
   | { kind: 'emptySend' }
   | { kind: 'quickKey'; ok: boolean; glyph: string; code?: string }
   | { kind: 'quickStorageError' }
+  | { kind: 'control'; code: string; detail?: string | null }
   | null;
 
 function noticeResponds(reason: ClientEventReason, payload: ClientEventPayload): boolean {
@@ -89,9 +90,8 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   const [noticeSource, setNoticeSource] = useState<NoticeSource>(null);
   const lastEventRef = useRef<ThemeEvent>({ seq: 0, reason: 'boot', payload: {} });
   const eventSeqRef = useRef(0);
-  const [soundOpen, setSoundOpen] = useState(false);
-  const [themeOpen, setThemeOpen] = useState(false);
-  const themeOpenRef = useRef(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsOpenRef = useRef(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [quickActions, setQuickActions] = useState<QuickAction[]>(() => loadQuickActions().actions);
   const [quickEditorOpen, setQuickEditorOpen] = useState(false);
@@ -101,6 +101,7 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const historyRef = useRef<HTMLDivElement>(null);
   const virtualRef = useRef<VirtualList<Message> | null>(null);
+  const pendingHistoryEventRef = useRef<ThemeEvent | null>(null);
 
   const copy = definition.copy[lang];
   const t = ui[lang];
@@ -283,6 +284,12 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     if (source.kind === 'quickStorageError') {
       return { text: ui[language].quickbar.storageError, tone: 'fail' };
     }
+    if (source.kind === 'control') {
+      return {
+        text: describeError(source.code, source.detail ?? null, language),
+        tone: 'fail',
+      };
+    }
     return (
       computeNotice(source.reason, source.payload, language) ?? {
         text: '',
@@ -296,6 +303,11 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     const historyEl = historyRef.current;
     if (!virtual || !historyEl) return;
     if (SKIPPED_HISTORY_REASONS.has(event.reason)) return;
+    if (!historyEl.getClientRects().length) {
+      pendingHistoryEventRef.current = event;
+      return;
+    }
+    pendingHistoryEventRef.current = null;
     const payload = event.payload || {};
     const token = captureFocus();
     const busy = Boolean(state.sendingClientId);
@@ -438,9 +450,9 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
       }
 
       if (state.phase !== 'authorized') {
-        if (themeOpenRef.current) {
-          themeOpenRef.current = false;
-          setThemeOpen(false);
+        if (settingsOpenRef.current) {
+          settingsOpenRef.current = false;
+          setSettingsOpen(false);
         }
         setDeleteId(null);
         setQuickEditorOpen(false);
@@ -563,23 +575,15 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     };
   }, []);
 
-  function openSound(): void {
-    setSoundOpen(true);
-  }
-
-  function closeSound(): void {
-    setSoundOpen(false);
-  }
-
-  function openTheme(): void {
-    themeOpenRef.current = true;
-    setThemeOpen(true);
+  function openSettings(): void {
+    settingsOpenRef.current = true;
+    setSettingsOpen(true);
     if (client.getState().phase === 'authorized') void client.loadThemes();
   }
 
-  function closeTheme(): void {
-    themeOpenRef.current = false;
-    setThemeOpen(false);
+  function closeSettings(): void {
+    settingsOpenRef.current = false;
+    setSettingsOpen(false);
   }
 
   function closeDelete(): void {
@@ -659,6 +663,27 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     }
   }
 
+  function reportControlError(code: string | null, detail: string | null = null): void {
+    if (!code) {
+      setNoticeSource((current) => (current && current.kind === 'control' ? null : current));
+      return;
+    }
+    setNoticeSource({ kind: 'control', code, detail });
+  }
+
+  function refreshHistory(): void {
+    const virtual = virtualRef.current;
+    const historyEl = historyRef.current;
+    if (!virtual || !historyEl || !historyEl.getClientRects().length) return;
+    const event: ThemeEvent = pendingHistoryEventRef.current ?? {
+      seq: 0,
+      reason: 'boot',
+      payload: {},
+    };
+    pendingHistoryEventRef.current = null;
+    renderHistory(client.getState(), event);
+  }
+
   const notice = resolveNotice(noticeSource, lang);
   const value: AppContextValue = {
     definition,
@@ -679,13 +704,12 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     submit,
     historyRef,
     onHistoryClick,
+    refreshHistory,
+    reportControlError,
     lastEvent: lastEventRef.current,
-    soundOpen,
-    themeOpen,
-    openSound,
-    closeSound,
-    openTheme,
-    closeTheme,
+    settingsOpen,
+    openSettings,
+    closeSettings,
     platform: state.platform,
     quickActions,
     quickEditorOpen,
@@ -703,8 +727,7 @@ export function ThemeApp({ definition }: { definition: ThemeDefinition }) {
     <AppContext.Provider value={value}>
       <div className="contents" data-composer-zoom={composerZoomed ? 'true' : undefined}>
         <Layout />
-        <SoundDialog />
-        <ThemeDialog />
+        <SettingsDialog />
         <QuickBarEditor />
         <Modal
           open={deleteId !== null}

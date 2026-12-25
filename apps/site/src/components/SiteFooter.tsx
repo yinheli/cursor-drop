@@ -14,6 +14,7 @@ export function SiteFooter({ variant }: { variant: 'home' | 'prompt' }) {
         <nav className="footer__links" aria-label={copy.footer.navAria}>
           <a href={homeHref('#demo')}>{copy.footer.demo}</a>
           <a href={homeHref('#themes')}>{copy.footer.themes}</a>
+          <a href={homeHref('#control')}>{copy.footer.control}</a>
           <a href={homeHref('#mini')}>{copy.footer.mini}</a>
           <a href={homeHref('#flow')}>{copy.footer.flow}</a>
           <a href={homeHref('#local')}>{copy.footer.local}</a>

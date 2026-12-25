@@ -24,10 +24,7 @@ mod macos_ffi {
         fn IsSecureEventInputEnabled() -> u8;
     }
 
-    /// Placeholder layout for the `kCFTypeDictionary{Key,Value}CallBacks` singletons: one
-    /// version word followed by five callback pointers, matching CoreFoundation's struct
-    /// layout. Only the static's address is ever passed to `CFDictionaryCreate`; Rust never
-    /// reads or builds these callbacks.
+    // Layout of CoreFoundation's static callback structs; only the address is passed through.
     #[repr(C)]
     struct CFTypeCallBacks {
         _version: std::ffi::c_long,
@@ -50,9 +47,7 @@ mod macos_ffi {
         fn CFRelease(cf: CFTypeRef);
     }
 
-    /// Ask TCC to register *this exact build* for Accessibility and show the system
-    /// permission prompt if needed. Without this, toggling a stale entry from an older
-    /// ad-hoc build does not grant the running binary.
+    // Register this exact build with TCC and show the prompt; stale entries from older builds do not match.
     pub(super) fn request_accessibility() -> bool {
         // SAFETY: the borrowed key/value and static callbacks outlive the call; `options` is
         // non-null here and released after use; allocation failure falls back to the
@@ -78,8 +73,6 @@ mod macos_ffi {
     }
 
     pub(super) fn paste_status() -> PasteStatus {
-        // These are plain, side-effect-free queries; AXIsProcessTrusted does not
-        // show a prompt (unlike AXIsProcessTrustedWithOptions with prompt=true).
         let accessibility_granted = unsafe { AXIsProcessTrusted() != 0 };
         let secure_input = unsafe { IsSecureEventInputEnabled() != 0 };
         PasteStatus {
@@ -107,11 +100,6 @@ pub(crate) fn platform_paste_status() -> PasteStatus {
     PasteStatus::default()
 }
 
-/// Whether this process owns the frontmost application / foreground window, or there is no
-/// foreground target at all (for example the lock screen, a UAC/Winlogon secure desktop, or a
-/// transition with no active window). Simulated paste must not fire into CursorDrop's own
-/// panel or blindly into nothing: that would report success while the text never reaches the
-/// user's target app.
 #[cfg(target_os = "macos")]
 pub(crate) fn frontmost_is_self_or_absent() -> bool {
     use objc2_app_kit::NSWorkspace;
@@ -261,7 +249,6 @@ fn spawn_detached(mut command: Command) -> Result<(), String> {
     let mut child = command
         .spawn()
         .map_err(|error| format!("Failed to open system window: {error}"))?;
-    // Reap the short-lived helper process off the caller thread.
     std::thread::spawn(move || {
         let _ = child.wait();
     });
@@ -300,8 +287,6 @@ pub(crate) fn open_path_in_file_manager(path: &Path) -> Result<(), String> {
 pub(crate) fn open_accessibility_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        // Register the current build with TCC (and show the native prompt) before opening
-        // the pane, so toggling an old build's stale entry cannot silently fail to match.
         let _ = macos_ffi::request_accessibility();
         let mut command = Command::new("open");
         command
@@ -317,5 +302,18 @@ pub(crate) fn open_accessibility_settings() -> Result<(), String> {
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         Err("Accessibility settings are not available on this platform".to_string())
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn macos_paste_status_ffi_returns() {
+        let status = platform_paste_status();
+        let _ = status.accessibility_granted;
+        let _ = status.secure_input;
+        let _ = frontmost_is_self_or_absent();
     }
 }

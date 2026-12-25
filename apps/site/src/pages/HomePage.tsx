@@ -8,6 +8,7 @@ import { WhySection } from '../components/WhySection';
 import { ImeSection } from '../components/ImeSection';
 import { CustomThemeSection } from '../components/CustomThemeSection';
 import { ThemesSection } from '../components/ThemesSection';
+import { ControlSection } from '../components/ControlSection';
 import { MiniSection } from '../components/MiniSection';
 import { FlowSection } from '../components/FlowSection';
 import { HonestSection } from '../components/HonestSection';
@@ -32,6 +33,7 @@ export function HomePage() {
         <ImeSection />
         <CustomThemeSection />
         <ThemesSection themes={siteContent.themes} defaultThemeId={siteContent.defaultThemeId} />
+        <ControlSection />
         <MiniSection />
         <FlowSection />
         <HonestSection />

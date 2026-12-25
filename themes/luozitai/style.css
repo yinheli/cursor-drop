@@ -180,9 +180,7 @@ body {
 }
 
 .readout-status > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .status-led {
@@ -1214,6 +1212,18 @@ body {
   --qb-suffix-bg: rgba(0, 0, 0, .22);
 }
 
+.send-tray .send-cluster {
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 8px;
+}
+
+.send-tray .send-cluster .count {
+  flex: none;
+  color: var(--qb-muted);
+  font-size: 10.5px;
+}
+
 .send-key {
   flex: 1 1 0;
   width: auto;
@@ -1270,3 +1280,116 @@ body {
 }
 
 
+
+.printout {
+  --control-deck-min: 280px;
+  --hc-tabs-height: 44px;
+  --ctrl-border-width: 1px;
+  --ctrl-line: rgba(255, 255, 255, .16);
+  --ctrl-line-strong: rgba(255, 255, 255, .3);
+  --ctrl-muted: var(--screen-muted);
+  --ctrl-ink: var(--screen-ink);
+  --ctrl-accent: var(--signal);
+  --ctrl-accent-strong: #ff9a70;
+  --ctrl-accent-glow: rgba(255, 106, 61, .5);
+  --ctrl-surface: #20231d;
+  --ctrl-pad-surface: linear-gradient(180deg, #22251f, #141712);
+  --ctrl-click-surface: linear-gradient(180deg, #24231d, #171813);
+  --ctrl-shadow: none;
+  --ctrl-active-border: rgba(255, 106, 61, .65);
+  --ctrl-active-border-soft: rgba(255, 106, 61, .45);
+  --ctrl-active-border-faint: rgba(255, 106, 61, .5);
+  --ctrl-active-shadow: inset 0 0 0 1px rgba(255, 106, 61, .2);
+  --ctrl-pad-active-shadow: inset 0 0 0 1px rgba(255, 106, 61, .14), inset 0 0 40px rgba(255, 106, 61, .06);
+  --ctrl-select-shadow: inset 0 0 0 1px rgba(255, 106, 61, .12), inset 0 0 34px rgba(255, 106, 61, .05);
+  --ctrl-radius: 10px;
+  --ctrl-control-radius: 8px;
+  --ctrl-wheel-width: 74px;
+  --ctrl-wheel-width-mobile: 70px;
+  --ctrl-wheel-width-narrow: 64px;
+  --ctrl-grid-dot: rgba(240, 236, 224, .16);
+  --ctrl-grid-opacity: .42;
+  --ctrl-grid-active-opacity: .58;
+  --ctrl-reticle: rgba(240, 236, 224, .045);
+  --ctrl-reticle-active: rgba(240, 236, 224, .08);
+  --ctrl-ring-border: rgba(240, 236, 224, .09);
+  --ctrl-ring-bg: rgba(0, 0, 0, .12);
+  --ctrl-ring-active: rgba(255, 106, 61, .3);
+  --ctrl-dot: rgba(255, 106, 61, .35);
+  --ctrl-dot-glow: rgba(255, 106, 61, .12);
+  --ctrl-dot-active: rgba(255, 106, 61, .55);
+  --ctrl-dot-active-glow: rgba(255, 106, 61, .2);
+  --ctrl-tick: rgba(240, 236, 224, .16);
+  --ctrl-tick-medium: rgba(240, 236, 224, .26);
+  --ctrl-tick-major: rgba(240, 236, 224, .4);
+  --ctrl-tick-active: rgba(240, 236, 224, .28);
+  --ctrl-tick-medium-active: rgba(240, 236, 224, .38);
+  --ctrl-tick-major-active: rgba(255, 106, 61, .75);
+  --ctrl-anchor-glow: rgba(255, 106, 61, .25);
+  --ctrl-anchor-glow-active: rgba(255, 106, 61, .5);
+  --ctrl-actions-bg: rgba(12, 14, 11, .78);
+  --ctrl-actions-border: rgba(255, 255, 255, .12);
+  --ctrl-actions-border-active: rgba(255, 106, 61, .4);
+  --ctrl-action-bg: rgba(38, 36, 29, .9);
+  --ctrl-action-active-bg: rgba(255, 106, 61, .12);
+  --ctrl-ripple: rgba(255, 106, 61, .45);
+  --ctrl-ripple-fade: rgba(255, 106, 61, .16);
+  --ctrl-arrow-hover: rgba(255, 106, 61, .08);
+  --ctrl-click-active-bg: rgba(255, 106, 61, .08);
+}
+
+.print-tabs {
+  margin-top: 2px;
+  gap: 4px;
+  padding: 3px;
+  align-self: flex-start;
+  border: 1px solid #0b0d0a;
+  border-radius: 12px;
+  background: #181b17;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, .78), 0 1px 0 rgba(255, 255, 255, .45);
+}
+
+.print-tabs .hc-tab {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--screen-muted);
+}
+
+.print-tabs .hc-tab:first-child {
+  padding-left: 12px;
+}
+
+.print-tabs .hc-tab:hover {
+  color: var(--screen-ink);
+}
+
+.print-tabs .hc-tab[aria-selected="true"] {
+  background: rgba(255, 106, 61, .12);
+  color: #ff9a70;
+}
+
+.print-tabs .hc-indicator {
+  display: none;
+}
+
+.print-history {
+  padding-top: 9px;
+}
+
+.print-control {
+  padding-top: 9px;
+}
+
+.printout .control-deck {
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #0b0d0a;
+  border-radius: 18px;
+  background: #181b17;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .82), 0 1px 0 rgba(255, 255, 255, .5);
+}

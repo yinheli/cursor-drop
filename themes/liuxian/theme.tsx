@@ -3,6 +3,7 @@ import { ComposerTextarea } from '../src/app/ComposerTextarea';
 import { Gate } from '../src/app/Gate';
 import { QuickBar } from '../src/app/QuickBar';
 import { ComposerTools } from '../src/app/ComposerTools';
+import { HistoryControlDock } from '../src/app/HistoryControlDock';
 import { TopbarControls } from '../src/app/TopbarControls';
 import { useApp } from '../src/app/context';
 import type { ThemeCopy, ThemeDefinition } from '../src/app/types';
@@ -91,7 +92,7 @@ const copy: Record<Language, ThemeCopy> = {
     idleText: '',
     idleTone: '',
     emptySend: '先写一句，再滑向电脑',
-    emptySendTone: '',
+    emptySendTone: 'fail',
     emptyHistoryLoading: '正在载入记录…',
     emptyHistory: '还没有落过字。写下第一句，它会轻轻滑到电脑。',
     emptyHistoryError: '读取记录失败',
@@ -111,7 +112,7 @@ const copy: Record<Language, ThemeCopy> = {
     idleText: '',
     idleTone: '',
     emptySend: 'Write something first, then glide it over',
-    emptySendTone: '',
+    emptySendTone: 'fail',
     emptyHistoryLoading: 'Loading history…',
     emptyHistory: 'Nothing dropped yet. Write your first line and watch it glide over.',
     emptyHistoryError: 'Failed to load history',
@@ -156,26 +157,36 @@ function Layout() {
           <Gate />
 
           <div className="app-body" data-auth hidden={!authorized}>
-            <section className="chat" aria-label={L.chatAria}>
-              <div
-                className="bubble-list"
-                id="history"
-                data-history
-                ref={historyRef}
-                onClick={onHistoryClick}
-              ></div>
-            </section>
+            <HistoryControlDock
+              className="chat stream-dock"
+              tabsClassName="hc-tabs stream-tabs"
+              tabClassName="hc-tab"
+              indicatorClassName="hc-indicator"
+              panelsClassName="hc-panels"
+              historyPanelClassName="hc-history-panel stream-history"
+              controlPanelClassName="hc-control-panel stream-control"
+              history={
+                <div
+                  className="bubble-list"
+                  id="history"
+                  data-history
+                  ref={historyRef}
+                  onClick={onHistoryClick}
+                ></div>
+              }
+            />
 
-            <p
-              className="notice"
-              role="status"
-              aria-live="polite"
-              data-notice
-              data-empty={notice.text ? undefined : ''}
-              data-tone={notice.tone}
-            >
-              {notice.text}
-            </p>
+            {notice.text && notice.tone === 'fail' ? (
+              <p
+                className="notice"
+                role="status"
+                aria-live="polite"
+                data-notice
+                data-tone={notice.tone}
+              >
+                {notice.text}
+              </p>
+            ) : null}
 
             <QuickBar />
             <section className="dock" aria-label={L.dockAria}>

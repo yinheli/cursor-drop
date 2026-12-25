@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use super::paste::PasteFailure;
+use super::action::{ActionError, ActionFailure};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Modifiers {
@@ -62,6 +62,26 @@ impl KeyId {
     }
 }
 
+pub(crate) fn copy_chord() -> KeyChord {
+    KeyChord {
+        key: KeyId::Letter(b'c'),
+        modifiers: Modifiers {
+            primary: true,
+            ..Modifiers::default()
+        },
+    }
+}
+
+pub(crate) fn paste_chord() -> KeyChord {
+    KeyChord {
+        key: KeyId::Letter(b'v'),
+        modifiers: Modifiers {
+            primary: true,
+            ..Modifiers::default()
+        },
+    }
+}
+
 impl KeyChord {
     pub(crate) fn parse(map: &Map<String, Value>) -> Result<Self, &'static str> {
         for field in map.keys() {
@@ -114,17 +134,17 @@ impl KeyChord {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-pub(crate) fn simulate_key_chord(chord: &KeyChord) -> Result<(), PasteFailure> {
+pub(crate) fn simulate_key_chord(chord: &KeyChord) -> Result<(), ActionFailure> {
     use enigo::{Direction, Enigo, Key, Keyboard, Settings};
 
     let Some(code) = key_code(chord.key) else {
-        return Err(PasteFailure::new("key_failed"));
+        return Err(ActionFailure::new(ActionError::KeyFailed));
     };
     let mut enigo = match Enigo::new(&Settings::default()) {
         Ok(enigo) => enigo,
         Err(error) => {
             tracing::warn!("failed to initialize input simulation for key combo: {error}");
-            return Err(PasteFailure::new("key_failed"));
+            return Err(ActionFailure::new(ActionError::KeyFailed));
         }
     };
 
@@ -138,7 +158,7 @@ pub(crate) fn simulate_key_chord(chord: &KeyChord) -> Result<(), PasteFailure> {
                 for held in pressed.iter().rev() {
                     let _ = enigo.key(*held, Direction::Release);
                 }
-                return Err(PasteFailure::new("key_failed"));
+                return Err(ActionFailure::new(ActionError::KeyFailed));
             }
         }
     }
@@ -157,18 +177,18 @@ pub(crate) fn simulate_key_chord(chord: &KeyChord) -> Result<(), PasteFailure> {
         (Ok(()), None) => Ok(()),
         (Err(error), _) => {
             tracing::warn!("failed to simulate key chord: {error}");
-            Err(PasteFailure::new("key_failed"))
+            Err(ActionFailure::new(ActionError::KeyFailed))
         }
         (Ok(()), Some(error)) => {
             tracing::warn!("failed to release modifier key: {error}");
-            Err(PasteFailure::new("key_failed"))
+            Err(ActionFailure::new(ActionError::KeyFailed))
         }
     }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub(crate) fn simulate_key_chord(_chord: &KeyChord) -> Result<(), PasteFailure> {
-    Err(PasteFailure::new("key_failed"))
+pub(crate) fn simulate_key_chord(_chord: &KeyChord) -> Result<(), ActionFailure> {
+    Err(ActionFailure::new(ActionError::KeyFailed))
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]

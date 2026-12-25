@@ -10,7 +10,7 @@ import type {
   KeyChordPayload,
 } from '../core/client';
 import type { QuickAction, TemplateQuickAction } from '../core/quickActions';
-import { ui, type Language, type UiMessages } from '../i18n';
+import type { Language, UiMessages } from '../i18n';
 import type { ThemeCopy, ThemeDefinition } from './types';
 
 export interface NoticeState {
@@ -43,13 +43,12 @@ export interface AppContextValue {
   submit(): void;
   historyRef: RefObject<HTMLDivElement | null>;
   onHistoryClick(event: ReactMouseEvent<HTMLElement>): void;
+  refreshHistory(): void;
+  reportControlError(code: string | null, detail?: string | null): void;
   lastEvent: ThemeEvent;
-  soundOpen: boolean;
-  themeOpen: boolean;
-  openSound(): void;
-  closeSound(): void;
-  openTheme(): void;
-  closeTheme(): void;
+  settingsOpen: boolean;
+  openSettings(): void;
+  closeSettings(): void;
   platform: HostPlatform;
   quickActions: QuickAction[];
   quickEditorOpen: boolean;
@@ -78,11 +77,3 @@ export function themeName(
     : theme.nameZh || theme.nameEn || theme.id;
 }
 
-export function themeOpenLabel(state: ClientState, lang: Language): string {
-  let label = ui[lang].topbar.themeSwitchAria;
-  if (state.themesStatus === 'ready') {
-    const current = state.themes.find((theme) => theme.id === state.selectedTheme);
-    if (current) label = ui[lang].topbar.themeSwitchCurrentAria(themeName(current, lang));
-  }
-  return label;
-}

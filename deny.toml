@@ -113,6 +113,17 @@ skip = [
     { crate = "windows-sys@0.52.0", reason = "pulled by winit 0.30.13 (cpui 0.4.3)" },
     { crate = "windows-sys@0.59.0", reason = "pulled by cpui 0.4.3 / cpui-render 0.4.3 (pinned)" },
     { crate = "windows-sys@0.61.2", reason = "pulled by arboard 3.7.0, if-addrs, mio, socket2, softbuffer, winapi-util" },
+    # Local control WebSocket: pinned axum 0.8.9 (ws feature) -> tokio-tungstenite 0.29,
+    # which still uses the 0.9 rand generation and 0.10 digest family alongside our
+    # direct rand 0.10.5 / sha2 0.11 stack.
+    { crate = "base64@0.22.1", reason = "pulled by axum 0.8.9; direct base64 is 0.23.1" },
+    { crate = "block-buffer@0.10.4", reason = "axum ws -> sha1 0.10.7 / digest 0.10.7; sha2 0.11 uses 0.12" },
+    { crate = "cpufeatures@0.2.17", reason = "axum ws -> sha1 0.10.7; rand 0.10 / sha2 0.11 use 0.3" },
+    { crate = "crypto-common@0.1.7", reason = "axum ws -> digest 0.10.7; sha2 0.11 uses crypto-common 0.2" },
+    { crate = "digest@0.10.7", reason = "axum ws -> sha1 0.10.7; sha2 0.11 uses digest 0.11" },
+    { crate = "getrandom@0.3.4", reason = "tungstenite 0.29 -> rand 0.9.5; direct rand 0.10 uses getrandom 0.4" },
+    { crate = "rand@0.9.5", reason = "tungstenite 0.29 via axum 0.8.9 ws; direct rand is 0.10.5" },
+    { crate = "rand_core@0.9.5", reason = "companion of rand 0.9.5 via tungstenite 0.29" },
     # Cross-platform build/compression leftovers (syn is build-time only, never shipped)
     { crate = "miniz_oxide@0.8.9", reason = "Windows-only: arboard 3.7.0 -> image 0.25.10 -> png 0.18.1; cpui-render uses 0.9" },
     { crate = "syn@2.0.119", reason = "build-time only: rust-embed-impl 8.14.0 and windows 0.61 derive crates" },

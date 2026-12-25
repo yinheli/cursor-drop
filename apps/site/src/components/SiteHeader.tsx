@@ -7,6 +7,7 @@ const HOME_LINKS = [
   ['#ime', 'ime'],
   ['#custom', 'custom'],
   ['#themes', 'themes'],
+  ['#control', 'control'],
   ['#mini', 'mini'],
   ['#flow', 'flow'],
   ['#local', 'local'],
@@ -17,6 +18,7 @@ const PROMPT_LINKS = [
   ['./#why', 'why'],
   ['./#ime', 'ime'],
   ['./#themes', 'themes'],
+  ['./#control', 'control'],
   ['./prompt.html', 'prompt'],
 ] as const;
 

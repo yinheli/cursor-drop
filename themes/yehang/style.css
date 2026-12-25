@@ -125,7 +125,7 @@ body {
 
 .compose {
   flex: none;
-  padding: 16px 0 11px;
+  padding: 12px 0 11px;
   border-bottom: 1px solid var(--line);
   transition: border-color .18s ease, box-shadow .18s ease;
 }
@@ -193,14 +193,14 @@ body {
 
 .send {
   flex: none;
-  width: 34px;
-  height: 28px;
-  min-height: 28px;
+  width: 40px;
+  height: 34px;
+  min-height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--mint);
   color: var(--mint-ink);
   transition: transform .14s cubic-bezier(.2, .8, .2, 1), background-color .16s ease, opacity .16s ease;
@@ -726,7 +726,7 @@ body {
   }
 
   .compose {
-    padding: 14px 0 10px;
+    padding: 10px 0 10px;
   }
 
   #composer {
@@ -1047,7 +1047,7 @@ body {
 }
 
 .compose .quickbar-wrap {
-  margin: 6px 0 0;
+  margin: 2px 0 0;
 }
 
 /* Full-screen composer zoom */
@@ -1068,6 +1068,7 @@ body {
 .contents[data-composer-zoom="true"] .compose-head,
 .contents[data-composer-zoom="true"] .compose .quickbar-wrap,
 .contents[data-composer-zoom="true"] .result-line,
+.contents[data-composer-zoom="true"] .dock,
 .contents[data-composer-zoom="true"] .log {
   display: none;
 }
@@ -1100,3 +1101,127 @@ body {
 }
 
 
+
+
+.dock {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.dock-tabs {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
+  margin-top: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.dock-tab {
+  position: relative;
+  flex: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 10px;
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: .06em;
+  color: var(--muted);
+  transition: color .16s ease;
+}
+
+.dock-tab:first-child {
+  padding-left: 0;
+}
+
+.dock-tab:hover {
+  color: var(--ink);
+}
+
+.dock-tab[aria-selected="true"] {
+  color: var(--ink);
+}
+
+.dock-tab:focus-visible {
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+
+.tab-indicator {
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: var(--ind-w, 30px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--mint);
+  box-shadow: 0 0 12px rgba(159, 227, 189, .38);
+  pointer-events: none;
+  transform: translateX(var(--ind-x, 0px));
+  transition: transform .24s cubic-bezier(.2, .8, .2, 1), width .24s cubic-bezier(.2, .8, .2, 1);
+}
+
+.dock-panels {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.tab-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: panel-in .18s ease-out both;
+}
+
+.tab-panel[hidden] {
+  display: none !important;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.history-panel {
+  padding-top: 2px;
+}
+
+.history-panel .log-list {
+  padding-top: 4px;
+}
+
+.history-panel .log-list .v-spacer + .log-item {
+  border-top-color: transparent;
+}
+
+.control-panel {
+  padding-top: 0;
+}
+
+.dock {
+  --hc-tabs-height: 54px;
+}
+
+@media (max-width: 860px) {
+  :root {
+    --control-deck-min: 300px;
+  }
+
+  .dock-tabs {
+    margin-top: 3px;
+  }
+}

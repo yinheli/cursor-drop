@@ -66,7 +66,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 14px;
-  height: 58px;
+  height: 50px;
   padding: 0 4px;
 }
 
@@ -375,6 +375,7 @@ body {
   font-weight: 500;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .dock-row {
@@ -738,7 +739,7 @@ body {
   }
 
   .topbar {
-    height: 52px;
+    height: 46px;
     padding: 0 4px;
   }
 
@@ -1133,4 +1134,95 @@ body {
   min-height: 0;
   height: auto;
   padding: 10px 4px 8px 3px;
+}
+
+.stream-dock {
+  --control-deck-min: 235px;
+  --hc-tabs-height: 40px;
+  --ctrl-border-width: 1px;
+  --ctrl-line: rgba(22, 49, 47, .13);
+  --ctrl-line-strong: rgba(22, 49, 47, .24);
+  --ctrl-muted: var(--muted);
+  --ctrl-ink: var(--ink);
+  --ctrl-accent: var(--teal);
+  --ctrl-accent-strong: var(--teal-deep);
+  --ctrl-accent-glow: rgba(30, 111, 103, .32);
+  --ctrl-surface: rgba(255, 255, 255, .66);
+  --ctrl-pad-surface: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(239, 248, 245, .74));
+  --ctrl-click-surface: rgba(255, 255, 255, .72);
+  --ctrl-shadow: 0 12px 26px -22px rgba(15, 60, 55, .46);
+  --ctrl-active-border: var(--teal);
+  --ctrl-active-border-soft: rgba(30, 111, 103, .45);
+  --ctrl-active-border-faint: rgba(30, 111, 103, .45);
+  --ctrl-active-shadow: 0 12px 26px -22px rgba(15, 60, 55, .46), 0 0 0 2px rgba(30, 111, 103, .12);
+  --ctrl-pad-active-shadow: 0 12px 26px -22px rgba(15, 60, 55, .46), inset 0 0 0 1px rgba(30, 111, 103, .1), inset 0 0 38px rgba(30, 111, 103, .06);
+  --ctrl-select-shadow: 0 12px 26px -22px rgba(15, 60, 55, .46), inset 0 0 0 1px rgba(30, 111, 103, .08), inset 0 0 30px rgba(30, 111, 103, .04);
+  --ctrl-radius: 20px;
+  --ctrl-control-radius: 14px;
+  --ctrl-wheel-width: 78px;
+  --ctrl-wheel-width-mobile: 74px;
+  --ctrl-wheel-width-narrow: 68px;
+  --ctrl-grid-dot: rgba(22, 49, 47, .17);
+  --ctrl-grid-opacity: .42;
+  --ctrl-grid-active-opacity: .56;
+  --ctrl-reticle: rgba(22, 49, 47, .055);
+  --ctrl-reticle-active: rgba(22, 49, 47, .09);
+  --ctrl-ring-border: rgba(22, 49, 47, .1);
+  --ctrl-ring-bg: rgba(255, 255, 255, .18);
+  --ctrl-ring-active: rgba(30, 111, 103, .32);
+  --ctrl-dot: rgba(30, 111, 103, .32);
+  --ctrl-dot-glow: rgba(30, 111, 103, .1);
+  --ctrl-dot-active: rgba(30, 111, 103, .5);
+  --ctrl-dot-active-glow: rgba(30, 111, 103, .16);
+  --ctrl-tick: rgba(22, 49, 47, .18);
+  --ctrl-tick-medium: rgba(22, 49, 47, .25);
+  --ctrl-tick-major: rgba(22, 49, 47, .36);
+  --ctrl-tick-active: rgba(22, 49, 47, .28);
+  --ctrl-tick-medium-active: rgba(22, 49, 47, .38);
+  --ctrl-tick-major-active: rgba(30, 111, 103, .62);
+  --ctrl-anchor-glow: rgba(30, 111, 103, .22);
+  --ctrl-anchor-glow-active: rgba(30, 111, 103, .42);
+  --ctrl-actions-bg: rgba(255, 255, 255, .7);
+  --ctrl-actions-border: rgba(22, 49, 47, .12);
+  --ctrl-actions-border-active: rgba(30, 111, 103, .35);
+  --ctrl-action-bg: rgba(255, 255, 255, .76);
+  --ctrl-action-active-bg: rgba(30, 111, 103, .1);
+  --ctrl-ripple: rgba(30, 111, 103, .42);
+  --ctrl-ripple-fade: rgba(30, 111, 103, .16);
+  --ctrl-arrow-hover: rgba(30, 111, 103, .07);
+  --ctrl-click-active-bg: rgba(30, 111, 103, .08);
+}
+
+.stream-tabs {
+  margin: 0 4px;
+  gap: 16px;
+  border-bottom: 1px solid rgba(22, 49, 47, .12);
+}
+
+.stream-tabs .hc-tab {
+  min-height: 36px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  letter-spacing: .05em;
+}
+
+.stream-tabs .hc-tab:first-child {
+  padding-left: 2px;
+}
+
+.stream-tabs .hc-tab[aria-selected="true"] {
+  color: var(--teal-deep);
+}
+
+.stream-tabs .hc-indicator {
+  background: var(--teal);
+  box-shadow: 0 0 10px rgba(30, 111, 103, .3);
+}
+
+.stream-history {
+  padding-top: 2px;
+}
+
+.stream-dock .control-deck {
+  padding: 8px 0;
 }

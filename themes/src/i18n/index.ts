@@ -235,13 +235,18 @@ export interface UiMessages {
   skipToInput: string;
   charUnit: string;
   topbar: {
-    sound: string;
-    soundOn: string;
-    soundOff: string;
-    soundSettingsAria(on: boolean): string;
-    theme: string;
-    themeSwitchAria: string;
-    themeSwitchCurrentAria(name: string): string;
+    settingsAria: string;
+  };
+  settings: {
+    kicker: string;
+    title: string;
+    closeAria: string;
+    desc: string;
+    controlTitle: string;
+    controlHint: string;
+    controlGroupAria: string;
+    wheelLeft: string;
+    wheelRight: string;
   };
   suffix: {
     label: string;
@@ -313,7 +318,6 @@ export interface UiMessages {
   sound: {
     kicker: string;
     title: string;
-    closeAria: string;
     switchLabel: string;
     switchState(on: boolean): string;
     switchAria: string;
@@ -327,7 +331,6 @@ export interface UiMessages {
   themeDialog: {
     kicker: string;
     title: string;
-    closeAria: string;
     desc: string;
     foot: string;
     groupAria: string;
@@ -347,6 +350,28 @@ export interface UiMessages {
     groupAria: string;
     quickSwitch: string;
   };
+  control: {
+    tabsAria: string;
+    historyTab: string;
+    controlTab: string;
+    wheelAria: string;
+    wheelUpAria: string;
+    wheelDownAria: string;
+    wheelLaneAria: string;
+    padAria: string;
+    clickGroupAria: string;
+    leftClick: string;
+    rightClick: string;
+    leftClickAria: string;
+    rightClickAria: string;
+    selectionGroupAria: string;
+    copy: string;
+    copyAria: string;
+    cancelSelection: string;
+    cancelSelectionAria: string;
+    paste: string;
+    pasteAria: string;
+  };
   history: {
     loadingMore: string;
     loadOlder: string;
@@ -365,13 +390,18 @@ export const ui: Record<Language, UiMessages> = {
     skipToInput: '跳到输入框',
     charUnit: '字',
     topbar: {
-      sound: '音效',
-      soundOn: '音效 开',
-      soundOff: '音效 关',
-      soundSettingsAria: (on) => '音效设置，当前' + (on ? '开启' : '关闭'),
-      theme: '主题',
-      themeSwitchAria: '切换手机端主题',
-      themeSwitchCurrentAria: (name) => '切换手机端主题，当前为' + name,
+      settingsAria: '打开设置',
+    },
+    settings: {
+      kicker: '本机',
+      title: '设置',
+      closeAria: '关闭设置',
+      desc: '声音、主题、控制页布局和界面语言都在这里调整。',
+      controlTitle: '控制页布局',
+      controlHint: '默认滚轮在左',
+      controlGroupAria: '控制页滚轮位置',
+      wheelLeft: '滚轮在左',
+      wheelRight: '滚轮在右',
     },
     suffix: {
       label: '附加',
@@ -443,7 +473,6 @@ export const ui: Record<Language, UiMessages> = {
     sound: {
       kicker: '声音',
       title: '操作音效',
-      closeAria: '关闭音效设置',
       switchLabel: '提示音',
       switchState: (on) => (on ? '已开启' : '已关闭'),
       switchAria: '操作音效',
@@ -457,7 +486,6 @@ export const ui: Record<Language, UiMessages> = {
     themeDialog: {
       kicker: '外观',
       title: '手机端主题',
-      closeAria: '关闭主题设置',
       desc: '点选即应用，主题会同步保存在电脑上。',
       foot: '切换后重载主题；草稿保留，无需重新扫码。',
       groupAria: '可用主题',
@@ -487,6 +515,29 @@ export const ui: Record<Language, UiMessages> = {
       groupAria: '界面语言',
       quickSwitch: '切换到英文',
     },
+    control: {
+      tabsAria: '历史消息与控制',
+      historyTab: '历史消息',
+      controlTab: '控制',
+      wheelAria: '鼠标滚轮',
+      wheelUpAria: '向上滚动一格',
+      wheelDownAria: '向下滚动一格',
+      wheelLaneAria: '滚轮区域，上下滑动',
+      padAria:
+        '触控板，用一根手指滑动移动电脑指针，轻点左键，两指轻点右键，长按后拖动可按住左键拖选',
+      clickGroupAria: '鼠标按键',
+      leftClick: '左键',
+      rightClick: '右键',
+      leftClickAria: '鼠标左键',
+      rightClickAria: '鼠标右键',
+      selectionGroupAria: '选区操作',
+      copy: '复制',
+      copyAria: '复制到电脑剪贴板',
+      cancelSelection: '取消',
+      cancelSelectionAria: '松开左键并退出拖选',
+      paste: '粘贴',
+      pasteAria: '粘贴电脑剪贴板内容',
+    },
     history: {
       loadingMore: '正在加载…',
       loadOlder: '加载更早',
@@ -503,13 +554,18 @@ export const ui: Record<Language, UiMessages> = {
     skipToInput: 'Skip to input',
     charUnit: 'chars',
     topbar: {
-      sound: 'Sound',
-      soundOn: 'Sound',
-      soundOff: 'Sound',
-      soundSettingsAria: (on) => 'Sound settings, currently ' + (on ? 'on' : 'off'),
-      theme: 'Theme',
-      themeSwitchAria: 'Switch phone theme',
-      themeSwitchCurrentAria: (name) => 'Switch phone theme, currently ' + name,
+      settingsAria: 'Open settings',
+    },
+    settings: {
+      kicker: 'This device',
+      title: 'Settings',
+      closeAria: 'Close settings',
+      desc: 'Sound, theme, control layout, and language live here.',
+      controlTitle: 'Control layout',
+      controlHint: 'Wheel on the left by default',
+      controlGroupAria: 'Control wheel side',
+      wheelLeft: 'Wheel left',
+      wheelRight: 'Wheel right',
     },
     suffix: {
       label: 'After',
@@ -581,7 +637,6 @@ export const ui: Record<Language, UiMessages> = {
     sound: {
       kicker: 'Sound',
       title: 'Sound effects',
-      closeAria: 'Close sound settings',
       switchLabel: 'Cues',
       switchState: (on) => (on ? 'On' : 'Off'),
       switchAria: 'Sound effects',
@@ -595,7 +650,6 @@ export const ui: Record<Language, UiMessages> = {
     themeDialog: {
       kicker: 'Appearance',
       title: 'Phone theme',
-      closeAria: 'Close theme settings',
       desc: 'Select to apply; the theme is synced to your computer.',
       foot: 'Switching reloads the theme; your draft is kept and no re-scan is needed.',
       groupAria: 'Available themes',
@@ -624,6 +678,29 @@ export const ui: Record<Language, UiMessages> = {
       hint: 'Saved on this device',
       groupAria: 'Interface language',
       quickSwitch: 'Switch to Chinese',
+    },
+    control: {
+      tabsAria: 'History and control',
+      historyTab: 'History',
+      controlTab: 'Control',
+      wheelAria: 'Mouse wheel',
+      wheelUpAria: 'Scroll up one step',
+      wheelDownAria: 'Scroll down one step',
+      wheelLaneAria: 'Wheel area, drag up or down',
+      padAria:
+        'Touchpad; drag with one finger to move the computer pointer, tap to left-click, two-finger tap to right-click, press and hold then drag to select with the left button held',
+      clickGroupAria: 'Mouse buttons',
+      leftClick: 'Left',
+      rightClick: 'Right',
+      leftClickAria: 'Left click',
+      rightClickAria: 'Right click',
+      selectionGroupAria: 'Selection actions',
+      copy: 'Copy',
+      copyAria: 'Copy to computer clipboard',
+      cancelSelection: 'Cancel',
+      cancelSelectionAria: 'Release the left button and exit drag selection',
+      paste: 'Paste',
+      pasteAria: 'Paste computer clipboard contents',
     },
     history: {
       loadingMore: 'Loading…',
@@ -668,6 +745,8 @@ const ERRORS: Record<Language, Record<string, string>> = {
     clipboard_write: '写入电脑剪贴板失败',
     paste_failed: '模拟粘贴失败',
     key_failed: '模拟按键失败，请检查电脑的辅助功能权限',
+    mouse_failed: '模拟鼠标操作失败，请检查电脑的辅助功能权限',
+    too_many_connections: '控制连接太多，请关闭多余的页面后重试',
     enter_failed: '文字已粘贴，但附加按键失败，请在电脑上手动操作',
     target_not_focused: '电脑上的落字面板仍在前台，请先切回要落字的窗口',
     internal: '电脑端内部错误',
@@ -685,6 +764,8 @@ const ERRORS: Record<Language, Record<string, string>> = {
     clipboard_write: 'Failed to write to the computer clipboard',
     paste_failed: 'Failed to simulate paste',
     key_failed: 'Failed to simulate the key press; check Accessibility permission on the computer',
+    mouse_failed: 'Failed to simulate mouse input; check Accessibility permission on the computer',
+    too_many_connections: 'Too many control connections; close extra tabs and try again',
     enter_failed: 'Text pasted, but the follow-up key failed; press it on the computer',
     target_not_focused: 'The drop panel is still in front on the computer; switch back to the target window first',
     internal: 'Internal computer-side error',

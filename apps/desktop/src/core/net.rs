@@ -1,8 +1,3 @@
-//! LAN interface discovery for QR/address display.
-//!
-//! Selecting an interface only affects what the UI derives (QR/address); the
-//! HTTP server always listens on `0.0.0.0`.
-
 use std::net::Ipv4Addr;
 
 use if_addrs::{IfAddr, Interface};
@@ -110,9 +105,6 @@ pub(crate) fn scan_interfaces() -> Vec<NetInterface> {
     collect_from(&raw, true)
 }
 
-/// Names used by virtual adapters (Hyper-V/WSL `vEthernet`, VPN tunnels, VM host-only adapters,
-/// container bridges). They are still listed so a user can pick one deliberately, but the
-/// default QR address should prefer a real Wi-Fi or Ethernet adapter when one exists.
 pub(crate) fn is_likely_virtual(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     [
@@ -142,8 +134,6 @@ pub(crate) fn is_likely_virtual(name: &str) -> bool {
 }
 
 pub(crate) fn preferred_interface(interfaces: &[NetInterface]) -> Option<&NetInterface> {
-    // Prefer physical Wi-Fi/Wired adapters over virtual ones and hotspots/others, then use
-    // stable name/IP ordering.
     interfaces.iter().min_by_key(|iface| {
         let virtual_rank = u8::from(is_likely_virtual(&iface.name));
         let rank = match iface.kind {
@@ -160,4 +150,62 @@ pub(crate) fn preferred_interface(interfaces: &[NetInterface]) -> Option<&NetInt
             iface.ip.octets(),
         )
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::{InterfaceKind, NetInterface};
+
+    #[test]
+    fn interface_kinds_are_inferred_from_names() {
+        let en0_kind = if cfg!(target_os = "macos") {
+            InterfaceKind::Wifi
+        } else {
+            InterfaceKind::Wired
+        };
+        assert_eq!(infer_kind("en0"), en0_kind);
+        assert_eq!(infer_kind("Wi-Fi"), InterfaceKind::Wifi);
+        assert_eq!(infer_kind("Ethernet 2"), InterfaceKind::Wired);
+        assert_eq!(infer_kind("bridge100"), InterfaceKind::Hotspot);
+        assert_eq!(infer_kind("wlan0"), InterfaceKind::Wifi);
+    }
+
+    #[test]
+    fn preferred_interface_deprioritizes_virtual_adapters() {
+        let iface = |name: &str, ip: &str, kind: InterfaceKind| NetInterface {
+            id: format!("{name}@{ip}"),
+            name: name.to_string(),
+            kind,
+            ip: ip.parse().unwrap(),
+        };
+        let all = vec![
+            iface("vEthernet (WSL)", "172.20.0.1", InterfaceKind::Wired),
+            iface("Tailscale", "100.64.0.2", InterfaceKind::Other),
+            iface(
+                "Local Area Connection* 10",
+                "192.168.137.1",
+                InterfaceKind::Hotspot,
+            ),
+            iface("Wi-Fi", "192.168.31.24", InterfaceKind::Wifi),
+        ];
+        assert_eq!(preferred_interface(&all).unwrap().name, "Wi-Fi");
+        let wired = vec![
+            iface(
+                "vEthernet (Default Switch)",
+                "172.24.0.1",
+                InterfaceKind::Wired,
+            ),
+            iface("Ethernet", "10.0.0.5", InterfaceKind::Wired),
+        ];
+        assert_eq!(preferred_interface(&wired).unwrap().name, "Ethernet");
+        assert_eq!(
+            preferred_interface(&wired[..1]).unwrap().name,
+            "vEthernet (Default Switch)"
+        );
+        assert!(is_likely_virtual("vEthernet (Default Switch)"));
+        assert!(is_likely_virtual("WireGuard Tunnel"));
+        assert!(!is_likely_virtual("Ethernet 2"));
+        assert!(!is_likely_virtual("Wi-Fi"));
+    }
 }

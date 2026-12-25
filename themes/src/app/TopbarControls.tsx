@@ -1,4 +1,4 @@
-import { themeOpenLabel, useApp } from './context';
+import { useApp } from './context';
 
 interface TopbarControlsProps {
   actionsClassName: string;
@@ -11,20 +11,18 @@ export function TopbarControls({
   buttonClassName,
   iconSize = 17,
 }: TopbarControlsProps) {
-  const { state, lang, t, setLanguage, openSound, openTheme } = useApp();
-  const soundOn = state.sound.on;
-  const soundLabel = soundOn ? t.topbar.soundOn : t.topbar.soundOff;
+  const { lang, t, setLanguage, openSettings } = useApp();
 
   return (
     <div className={actionsClassName}>
       <button
-        className={buttonClassName}
+        className={`${buttonClassName} settings-btn`}
         type="button"
-        data-sound-open
-        data-sound-on={soundOn ? 'true' : 'false'}
+        data-settings-open
         aria-haspopup="dialog"
-        aria-label={t.topbar.soundSettingsAria(soundOn)}
-        onClick={openSound}
+        aria-label={t.topbar.settingsAria}
+        title={t.topbar.settingsAria}
+        onClick={openSettings}
       >
         <svg
           viewBox="0 0 24 24"
@@ -32,52 +30,14 @@ export function TopbarControls({
           height={iconSize}
           fill="none"
           stroke="currentColor"
-          strokeWidth="1.7"
+          strokeWidth="1.65"
           strokeLinecap="round"
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <path d="M4 9.5h3.2L12 6.2v11.6L7.2 14.5H4z" />
-          {soundOn ? (
-            <>
-              <path d="M15.4 9.3a3.8 3.8 0 0 1 0 5.4" />
-              <path d="M18 7a7.1 7.1 0 0 1 0 10" />
-            </>
-          ) : (
-            <>
-              <path d="M15.5 9.5l5 5" />
-              <path d="M20.5 9.5l-5 5" />
-            </>
-          )}
+          <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+          <circle cx="12" cy="12" r="3" />
         </svg>
-        <span data-sound-label>{soundLabel}</span>
-      </button>
-      <button
-        className={`${buttonClassName} theme-btn`}
-        type="button"
-        data-theme-open
-        aria-haspopup="dialog"
-        aria-label={themeOpenLabel(state, lang)}
-        onClick={openTheme}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width={iconSize}
-          height={iconSize}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="8.4" />
-          <circle cx="8.7" cy="10.2" r="1.05" fill="currentColor" stroke="none" />
-          <circle cx="12" cy="8.1" r="1.05" fill="currentColor" stroke="none" />
-          <circle cx="15.3" cy="10.2" r="1.05" fill="currentColor" stroke="none" />
-          <path d="M12 20.4c1.4 0 2.4-1 2.4-2.2 0-1.4-1.3-1.7-2.4-1.7-.9 0-1.5-.6-1.5-1.4 0-1.1 1-1.6 2.2-1.6" />
-        </svg>
-        <span>{t.topbar.theme}</span>
       </button>
       <button
         className={`${buttonClassName} lang-toggle`}

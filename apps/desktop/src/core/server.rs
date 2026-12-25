@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
@@ -7,11 +6,10 @@ use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::Router;
-use axum::body::{Body, Bytes};
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{ConnectInfo, Path, Request, State};
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
-use axum::middleware::{self, Next};
+use axum::extract::{ConnectInfo, Path, State};
+use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::middleware;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post};
 use axum::serve::{Listener, ListenerExt};
@@ -20,23 +18,21 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Runtime;
 use tokio::task::JoinHandle;
 
+use super::action::failure_message;
+use super::assets;
 use super::config;
+use super::devices;
 use super::history::MessageRecord;
+use super::http::json_error;
+use super::input_session;
 use super::keys;
 use super::paste::PasteSuffix;
-use super::themes;
+use super::web;
 use super::{
-    Inner, Lang, Notice, PendingRequest, ResolvedOutcome, ResolvedPair, ct_eq, lock_notices,
-    lock_state, persist_config, platform_name, refresh_themes_inner, select_theme_inner, wake,
+    Inner, Lang, ResolvedOutcome, ResolvedPair, lock_state, platform_name, refresh_themes_inner,
+    select_theme_inner, wake,
 };
 
-const LAST_SEEN_PERSIST_INTERVAL_MS: u64 = 2 * 60 * 60 * 1000;
-const MAX_PENDING_REQUESTS: usize = 32;
-pub(crate) const THEME_CSP: &str = "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
-
-/// Only loopback, RFC1918 private networks, link-local, and CGNAT (`100.64.0.0/10`, used by
-/// Tailscale and similar overlays) are allowed to reach the LAN listener. Everything else is
-/// dropped at the TCP accept layer without an HTTP response.
 pub(crate) fn is_lan_or_loopback(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(ip) => {
@@ -66,8 +62,6 @@ impl ServerHandle {
         self.task.abort();
     }
 
-    /// Aborts the serving task and waits briefly for the listening socket to
-    /// be dropped so the old port is immediately reusable.
     pub(crate) fn stop(self) {
         self.task.abort();
         let _ = self.released.recv_timeout(Duration::from_secs(1));
@@ -90,7 +84,6 @@ impl NotifyListener {
 
 impl Drop for NotifyListener {
     fn drop(&mut self) {
-        // Explicitly close the socket before notifying waiters.
         drop(self.inner.take());
         if let Some(tx) = self.release.take() {
             let _ = tx.send(());
@@ -150,9 +143,7 @@ pub(crate) fn start(inner: &Arc<Inner>, runtime: &Runtime, port: u16) -> io::Res
     let (release_tx, released) = mpsc::channel::<()>();
 
     let task = runtime.spawn(async move {
-        // `tap_io` is load-bearing, not decoration: axum only implements the `Connected`
-        // trait (required for `ConnectInfo<SocketAddr>` peer addresses) for its `TapIo`
-        // listener wrapper, never for bare custom `Listener` impls. The closure stays empty.
+        // axum only implements `Connected` (needed for `ConnectInfo`) for `TapIo` listeners.
         let listener = NotifyListener::new(listener, release_tx).tap_io(|_| {});
         let result = axum::serve(
             listener,
@@ -169,124 +160,25 @@ pub(crate) fn start(inner: &Arc<Inner>, runtime: &Runtime, port: u16) -> io::Res
 
 fn build_router(inner: Arc<Inner>) -> Router {
     Router::new()
-        .route("/", get(root_handler))
+        .route("/", get(web::root_handler))
         .route("/api/pair/request", post(pair_request))
         .route("/api/pair/status", get(pair_status))
         .route("/api/session", get(session_handler))
         .route("/api/messages", get(list_messages).post(send_message))
         .route("/api/messages/{id}", delete(delete_message))
         .route("/api/keys", post(send_key_chord))
+        .route("/api/input", get(input_session::input_socket))
         .route("/api/themes", get(list_themes))
         .route("/api/theme", post(select_theme))
-        .fallback(fallback_handler)
-        .method_not_allowed_fallback(method_not_allowed)
-        .layer(middleware::from_fn(origin_guard))
+        .fallback(web::fallback_handler)
+        .method_not_allowed_fallback(web::method_not_allowed)
+        .layer(middleware::from_fn(web::origin_guard))
         .with_state(inner)
-}
-
-fn json_error(status: StatusCode, code: &str, message: &str) -> Response {
-    let mut response = (
-        status,
-        Json(json!({
-            "error": { "code": code, "message": message }
-        })),
-    )
-        .into_response();
-    response
-        .headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
-fn not_found_static() -> Response {
-    (
-        StatusCode::NOT_FOUND,
-        [(header::CONTENT_TYPE, "text/plain; charset=utf-8")],
-        "Not Found",
-    )
-        .into_response()
-}
-
-fn failure_message(code: &str) -> &'static str {
-    match code {
-        "accessibility_missing" => "Accessibility permission is required",
-        "secure_input" => "Secure input is active",
-        "clipboard_read" => "Failed to read clipboard",
-        "clipboard_write" => "Failed to write clipboard",
-        "paste_failed" => "Failed to simulate paste",
-        "enter_failed" => "Text was pasted, but the follow-up key failed",
-        "key_failed" => "Failed to simulate key press",
-        "target_not_focused" => "Cursor Drop is in front; focus the target text field first",
-        _ => "Internal paste error",
-    }
-}
-
-fn strip_default_port<'a>(authority: &'a str, scheme: &str) -> &'a str {
-    if scheme.eq_ignore_ascii_case("http") {
-        authority.strip_suffix(":80").unwrap_or(authority)
-    } else if scheme.eq_ignore_ascii_case("https") {
-        authority.strip_suffix(":443").unwrap_or(authority)
-    } else {
-        authority
-    }
-}
-
-pub(crate) fn origin_matches_host(origin: &str, host: &str) -> bool {
-    let origin = origin.trim();
-    if origin.eq_ignore_ascii_case("null") {
-        return false;
-    }
-    let Some((scheme, authority)) = origin.split_once("://") else {
-        return false;
-    };
-    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
-        return false;
-    }
-    let authority = authority.trim_end_matches('/');
-    if authority.is_empty()
-        || authority.contains('/')
-        || authority.contains('?')
-        || authority.contains('#')
-    {
-        return false;
-    }
-    let host = host.trim();
-    if host.is_empty() {
-        return false;
-    }
-    let origin_authority = strip_default_port(authority, scheme);
-    let host_authority = strip_default_port(host, scheme);
-    origin_authority.eq_ignore_ascii_case(host_authority)
-}
-
-async fn origin_guard(request: Request, next: Next) -> Response {
-    let is_api = request.uri().path() == "/api" || request.uri().path().starts_with("/api/");
-    if let Some(origin) = request.headers().get(header::ORIGIN) {
-        let host = request.headers().get(header::HOST);
-        let allowed = match (origin.to_str(), host.and_then(|value| value.to_str().ok())) {
-            (Ok(origin), Some(host)) => origin_matches_host(origin, host),
-            _ => false,
-        };
-        if !allowed {
-            return json_error(
-                StatusCode::FORBIDDEN,
-                "forbidden_origin",
-                "Origin does not match Host",
-            );
-        }
-    }
-    let mut response = next.run(request).await;
-    if is_api {
-        response
-            .headers_mut()
-            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    }
-    response
 }
 
 fn decode_query_component(raw: &str) -> Option<String> {
     let replaced = raw.replace('+', " ");
-    themes::percent_decode(&replaced)
+    assets::percent_decode(&replaced)
 }
 
 fn query_param(uri: &Uri, key: &str) -> Option<String> {
@@ -352,20 +244,6 @@ fn prune_resolved(resolved: &mut std::collections::HashMap<String, ResolvedPair>
     resolved.retain(|_, pair| pair.expires_at > now);
 }
 
-fn unique_request_id(inner_state: &super::State) -> String {
-    loop {
-        let id = config::generate_request_id();
-        let pending_collision = inner_state.pending.iter().any(|request| request.id == id);
-        if !pending_collision && !inner_state.resolved.contains_key(&id) {
-            return id;
-        }
-    }
-}
-
-async fn root_handler(State(inner): State<Arc<Inner>>, uri: Uri) -> Response {
-    serve_static(&inner, &uri, false)
-}
-
 async fn pair_request(
     State(inner): State<Arc<Inner>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
@@ -427,68 +305,30 @@ async fn pair_request(
     let ip = peer.ip().to_string();
     let created_at_ms = config::now_epoch_ms();
 
-    super::prune_expired_pending(&inner);
-    let mut generated_notice = None;
-    let mut too_many = false;
-    let request_id = {
-        let mut state = lock_state(&inner);
-        // Validate the pairing token while holding the state lock so a concurrent approval
-        // cannot rotate the token between validation and pending-request insertion.
-        if provided_token.is_empty() || !ct_eq(provided_token, &state.config.pair_token) {
-            return json_error(
-                StatusCode::FORBIDDEN,
-                "invalid_pair_token",
-                "Invalid pairing token",
-            );
-        }
-        if let Some(existing) = state
-            .pending
-            .iter_mut()
-            .find(|request| request.device_id == device_id)
-        {
-            // Refresh the displayed name/IP/time if the phone retries with new details.
-            existing.device_name = device_name;
-            existing.ip = ip;
-            existing.created_at_ms = created_at_ms;
-            existing.id.clone()
-        } else if state.pending.len() >= MAX_PENDING_REQUESTS {
-            too_many = true;
-            String::new()
-        } else {
-            let id = unique_request_id(&state);
-            let request = PendingRequest {
-                id: id.clone(),
-                device_id,
-                device_name,
-                ip,
-                created_at_ms,
-            };
-            generated_notice = Some(Notice::PendingRequest(request.view()));
-            state.pending.push(request);
-            id
-        }
-    };
-    if too_many {
-        return json_error(
+    match devices::register_pending_request(
+        &inner,
+        device_id,
+        device_name,
+        ip,
+        provided_token,
+        created_at_ms,
+    ) {
+        Ok(request_id) => (
+            StatusCode::OK,
+            Json(json!({ "status": "pending", "requestId": request_id })),
+        )
+            .into_response(),
+        Err(devices::RegisterPendingError::InvalidToken) => json_error(
+            StatusCode::FORBIDDEN,
+            "invalid_pair_token",
+            "Invalid pairing token",
+        ),
+        Err(devices::RegisterPendingError::TooManyPending) => json_error(
             StatusCode::TOO_MANY_REQUESTS,
             "too_many_pending",
             "Too many pending connection requests; resolve them on the computer first",
-        );
+        ),
     }
-
-    if let Some(notice) = generated_notice {
-        {
-            let mut notices = lock_notices(&inner);
-            notices.push(notice);
-        }
-        wake(&inner);
-    }
-
-    (
-        StatusCode::OK,
-        Json(json!({ "status": "pending", "requestId": request_id })),
-    )
-        .into_response()
 }
 
 async fn pair_status(State(inner): State<Arc<Inner>>, uri: Uri) -> Response {
@@ -534,210 +374,32 @@ async fn session_handler(State(inner): State<Arc<Inner>>, headers: HeaderMap) ->
             "Missing device token",
         );
     };
-
-    let now_ms = config::now_epoch_ms();
-    let mut expired_remembered = false;
-    let (response, auth) = {
-        let mut state = lock_state(&inner);
-        let timeout_ms = state.device_idle_timeout_ms;
-        let remembered_index = state
-            .config
-            .devices
-            .iter()
-            .position(|device| ct_eq(&device.token, token));
-
-        if let Some(index) = remembered_index {
-            if super::device_idle_expired(
-                state.config.devices[index].last_seen_ms,
-                now_ms,
-                timeout_ms,
-            ) {
-                state.config.devices.remove(index);
-                expired_remembered = true;
-                (
-                    json_error(
-                        StatusCode::UNAUTHORIZED,
-                        "unauthorized",
-                        "Invalid device token",
-                    ),
-                    None,
-                )
-            } else if state.config.remember_devices {
-                let device = &mut state.config.devices[index];
-                let (should_persist, changed) = touch_last_seen(
-                    &mut device.last_seen_ms,
-                    &mut device.last_seen_persisted_ms,
-                    now_ms,
-                );
-                let body = json!({
-                    "authorized": true,
-                    "device": { "id": device.id, "name": device.name },
-                    "remembered": true,
-                    "platform": platform_name()
-                });
-                let auth = MessageAuth {
-                    device_id: device.id.clone(),
-                    device_name: device.name.clone(),
-                    should_persist,
-                    changed,
-                };
-                ((StatusCode::OK, Json(body)).into_response(), Some(auth))
-            } else {
-                (
-                    json_error(
-                        StatusCode::UNAUTHORIZED,
-                        "reapproval_required",
-                        "Device must be approved again",
-                    ),
-                    None,
-                )
-            }
-        } else {
-            let ephemeral_key = state
-                .ephemeral
-                .keys()
-                .find(|key| ct_eq(key.as_str(), token))
-                .cloned();
-            let (code, message) = match ephemeral_key {
-                Some(key) => {
-                    if state.ephemeral.get(&key).is_some_and(|session| {
-                        super::device_idle_expired(session.last_seen_ms, now_ms, timeout_ms)
-                    }) {
-                        state.ephemeral.remove(&key);
-                        ("unauthorized", "Invalid device token")
-                    } else {
-                        ("reapproval_required", "Session token requires reapproval")
-                    }
-                }
-                None => ("unauthorized", "Invalid device token"),
-            };
-            (json_error(StatusCode::UNAUTHORIZED, code, message), None)
-        }
-    };
-
-    if expired_remembered {
-        persist_config(&inner);
-        wake(&inner);
-    }
-    if let Some(auth) = auth {
-        apply_auth_side_effects(&inner, &auth);
-    }
-    response
-}
-
-struct MessageAuth {
-    device_id: String,
-    device_name: String,
-    should_persist: bool,
-    changed: bool,
-}
-
-/// Advances `last_seen_ms` and returns `(should_persist, changed)`. Persistence is tracked
-/// against the last persisted timestamp, so active devices write at most once per 2 hours.
-fn touch_last_seen(
-    last_seen_ms: &mut u64,
-    last_seen_persisted_ms: &mut u64,
-    now_ms: u64,
-) -> (bool, bool) {
-    let previous = *last_seen_ms;
-    if now_ms > previous {
-        *last_seen_ms = now_ms;
-    }
-    let changed = *last_seen_ms != previous;
-    let should_persist = *last_seen_persisted_ms == 0
-        || now_ms.saturating_sub(*last_seen_persisted_ms) >= LAST_SEEN_PERSIST_INTERVAL_MS;
-    if should_persist {
-        *last_seen_persisted_ms = now_ms;
-    }
-    (should_persist, changed)
-}
-
-fn touch_ephemeral_last_seen(last_seen_ms: &mut u64, now_ms: u64) -> bool {
-    let previous = *last_seen_ms;
-    if now_ms > previous {
-        *last_seen_ms = now_ms;
-    }
-    *last_seen_ms != previous
-}
-
-fn apply_auth_side_effects(inner: &Inner, auth: &MessageAuth) {
-    if auth.should_persist {
-        persist_config(inner);
-    }
-    if auth.changed {
-        wake(inner);
-    }
-}
-
-fn authorize_messages(inner: &Inner, token: &str) -> Option<MessageAuth> {
-    let now_ms = config::now_epoch_ms();
-    let mut state = lock_state(inner);
-    let timeout_ms = state.device_idle_timeout_ms;
-    let mut expired_remembered = false;
-
-    if state.config.remember_devices {
-        let remembered = state
-            .config
-            .devices
-            .iter()
-            .position(|device| ct_eq(&device.token, token));
-        if let Some(index) = remembered {
-            if super::device_idle_expired(
-                state.config.devices[index].last_seen_ms,
-                now_ms,
-                timeout_ms,
-            ) {
-                state.config.devices.remove(index);
-                expired_remembered = true;
-            } else {
-                let device = &mut state.config.devices[index];
-                let (should_persist, changed) = touch_last_seen(
-                    &mut device.last_seen_ms,
-                    &mut device.last_seen_persisted_ms,
-                    now_ms,
-                );
-                return Some(MessageAuth {
-                    device_id: device.id.clone(),
-                    device_name: device.name.clone(),
-                    should_persist,
-                    changed,
-                });
-            }
-        }
-    }
-
-    if expired_remembered {
-        drop(state);
-        persist_config(inner);
-        wake(inner);
-        return None;
-    }
-
-    let found_key = state
-        .ephemeral
-        .keys()
-        .find(|key| ct_eq(key.as_str(), token))
-        .cloned();
-    if let Some(key) = found_key {
-        let expired = state.ephemeral.get(&key).is_some_and(|session| {
-            super::device_idle_expired(session.last_seen_ms, now_ms, timeout_ms)
-        });
-        if expired {
-            state.ephemeral.remove(&key);
-            return None;
-        }
-        if let Some(session) = state.ephemeral.get_mut(&key) {
-            let changed = touch_ephemeral_last_seen(&mut session.last_seen_ms, now_ms);
-            return Some(MessageAuth {
-                device_id: session.device_id.clone(),
-                device_name: session.name.clone(),
-                should_persist: false,
-                changed,
+    match devices::authenticate_session(&inner, token) {
+        devices::SessionAuth::Authorized(identity) => {
+            let body = json!({
+                "authorized": true,
+                "device": { "id": identity.device_id, "name": identity.device_name },
+                "remembered": true,
+                "platform": platform_name()
             });
+            (StatusCode::OK, Json(body)).into_response()
         }
+        devices::SessionAuth::ReapprovalRequired => json_error(
+            StatusCode::UNAUTHORIZED,
+            "reapproval_required",
+            "Device must be approved again",
+        ),
+        devices::SessionAuth::SessionReapprovalRequired => json_error(
+            StatusCode::UNAUTHORIZED,
+            "reapproval_required",
+            "Session token requires reapproval",
+        ),
+        devices::SessionAuth::Invalid => json_error(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "Invalid device token",
+        ),
     }
-
-    None
 }
 
 fn authorize_api_device(inner: &Inner, headers: &HeaderMap) -> Result<(), Response> {
@@ -748,14 +410,13 @@ fn authorize_api_device(inner: &Inner, headers: &HeaderMap) -> Result<(), Respon
             "Missing device token",
         ));
     };
-    let Some(auth) = authorize_messages(inner, token) else {
+    if devices::authenticate_device(inner, token).is_none() {
         return Err(json_error(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
             "Invalid device token",
         ));
-    };
-    apply_auth_side_effects(inner, &auth);
+    }
     Ok(())
 }
 
@@ -763,8 +424,6 @@ async fn list_themes(State(inner): State<Arc<Inner>>, headers: HeaderMap) -> Res
     if let Err(response) = authorize_api_device(&inner, &headers) {
         return response;
     }
-    // Custom themes may have been added/removed while the app was running; refresh before
-    // serving the picker so phone and desktop see the same set.
     refresh_themes_inner(&inner);
     let (themes, selected_theme) = {
         let state = lock_state(&inner);
@@ -847,21 +506,20 @@ async fn send_message(
     headers: HeaderMap,
     body: Result<Json<Value>, JsonRejection>,
 ) -> Response {
-    let Some(token) = bearer_token(&headers).map(str::to_string) else {
+    let Some(token) = bearer_token(&headers) else {
         return json_error(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
             "Missing device token",
         );
     };
-    let Some(auth) = authorize_messages(&inner, &token) else {
+    let Some(auth) = devices::authenticate_device(&inner, token) else {
         return json_error(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
             "Invalid device token",
         );
     };
-    apply_auth_side_effects(&inner, &auth);
 
     let map = match parse_json_map(body) {
         Ok(map) => map,
@@ -975,7 +633,7 @@ async fn send_message(
 }
 
 struct PendingMessage {
-    auth: MessageAuth,
+    auth: devices::DeviceIdentity,
     client_id: String,
     text: String,
     source: String,
@@ -1002,17 +660,18 @@ async fn finish_message(inner: Arc<Inner>, pending: PendingMessage) -> Response 
     }
 
     let started = Instant::now();
-    let paster = inner.paster.clone();
+    let actions = inner.actions.clone();
     let paste_text = pending.text.clone();
     let suffix = pending.suffix;
-    let paste_result = tokio::task::spawn_blocking(move || paster.paste(&paste_text, suffix)).await;
+    let paste_result =
+        tokio::task::spawn_blocking(move || actions.paste(&paste_text, suffix)).await;
     let latency_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
 
     let (status, error, error_detail) = match paste_result {
         Ok(Ok(())) => ("delivered".to_string(), None, None),
         Ok(Err(failure)) => (
             "failed".to_string(),
-            Some(failure.code.to_string()),
+            Some(failure.code().to_string()),
             failure.detail,
         ),
         Err(join_error) => {
@@ -1076,16 +735,16 @@ async fn send_key_chord(
             );
         }
     };
-    let paster = inner.paster.clone();
+    let actions = inner.actions.clone();
     let result = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        paster.send_key(&chord)
+        actions.send_key(&chord)
     })
     .await;
     match result {
         Ok(Ok(())) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
         Ok(Err(failure)) => {
-            let code = failure.code;
+            let code = failure.code();
             let error = failure_message(code);
             let mut body = json!({ "ok": false, "code": code, "error": error });
             if let Some(detail) = failure.detail {
@@ -1173,83 +832,6 @@ async fn list_messages(State(inner): State<Arc<Inner>>, headers: HeaderMap, uri:
         .into_response()
 }
 
-fn serve_static(inner: &Inner, uri: &Uri, head_only: bool) -> Response {
-    let Some(decoded) = themes::percent_decode(uri.path()) else {
-        return not_found_static();
-    };
-    let Some(rest) = decoded.strip_prefix('/') else {
-        return not_found_static();
-    };
-    let rel = if rest.is_empty() { "index.html" } else { rest };
-    if !themes::validate_theme_rel(rel) {
-        return not_found_static();
-    }
-
-    let entry = {
-        let state = lock_state(inner);
-        let selected = state.config.selected_theme.as_str();
-        state
-            .themes
-            .iter()
-            .find(|theme| theme.view.id == selected)
-            .cloned()
-    };
-    let Some(entry) = entry else {
-        return not_found_static();
-    };
-    let Some(asset) = themes::load_asset(&entry, rel) else {
-        return not_found_static();
-    };
-
-    // Theme files are served at theme-independent URLs (`/style.css`, `/app.js`, ...), so
-    // caching them would mix a previously selected theme's JS/CSS with the new theme's HTML.
-    let cache_control = if asset.no_store {
-        "no-store"
-    } else {
-        "no-cache"
-    };
-    let builder = Response::builder()
-        .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, asset.content_type)
-        .header(header::CACHE_CONTROL, cache_control)
-        .header("x-content-type-options", "nosniff")
-        .header("content-security-policy", THEME_CSP)
-        .header("x-frame-options", "DENY")
-        .header("referrer-policy", "no-referrer");
-    let body = if head_only {
-        Body::empty()
-    } else {
-        Body::from(match asset.bytes {
-            Cow::Borrowed(slice) => Bytes::from_static(slice),
-            Cow::Owned(owned) => Bytes::from(owned),
-        })
-    };
-    match builder.body(body) {
-        Ok(response) => response,
-        Err(_) => not_found_static(),
-    }
-}
-
-async fn fallback_handler(State(inner): State<Arc<Inner>>, method: Method, uri: Uri) -> Response {
-    let path = uri.path();
-    if path == "/api" || path.starts_with("/api/") {
-        return json_error(StatusCode::NOT_FOUND, "not_found", "Unknown API endpoint");
-    }
-    if method == Method::GET || method == Method::HEAD {
-        serve_static(&inner, &uri, method == Method::HEAD)
-    } else {
-        not_found_static()
-    }
-}
-
-async fn method_not_allowed() -> Response {
-    json_error(
-        StatusCode::METHOD_NOT_ALLOWED,
-        "method_not_allowed",
-        "Method not allowed",
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1293,42 +875,36 @@ mod tests {
     }
 
     #[test]
-    fn theme_csp_matches_the_agreed_policy_literal() {
-        assert_eq!(
-            THEME_CSP,
-            "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
-        );
-    }
-
-    #[test]
     fn last_seen_persistence_is_throttled_by_last_persisted_time() {
         let hour = 60 * 60 * 1000u64;
         let mut last_seen = 0u64;
         let mut persisted = 0u64;
 
-        let (should_persist, changed) = touch_last_seen(&mut last_seen, &mut persisted, 10 * hour);
+        let (should_persist, changed) =
+            super::devices::touch_last_seen(&mut last_seen, &mut persisted, 10 * hour);
         assert!(should_persist);
         assert!(changed);
         assert_eq!(last_seen, 10 * hour);
         assert_eq!(persisted, 10 * hour);
 
-        // A request one second later must not rewrite config.
         let (should_persist, changed) =
-            touch_last_seen(&mut last_seen, &mut persisted, 10 * hour + 1_000);
+            super::devices::touch_last_seen(&mut last_seen, &mut persisted, 10 * hour + 1_000);
         assert!(!should_persist);
         assert!(changed);
         assert_eq!(last_seen, 10 * hour + 1_000);
         assert_eq!(persisted, 10 * hour);
 
-        // Still inside the two-hour window: in-memory time advances, nothing persists.
-        let (should_persist, changed) =
-            touch_last_seen(&mut last_seen, &mut persisted, 11 * hour + 59 * 60 * 1000);
+        let (should_persist, changed) = super::devices::touch_last_seen(
+            &mut last_seen,
+            &mut persisted,
+            11 * hour + 59 * 60 * 1000,
+        );
         assert!(!should_persist);
         assert!(changed);
         assert_eq!(persisted, 10 * hour);
 
-        // Two hours after the last persistence, write the latest activity once.
-        let (should_persist, changed) = touch_last_seen(&mut last_seen, &mut persisted, 12 * hour);
+        let (should_persist, changed) =
+            super::devices::touch_last_seen(&mut last_seen, &mut persisted, 12 * hour);
         assert!(should_persist);
         assert!(changed);
         assert_eq!(last_seen, 12 * hour);
