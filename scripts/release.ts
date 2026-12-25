@@ -7,7 +7,7 @@
  *   (so the first release is v0.1.0).
  * - Updates every version-bound location in the repo:
  *     Cargo.toml / Cargo.lock, site release download URLs + tests,
- *     package versions, and the CONTRIBUTING preview label.
+ *     source JSON-LD version, package versions, and the CONTRIBUTING preview label.
  * - Shows the plan and asks for confirmation before changing files.
  * - On confirmation: commits the version bump (if any) and creates an annotated tag.
  * - Never pushes; you review and push the branch + tag yourself.
@@ -166,6 +166,12 @@ function updateStatusVersion(text: string, next: string): string {
   return text.replace(/(\*\*)\d+\.\d+\.\d+( (?:preview|预览版)\*\*)/g, `$1${next}$2`);
 }
 
+function updateJsonLdVersion(text: string, relative: string, next: string): string {
+  const pattern = /("softwareVersion":\s*")\d+\.\d+\.\d+(")/;
+  if (!pattern.test(text)) fail(`No softwareVersion field found in ${relative}`);
+  return text.replace(pattern, `$1${next}$2`);
+}
+
 function main(): void {
   const { bump, dryRun } = parseArgs(process.argv.slice(2));
 
@@ -247,6 +253,11 @@ function main(): void {
       target,
     ),
     'download URL expectations',
+  );
+  plan(
+    'apps/site/index.html',
+    updateJsonLdVersion(readFile('apps/site/index.html'), 'apps/site/index.html', target),
+    'source JSON-LD software version',
   );
   plan(
     'CONTRIBUTING.md',

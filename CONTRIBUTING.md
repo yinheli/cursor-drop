@@ -1,6 +1,6 @@
 # Contributing to Cursor Drop
 
-Thanks for helping improve **落字 / Cursor Drop**! This is currently a **0.1.2 preview**.
+Thanks for helping improve **落字 / Cursor Drop**! This is currently a **0.2.0 preview**.
 
 ## Ways to help
 

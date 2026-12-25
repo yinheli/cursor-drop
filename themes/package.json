@@ -1,7 +1,7 @@
 {
   "name": "@cursordrop/themes",
   "private": true,
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Built-in phone themes for 落字 / CursorDrop, built with Vite, React, TypeScript and Tailwind CSS.",
   "type": "module",
   "scripts": {
