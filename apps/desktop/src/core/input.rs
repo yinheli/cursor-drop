@@ -93,6 +93,12 @@ pub(crate) enum SelectionAction {
     Paste,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ScrollDelta {
+    pub(crate) x: i32,
+    pub(crate) y: i32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ClientInput {
     Auth(String),
@@ -104,9 +110,9 @@ pub(crate) enum ClientInput {
         steps: i32,
     },
     ScrollPixels {
-        pixels: i32,
+        pixels: ScrollDelta,
         phase: Option<ScrollPhase>,
-        momentum: Option<i32>,
+        momentum: Option<ScrollDelta>,
     },
     ScrollStop,
     Zoom {
@@ -129,12 +135,33 @@ pub(crate) fn momentum_friction(speed: f64) -> f64 {
     MOMENTUM_FRICTION_SLOW - (MOMENTUM_FRICTION_SLOW - MOMENTUM_FRICTION_FAST) * clamped
 }
 
-pub(crate) fn decay_momentum_velocity(velocity: f64, dt_seconds: f64) -> f64 {
-    if !velocity.is_finite() || !dt_seconds.is_finite() || dt_seconds <= 0.0 {
-        return velocity;
+pub(crate) fn clamp_momentum_vector(x: f64, y: f64) -> (f64, f64) {
+    if !x.is_finite() || !y.is_finite() {
+        return (0.0, 0.0);
     }
-    let friction = momentum_friction(velocity);
-    velocity * (-friction * dt_seconds.min(0.1)).exp()
+    let speed = x.hypot(y);
+    if speed == 0.0 {
+        return (0.0, 0.0);
+    }
+    let scale = if speed > MOMENTUM_MAX_VELOCITY {
+        MOMENTUM_MAX_VELOCITY / speed
+    } else {
+        1.0
+    };
+    (x * scale, y * scale)
+}
+
+pub(crate) fn decay_momentum_vector(x: f64, y: f64, dt_seconds: f64) -> (f64, f64) {
+    if !x.is_finite() || !y.is_finite() || !dt_seconds.is_finite() || dt_seconds <= 0.0 {
+        return (x, y);
+    }
+    let speed = x.hypot(y);
+    if speed == 0.0 {
+        return (x, y);
+    }
+    let friction = momentum_friction(speed);
+    let scale = (-friction * dt_seconds.min(0.1)).exp();
+    (x * scale, y * scale)
 }
 
 // Never log the returned auth token.
@@ -218,16 +245,27 @@ fn parse_move(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
 fn parse_scroll(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
     reject_unknown_fields(
         map,
-        &["type", "steps", "pixels", "phase", "momentum"],
-        "unknown field; only type, steps, pixels, phase and momentum are accepted",
+        &[
+            "type",
+            "steps",
+            "pixels",
+            "pixelsX",
+            "phase",
+            "momentum",
+            "momentumX",
+        ],
+        "unknown field; only type, steps, pixels, pixelsX, phase, momentum and momentumX are accepted",
     )?;
     let has_steps = map.contains_key("steps");
-    let has_pixels = map.contains_key("pixels");
+    let has_pixels = map.contains_key("pixels") || map.contains_key("pixelsX");
     if has_steps == has_pixels {
-        return Err("scroll requires exactly one of steps or pixels");
+        return Err("scroll requires either steps or pixels/pixelsX");
     }
     if has_steps {
-        if map.contains_key("phase") || map.contains_key("momentum") {
+        if map.contains_key("phase")
+            || map.contains_key("momentum")
+            || map.contains_key("momentumX")
+        {
             return Err("phase and momentum are only valid with pixels");
         }
         let steps = integer_field(map, "steps", "steps must be an integer")?;
@@ -245,28 +283,40 @@ fn parse_scroll(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
         }
         Some(_) => return Err("phase must be a string"),
     };
-    let pixels = integer_field(map, "pixels", "pixels must be an integer")?;
-    if !(-MAX_SCROLL_PIXELS..=MAX_SCROLL_PIXELS).contains(&pixels) {
-        return Err("pixels must be between -2048 and 2048");
+    let pixels_y = optional_integer_field(map, "pixels", "pixels must be an integer")?;
+    let pixels_x = optional_integer_field(map, "pixelsX", "pixelsX must be an integer")?;
+    for value in [pixels_y, pixels_x] {
+        if !(-MAX_SCROLL_PIXELS..=MAX_SCROLL_PIXELS).contains(&value) {
+            return Err("pixels and pixelsX must be between -2048 and 2048");
+        }
     }
-    if pixels == 0 && !phase.is_some_and(ScrollPhase::is_end) {
+    if pixels_y == 0 && pixels_x == 0 && !phase.is_some_and(ScrollPhase::is_end) {
         return Err("pixels may be zero only for drag_end or momentum_end");
     }
-    let momentum = match map.get("momentum") {
-        None => None,
-        Some(_) => {
-            if phase != Some(ScrollPhase::DragEnd) {
-                return Err("momentum is only valid with drag_end");
-            }
-            let value = integer_field(map, "momentum", "momentum must be an integer")?;
-            if !(-MAX_MOMENTUM_INPUT..=MAX_MOMENTUM_INPUT).contains(&value) {
-                return Err("momentum must be between -10000 and 10000");
-            }
-            Some(value as i32)
+    let has_momentum = map.contains_key("momentum") || map.contains_key("momentumX");
+    let momentum = if has_momentum {
+        if phase != Some(ScrollPhase::DragEnd) {
+            return Err("momentum is only valid with drag_end");
         }
+        let momentum_y = optional_integer_field(map, "momentum", "momentum must be an integer")?;
+        let momentum_x = optional_integer_field(map, "momentumX", "momentumX must be an integer")?;
+        for value in [momentum_y, momentum_x] {
+            if !(-MAX_MOMENTUM_INPUT..=MAX_MOMENTUM_INPUT).contains(&value) {
+                return Err("momentum and momentumX must be between -10000 and 10000");
+            }
+        }
+        Some(ScrollDelta {
+            x: momentum_x as i32,
+            y: momentum_y as i32,
+        })
+    } else {
+        None
     };
     Ok(ClientInput::ScrollPixels {
-        pixels: pixels as i32,
+        pixels: ScrollDelta {
+            x: pixels_x as i32,
+            y: pixels_y as i32,
+        },
         phase,
         momentum,
     })
@@ -373,6 +423,18 @@ fn integer_field(
         return Err(error);
     };
     number.as_i64().ok_or(error)
+}
+
+fn optional_integer_field(
+    map: &Map<String, Value>,
+    key: &'static str,
+    error: &'static str,
+) -> Result<i64, &'static str> {
+    if map.contains_key(key) {
+        integer_field(map, key, error)
+    } else {
+        Ok(0)
+    }
 }
 
 pub(crate) fn ready_json() -> String {
@@ -587,10 +649,11 @@ mod mac_scroll {
         setting
     }
 
-    pub(super) fn post(pixels: i32, phase: Option<ScrollPhase>) -> Result<(), ()> {
-        // CGEvent wheel1 is inverted: protocol positive scrolls down, so wheel1 = -pixels.
+    pub(super) fn post(delta: super::ScrollDelta, phase: Option<ScrollPhase>) -> Result<(), ()> {
+        // CGEvent wheel1 is inverted: protocol positive scrolls down, so wheel1 = -y.
+        // wheel2 uses the same inverted convention for horizontal scrolling (positive = right).
         let event = unsafe {
-            CGEventCreateScrollWheelEvent2(event_source(), UNITS_PIXEL, 1, -pixels, 0, 0)
+            CGEventCreateScrollWheelEvent2(event_source(), UNITS_PIXEL, 2, -delta.y, -delta.x, 0)
         };
         if event.is_null() {
             return Err(());
@@ -611,9 +674,12 @@ mod mac_scroll {
     }
 
     #[cfg(test)]
-    pub(super) fn inspect(pixels: i32, phase: Option<ScrollPhase>) -> (i64, i64, i64, i64) {
+    pub(super) fn inspect(
+        delta: super::ScrollDelta,
+        phase: Option<ScrollPhase>,
+    ) -> (i64, i64, i64, i64, i64) {
         let event = unsafe {
-            CGEventCreateScrollWheelEvent2(event_source(), UNITS_PIXEL, 1, -pixels, 0, 0)
+            CGEventCreateScrollWheelEvent2(event_source(), UNITS_PIXEL, 2, -delta.y, -delta.x, 0)
         };
         assert!(!event.is_null(), "native scroll event creation failed");
         let (scroll_phase, momentum_phase) = phase_fields(phase);
@@ -627,6 +693,7 @@ mod mac_scroll {
             }
             let result = (
                 CGEventGetIntegerValueField(event, 96), // pointDeltaAxis1
+                CGEventGetIntegerValueField(event, 97), // pointDeltaAxis2
                 CGEventGetIntegerValueField(event, IS_CONTINUOUS_FIELD),
                 CGEventGetIntegerValueField(event, SCROLL_PHASE_FIELD),
                 CGEventGetIntegerValueField(event, MOMENTUM_PHASE_FIELD),
@@ -674,24 +741,74 @@ fn scale_scroll_pixels(pixels: i32, scale: f64, remainder: &mut f64, is_end: boo
 }
 
 #[cfg(target_os = "macos")]
-fn apply_system_scroll_scale(pixels: i32, phase: Option<ScrollPhase>) -> i32 {
+fn apply_system_scroll_scale(delta: ScrollDelta, phase: Option<ScrollPhase>) -> ScrollDelta {
     use std::sync::Mutex;
 
-    static REMAINDER: Mutex<f64> = Mutex::new(0.0);
+    static REMAINDERS: Mutex<[f64; 2]> = Mutex::new([0.0, 0.0]);
     let scale = system_scroll_scale();
-    let mut remainder = REMAINDER.lock().unwrap_or_else(|error| error.into_inner());
+    let mut remainders = REMAINDERS.lock().unwrap_or_else(|error| error.into_inner());
     let is_end = matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd));
-    scale_scroll_pixels(pixels, scale, &mut remainder, is_end)
+    ScrollDelta {
+        x: scale_scroll_pixels(delta.x, scale, &mut remainders[0], is_end),
+        y: scale_scroll_pixels(delta.y, scale, &mut remainders[1], is_end),
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn accumulate_windows_scroll(
+    remainders: &mut [i32; 2],
+    delta: ScrollDelta,
+    phase: Option<ScrollPhase>,
+) -> ScrollDelta {
+    const PIXELS_PER_STEP: i32 = 48;
+    let is_begin = matches!(
+        phase,
+        Some(ScrollPhase::DragBegin | ScrollPhase::MomentumBegin)
+    );
+    let is_end = matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd));
+    if is_begin {
+        *remainders = [0, 0];
+    }
+    let axis = |remainder: &mut i32, pixels: i32| -> i32 {
+        *remainder = remainder.saturating_add(pixels);
+        let steps = *remainder / PIXELS_PER_STEP;
+        *remainder -= steps * PIXELS_PER_STEP;
+        steps
+    };
+    let x = axis(&mut remainders[0], delta.x);
+    let y = axis(&mut remainders[1], delta.y);
+    if is_end {
+        *remainders = [0, 0];
+    }
+    ScrollDelta { x, y }
+}
+
+#[cfg(target_os = "windows")]
+fn simulate_windows_scroll_steps(steps: ScrollDelta) -> Result<(), ActionFailure> {
+    use enigo::{Axis, Mouse};
+
+    if steps.x == 0 && steps.y == 0 {
+        return Ok(());
+    }
+    with_enigo("mouse scroll", |enigo| {
+        if steps.y != 0 {
+            enigo.scroll(steps.y, Axis::Vertical)?;
+        }
+        if steps.x != 0 {
+            enigo.scroll(steps.x, Axis::Horizontal)?;
+        }
+        Ok(())
+    })
 }
 
 pub(crate) fn simulate_mouse_scroll_pixels(
-    pixels: i32,
+    delta: ScrollDelta,
     phase: Option<ScrollPhase>,
 ) -> Result<(), ActionFailure> {
     #[cfg(target_os = "macos")]
     {
-        let pixels = apply_system_scroll_scale(pixels, phase);
-        mac_scroll::post(pixels, phase).map_err(|()| {
+        let delta = apply_system_scroll_scale(delta, phase);
+        mac_scroll::post(delta, phase).map_err(|()| {
             tracing::warn!("failed to create native scroll event");
             ActionFailure::new(ActionError::MouseFailed)
         })
@@ -699,24 +816,16 @@ pub(crate) fn simulate_mouse_scroll_pixels(
 
     #[cfg(target_os = "windows")]
     {
-        let _ = phase;
-        const PIXELS_PER_STEP: i32 = 48;
-        static REMAINDER: std::sync::Mutex<i32> = std::sync::Mutex::new(0);
-        let mut remainder = REMAINDER.lock().unwrap_or_else(|error| error.into_inner());
-        *remainder = remainder.saturating_add(pixels);
-        let steps = *remainder / PIXELS_PER_STEP;
-        *remainder -= steps * PIXELS_PER_STEP;
-        drop(remainder);
-        if steps == 0 {
-            Ok(())
-        } else {
-            simulate_mouse_scroll(steps)
-        }
+        static REMAINDERS: std::sync::Mutex<[i32; 2]> = std::sync::Mutex::new([0, 0]);
+        let mut remainders = REMAINDERS.lock().unwrap_or_else(|error| error.into_inner());
+        let steps = accumulate_windows_scroll(&mut remainders, delta, phase);
+        drop(remainders);
+        simulate_windows_scroll_steps(steps)
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
-        let _ = (pixels, phase);
+        let _ = (delta, phase);
         Err(ActionFailure::new(ActionError::MouseFailed))
     }
 }
@@ -928,15 +1037,61 @@ mod tests {
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":-120}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: -120,
+                pixels: ScrollDelta { x: 0, y: -120 },
                 phase: None,
                 momentum: None
             })
         );
         assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixelsX":96,"pixels":-30}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: ScrollDelta { x: 96, y: -30 },
+                phase: None,
+                momentum: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixelsX":96}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: ScrollDelta { x: 96, y: 0 },
+                phase: None,
+                momentum: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(
+                r#"{"type":"scroll","pixels":-18,"pixelsX":24,"phase":"drag_change"}"#
+            ),
+            Ok(ClientInput::ScrollPixels {
+                pixels: ScrollDelta { x: 24, y: -18 },
+                phase: Some(ScrollPhase::DragChange),
+                momentum: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(
+                r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":-1200,"momentumX":640}"#
+            ),
+            Ok(ClientInput::ScrollPixels {
+                pixels: ScrollDelta { x: 0, y: 0 },
+                phase: Some(ScrollPhase::DragEnd),
+                momentum: Some(ScrollDelta { x: 640, y: -1200 })
+            })
+        );
+        assert_eq!(
+            parse_client_message(
+                r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentumX":-640}"#
+            ),
+            Ok(ClientInput::ScrollPixels {
+                pixels: ScrollDelta { x: 0, y: 0 },
+                phase: Some(ScrollPhase::DragEnd),
+                momentum: Some(ScrollDelta { x: -640, y: 0 })
+            })
+        );
+        assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":-24,"phase":"drag_begin"}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: -24,
+                pixels: ScrollDelta { x: 0, y: -24 },
                 phase: Some(ScrollPhase::DragBegin),
                 momentum: None
             })
@@ -944,7 +1099,7 @@ mod tests {
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":0,"phase":"drag_end"}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: 0,
+                pixels: ScrollDelta { x: 0, y: 0 },
                 phase: Some(ScrollPhase::DragEnd),
                 momentum: None
             })
@@ -952,7 +1107,7 @@ mod tests {
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":12,"phase":"momentum_change"}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: 12,
+                pixels: ScrollDelta { x: 0, y: 12 },
                 phase: Some(ScrollPhase::MomentumChange),
                 momentum: None
             })
@@ -960,7 +1115,7 @@ mod tests {
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":0,"phase":"momentum_end"}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: 0,
+                pixels: ScrollDelta { x: 0, y: 0 },
                 phase: Some(ScrollPhase::MomentumEnd),
                 momentum: None
             })
@@ -995,9 +1150,9 @@ mod tests {
                 r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":-1200}"#
             ),
             Ok(ClientInput::ScrollPixels {
-                pixels: 0,
+                pixels: ScrollDelta { x: 0, y: 0 },
                 phase: Some(ScrollPhase::DragEnd),
-                momentum: Some(-1200)
+                momentum: Some(ScrollDelta { x: 0, y: -1200 })
             })
         );
         assert_eq!(
@@ -1053,7 +1208,7 @@ mod tests {
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":2048}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: 2048,
+                pixels: ScrollDelta { x: 0, y: 2048 },
                 phase: None,
                 momentum: None
             })
@@ -1064,18 +1219,24 @@ mod tests {
     #[test]
     fn macos_scroll_events_carry_native_phases_and_direction() {
         assert_eq!(
-            mac_scroll::inspect(-27, Some(ScrollPhase::DragBegin)),
-            (27, 1, 1, 0)
+            mac_scroll::inspect(ScrollDelta { x: 0, y: -27 }, Some(ScrollPhase::DragBegin)),
+            (27, 0, 1, 1, 0)
         );
         assert_eq!(
-            mac_scroll::inspect(12, Some(ScrollPhase::MomentumChange)),
-            (-12, 1, 0, 2)
+            mac_scroll::inspect(
+                ScrollDelta { x: 18, y: 12 },
+                Some(ScrollPhase::MomentumChange)
+            ),
+            (-12, -18, 1, 0, 2)
         );
         assert_eq!(
-            mac_scroll::inspect(0, Some(ScrollPhase::MomentumEnd)),
-            (0, 1, 0, 3)
+            mac_scroll::inspect(ScrollDelta { x: 0, y: 0 }, Some(ScrollPhase::MomentumEnd)),
+            (0, 0, 1, 0, 3)
         );
-        assert_eq!(mac_scroll::inspect(-5, None), (5, 1, 0, 0));
+        assert_eq!(
+            mac_scroll::inspect(ScrollDelta { x: 0, y: -5 }, None),
+            (5, 0, 1, 0, 0)
+        );
     }
 
     #[cfg(target_os = "macos")]
@@ -1198,11 +1359,67 @@ mod tests {
         assert!((momentum_friction(0.0) - MOMENTUM_FRICTION_SLOW).abs() < 1e-9);
         assert!((momentum_friction(1800.0) - MOMENTUM_FRICTION_FAST).abs() < 1e-9);
         assert!((momentum_friction(9000.0) - MOMENTUM_FRICTION_FAST).abs() < 1e-9);
-        let fast = decay_momentum_velocity(1800.0, 0.01);
-        let slow = decay_momentum_velocity(100.0, 0.01);
+        let fast = decay_momentum_vector(1800.0, 0.0, 0.01).0;
+        let slow = decay_momentum_vector(100.0, 0.0, 0.01).0;
         assert!(fast / 1800.0 > slow / 100.0);
         assert!(fast < 1800.0 && slow < 100.0);
-        assert_eq!(decay_momentum_velocity(500.0, 0.0), 500.0);
+        assert_eq!(decay_momentum_vector(500.0, 0.0, 0.0), (500.0, 0.0));
+    }
+
+    #[test]
+    fn vector_momentum_clamps_by_speed_and_decays_together() {
+        let (x, y) = clamp_momentum_vector(6000.0, 8000.0);
+        assert!((x.hypot(y) - MOMENTUM_MAX_VELOCITY).abs() < 1e-9);
+        assert!((x / y - 0.75).abs() < 1e-9);
+        assert!((x - 3000.0).abs() < 1e-9);
+        assert!((y - 4000.0).abs() < 1e-9);
+        assert_eq!(clamp_momentum_vector(f64::NAN, 10.0), (0.0, 0.0));
+        assert_eq!(clamp_momentum_vector(0.0, 0.0), (0.0, 0.0));
+
+        let (dx, dy) = decay_momentum_vector(1800.0, 0.0, 0.01);
+        assert!((1800.0 - dx).abs() > 1.0);
+        assert!(dx > 0.0 && dx < 1800.0);
+        assert_eq!(dy, 0.0);
+        let (x, y) = decay_momentum_vector(300.0, 400.0, 0.01);
+        assert!(x.hypot(y) < 500.0);
+        assert!((x / y - 0.75).abs() < 1e-9);
+        assert_eq!(decay_momentum_vector(300.0, 400.0, 0.0), (300.0, 400.0));
+    }
+
+    #[test]
+    fn windows_scroll_accumulates_each_axis_and_resets_per_gesture() {
+        let mut remainders = [0, 0];
+        let delta = accumulate_windows_scroll(
+            &mut remainders,
+            ScrollDelta { x: 30, y: -20 },
+            Some(ScrollPhase::DragBegin),
+        );
+        assert_eq!(delta, ScrollDelta { x: 0, y: 0 });
+        assert_eq!(remainders, [30, -20]);
+        let delta = accumulate_windows_scroll(
+            &mut remainders,
+            ScrollDelta { x: 20, y: -30 },
+            Some(ScrollPhase::DragChange),
+        );
+        assert_eq!(delta, ScrollDelta { x: 1, y: -1 });
+        assert_eq!(remainders, [2, -2]);
+        // An end frame discards sub-detent remainders so gestures never leak into each other.
+        let delta = accumulate_windows_scroll(
+            &mut remainders,
+            ScrollDelta { x: 0, y: 0 },
+            Some(ScrollPhase::DragEnd),
+        );
+        assert_eq!(delta, ScrollDelta { x: 0, y: 0 });
+        assert_eq!(remainders, [0, 0]);
+        // A new drag also resets stale input even without an end frame.
+        remainders = [40, -40];
+        let delta = accumulate_windows_scroll(
+            &mut remainders,
+            ScrollDelta { x: 10, y: 0 },
+            Some(ScrollPhase::DragBegin),
+        );
+        assert_eq!(delta, ScrollDelta { x: 0, y: 0 });
+        assert_eq!(remainders, [10, 0]);
     }
 
     #[test]
@@ -1256,6 +1473,20 @@ mod tests {
             r#"{"type":"scroll","pixels":10,"phase":"drag_end","momentum":"fast"}"#,
             r#"{"type":"scroll","pixels":10,"phase":"drag_end","momentum":1.5}"#,
             r#"{"type":"scroll","steps":1,"momentum":100}"#,
+            r#"{"type":"scroll","pixelsX":2049}"#,
+            r#"{"type":"scroll","pixelsX":-2049}"#,
+            r#"{"type":"scroll","pixelsX":"12"}"#,
+            r#"{"type":"scroll","pixels":10,"pixelsX":-9223372036854775808}"#,
+            r#"{"type":"scroll","pixelsX":10,"phase":"bogus"}"#,
+            r#"{"type":"scroll","pixels":0,"pixelsX":0}"#,
+            r#"{"type":"scroll","pixels":0,"pixelsX":0,"phase":"drag_begin"}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"drag_change","momentumX":100}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentumX":10001}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentumX":-10001}"#,
+            r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentumX":"fast"}"#,
+            r#"{"type":"scroll","pixels":10,"pixelsX":10,"extra":1}"#,
+            r#"{"type":"scroll","steps":1,"pixelsX":10}"#,
+            r#"{"type":"scroll","steps":1,"momentumX":100}"#,
             r#"{"type":"scroll_stop","extra":1}"#,
             r#"{"type":"zoom"}"#,
             r#"{"type":"zoom","delta":100}"#,

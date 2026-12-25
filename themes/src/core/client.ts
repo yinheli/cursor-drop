@@ -6,8 +6,8 @@ import { SoundKit, clamp01, type SoundKind, type SoundProfile, type SoundSetting
 
 import {
   splitMoveDelta,
-  splitScrollPixels,
   splitScrollSteps,
+  splitScrollVector,
   zoomFramesForDelta,
   type ZoomPhase,
 } from './controlInput';
@@ -75,6 +75,13 @@ export interface InputChannel {
   sendMove(dx: number, dy: number): void;
   sendScroll(steps: number): void;
   sendScrollPixels(pixels: number, phase?: ScrollPixelPhase, momentum?: number): boolean;
+  sendScrollPixels2D(
+    x: number,
+    y: number,
+    phase?: ScrollPixelPhase,
+    momentumX?: number,
+    momentumY?: number,
+  ): boolean;
   sendScrollStop(): void;
   sendZoom(delta: number, phase: ZoomPhase): boolean;
   sendClick(button: 'left' | 'right'): void;
@@ -1333,23 +1340,39 @@ export function createClient(options: ClientOptions): Client {
       }
     }
 
-    function sendScrollPixelsNow(
-      pixels: number,
-      phase?: ScrollPixelPhase,
-      momentum?: number,
+    function sendScrollVectorFrame(
+      x: number,
+      y: number,
+      phase: ScrollPixelPhase | undefined,
+      momentumX: number | undefined,
+      momentumY: number | undefined,
+    ): boolean {
+      const payload: Record<string, unknown> = { type: 'scroll', pixels: y };
+      if (x !== 0) payload.pixelsX = x;
+      if (phase) {
+        payload.phase = phase;
+        if (phase === 'drag_end') {
+          if (momentumY !== undefined) payload.momentum = Math.trunc(momentumY);
+          if (momentumX !== undefined) payload.momentumX = Math.trunc(momentumX);
+        }
+      }
+      return sendJson(payload);
+    }
+
+    function sendScrollVectorNow(
+      x: number,
+      y: number,
+      phase: ScrollPixelPhase | undefined,
+      momentumX: number | undefined,
+      momentumY: number | undefined,
     ): boolean {
       if (phase) {
-        if (pixels === 0) {
-          if (phase === 'drag_end' || phase === 'momentum_end') {
-            const payload: Record<string, unknown> = { type: 'scroll', pixels: 0, phase };
-            if (phase === 'drag_end' && momentum !== undefined) {
-              payload.momentum = Math.trunc(momentum);
-            }
-            return sendJson(payload);
-          }
-          return false;
+        const isEnd = phase === 'drag_end' || phase === 'momentum_end';
+        if (x === 0 && y === 0) {
+          if (!isEnd) return false;
+          return sendScrollVectorFrame(0, 0, phase, momentumX, momentumY);
         }
-        const chunks = splitScrollPixels(pixels);
+        const chunks = splitScrollVector(x, y);
         let sent = false;
         for (let i = 0; i < chunks.length; i++) {
           let chunkPhase = phase;
@@ -1357,29 +1380,41 @@ export function createClient(options: ClientOptions): Client {
             if (phase === 'drag_begin') chunkPhase = 'drag_change';
             else if (phase === 'momentum_begin') chunkPhase = 'momentum_change';
           }
-          let payload: Record<string, unknown>;
-          if (chunks.length === 1 && phase === 'drag_end' && momentum !== undefined) {
-            payload = {
-              type: 'scroll',
-              pixels: chunks[i],
-              phase: chunkPhase,
-              momentum: Math.trunc(momentum),
-            };
-          } else {
-            payload = { type: 'scroll', pixels: chunks[i], phase: chunkPhase };
-          }
-          if (!sendJson(payload)) break;
+          const isLast = i === chunks.length - 1;
+          const frame = chunks[i];
+          const withMomentum = isLast && phase === 'drag_end';
+          const ok = sendScrollVectorFrame(
+            frame.x,
+            frame.y,
+            chunkPhase,
+            withMomentum ? momentumX : undefined,
+            withMomentum ? momentumY : undefined,
+          );
+          if (!ok) break;
           sent = true;
         }
         return sent;
       }
-      const chunks = splitScrollPixels(pixels);
+      const chunks = splitScrollVector(x, y);
       let sent = false;
       for (const chunk of chunks) {
-        if (!sendJson({ type: 'scroll', pixels: chunk })) break;
+        if (!sendScrollVectorFrame(chunk.x, chunk.y, undefined, undefined, undefined)) break;
         sent = true;
       }
       return sent;
+    }
+
+    function sendScrollPixelsNow(
+      pixels: number,
+      phase?: ScrollPixelPhase,
+      momentum?: number,
+    ): boolean {
+      const isEnd = phase === 'drag_end' || phase === 'momentum_end';
+      if (pixels === 0) {
+        if (!isEnd) return false;
+        return sendScrollVectorNow(0, 0, phase, undefined, momentum);
+      }
+      return sendScrollVectorNow(0, pixels, phase, undefined, momentum);
     }
 
     function sendZoomNow(delta: number, phase: ZoomPhase): boolean {
@@ -1604,6 +1639,34 @@ export function createClient(options: ClientOptions): Client {
         }
         if (!socketReady()) return false;
         return sendScrollPixelsNow(value, phase, momentumValue);
+      },
+      sendScrollPixels2D(x, y, phase, momentumX, momentumY) {
+        if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+        const valueX = Math.trunc(x);
+        const valueY = Math.trunc(y);
+        const momentumXValue =
+          typeof momentumX === 'number' && Number.isFinite(momentumX)
+            ? Math.trunc(momentumX)
+            : undefined;
+        const momentumYValue =
+          typeof momentumY === 'number' && Number.isFinite(momentumY)
+            ? Math.trunc(momentumY)
+            : undefined;
+        const isEnd = phase === 'drag_end' || phase === 'momentum_end';
+        if (valueX === 0 && valueY === 0) {
+          if (!isEnd) return false;
+          return socketReady()
+            ? sendScrollVectorNow(0, 0, phase, momentumXValue, momentumYValue)
+            : false;
+        }
+        if (!socketReady()) return false;
+        return sendScrollVectorNow(
+          valueX,
+          valueY,
+          phase,
+          momentumXValue,
+          momentumYValue,
+        );
       },
       sendScrollStop() {
         if (socketReady()) sendJson({ type: 'scroll_stop' });

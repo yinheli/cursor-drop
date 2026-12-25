@@ -62,9 +62,9 @@ fn input_websocket_authenticates_and_sends_mouse_without_history() {
     assert_eq!(
         env.actions.scroll_pixels.lock().unwrap().as_slice(),
         &[
-            (-120, None),
-            (-24, Some(ScrollPhase::DragBegin)),
-            (0, Some(ScrollPhase::DragEnd))
+            (ScrollDelta { x: 0, y: -120 }, None),
+            (ScrollDelta { x: 0, y: -24 }, Some(ScrollPhase::DragBegin)),
+            (ScrollDelta { x: 0, y: 0 }, Some(ScrollPhase::DragEnd))
         ]
     );
     assert_eq!(
@@ -296,13 +296,7 @@ fn input_websocket_zoom_end_bypasses_preflight_and_cleanup_ends_rejected_or_pani
             .unwrap()
             .iter()
             .any(|(delta, phase)| *delta == 400 && *phase == ZoomPhase::Begin);
-        let finished = env
-            .actions
-            .events
-            .lock()
-            .unwrap()
-            .iter()
-            .any(|event| *event == "zoom-end");
+        let finished = env.actions.events.lock().unwrap().contains(&"zoom-end");
         if begin_recorded && finished {
             break;
         }
@@ -425,8 +419,8 @@ fn input_websocket_closes_open_scroll_phase_on_disconnect() {
     assert_eq!(
         recorded,
         vec![
-            (-30, Some(ScrollPhase::DragBegin)),
-            (0, Some(ScrollPhase::DragEnd))
+            (ScrollDelta { x: 0, y: -30 }, Some(ScrollPhase::DragBegin)),
+            (ScrollDelta { x: 0, y: 0 }, Some(ScrollPhase::DragEnd))
         ]
     );
 }
@@ -457,22 +451,91 @@ fn input_websocket_runs_momentum_on_host_with_native_phases() {
         std::thread::sleep(Duration::from_millis(20));
     }
     let recorded = env.actions.scroll_pixels.lock().unwrap().clone();
-    assert_eq!(recorded[0], (-27, Some(ScrollPhase::DragBegin)));
-    assert_eq!(recorded[1], (-12, Some(ScrollPhase::DragChange)));
-    assert_eq!(recorded[2], (0, Some(ScrollPhase::DragEnd)));
+    assert_eq!(
+        recorded[0],
+        (ScrollDelta { x: 0, y: -27 }, Some(ScrollPhase::DragBegin))
+    );
+    assert_eq!(
+        recorded[1],
+        (ScrollDelta { x: 0, y: -12 }, Some(ScrollPhase::DragChange))
+    );
+    assert_eq!(
+        recorded[2],
+        (ScrollDelta { x: 0, y: 0 }, Some(ScrollPhase::DragEnd))
+    );
     assert_eq!(recorded[3].1, Some(ScrollPhase::MomentumBegin));
-    assert!(recorded[3].0 < 0, "positive wheel velocity scrolls up");
+    assert!(recorded[3].0.y < 0, "positive wheel velocity scrolls up");
     assert!(
         recorded[3..]
             .iter()
             .any(|(_, phase)| { *phase == Some(ScrollPhase::MomentumChange) })
     );
     let last = recorded.last().unwrap();
-    assert_eq!(*last, (0, Some(ScrollPhase::MomentumEnd)));
+    assert_eq!(
+        *last,
+        (ScrollDelta { x: 0, y: 0 }, Some(ScrollPhase::MomentumEnd))
+    );
     assert!(
         recorded[3..recorded.len() - 1]
             .iter()
-            .all(|(pixels, _)| *pixels != 0)
+            .all(|(pixels, _)| pixels.x != 0 || pixels.y != 0)
+    );
+}
+
+#[test]
+fn input_websocket_supports_two_axis_scroll_and_momentum() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-input-pan", "Control Phone");
+    let mut client = ws_authenticated(env.port, &token);
+    client.send_text(r#"{"type":"scroll","pixels":-30,"pixelsX":90,"phase":"drag_begin"}"#);
+    client.send_text(
+        r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":200,"momentumX":-300}"#,
+    );
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let recorded = env.actions.scroll_pixels.lock().unwrap().clone();
+        if recorded
+            .last()
+            .is_some_and(|(_, phase)| *phase == Some(ScrollPhase::MomentumEnd))
+        {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "two-axis host momentum did not finish: {recorded:?}"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let recorded = env.actions.scroll_pixels.lock().unwrap().clone();
+    assert_eq!(
+        recorded[0],
+        (ScrollDelta { x: 90, y: -30 }, Some(ScrollPhase::DragBegin))
+    );
+    assert_eq!(
+        recorded[1],
+        (ScrollDelta { x: 0, y: 0 }, Some(ScrollPhase::DragEnd))
+    );
+    assert_eq!(recorded[2].1, Some(ScrollPhase::MomentumBegin));
+    assert!(
+        recorded[2].0.x > 0 && recorded[2].0.y < 0,
+        "positive vertical momentum scrolls up and negative horizontal momentum scrolls right"
+    );
+    assert!(
+        recorded[2..recorded.len() - 1]
+            .iter()
+            .any(|(pixels, _)| pixels.x > 0)
+    );
+    assert!(
+        recorded[2..recorded.len() - 1]
+            .iter()
+            .any(|(pixels, _)| pixels.y < 0)
+    );
+    let last = recorded.last().unwrap();
+    assert_eq!(
+        *last,
+        (ScrollDelta { x: 0, y: 0 }, Some(ScrollPhase::MomentumEnd))
     );
 }
 

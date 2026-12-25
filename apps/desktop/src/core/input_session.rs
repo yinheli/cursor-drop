@@ -46,9 +46,9 @@ enum InputAction {
         steps: i32,
     },
     ScrollPixels {
-        pixels: i32,
+        pixels: input::ScrollDelta,
         phase: Option<input::ScrollPhase>,
-        momentum: Option<i32>,
+        momentum: Option<input::ScrollDelta>,
     },
     ScrollStop,
     Zoom {
@@ -141,7 +141,7 @@ impl GestureState {
 
 fn momentum_post_frame(
     inner: &Inner,
-    pixels: i32,
+    pixels: input::ScrollDelta,
     phase: input::ScrollPhase,
 ) -> Result<bool, ActionFailure> {
     let Ok(permit) = inner.send_gate.clone().try_acquire_owned() else {
@@ -174,14 +174,16 @@ fn control_error_message(code: &str) -> &'static str {
 
 fn momentum_thread(
     inner: Arc<Inner>,
-    mut velocity: f64,
+    mut velocity_x: f64,
+    mut velocity_y: f64,
     cancel: Arc<AtomicBool>,
     events: UnboundedSender<MomentumEvent>,
 ) {
     const TICK: Duration = Duration::from_micros(8_333);
     let mut last = Instant::now();
     let mut deadline = last;
-    let mut pixel_remainder = 0.0_f64;
+    let mut pixel_remainder_x = 0.0_f64;
+    let mut pixel_remainder_y = 0.0_f64;
     let mut phase_started = false;
     let mut failure: Option<ActionFailure> = None;
 
@@ -201,17 +203,20 @@ fn momentum_thread(
             continue;
         }
 
-        // Positive wheel velocity scrolls up; protocol pixels are positive down.
-        pixel_remainder += -velocity * dt * input::MOMENTUM_SCROLL_GAIN;
-        let pixels = pixel_remainder.trunc() as i32;
-        if pixels != 0 {
-            pixel_remainder -= f64::from(pixels);
+        // Positive wheel velocity scrolls up/left; protocol pixels are positive down/right.
+        pixel_remainder_x += -velocity_x * dt * input::MOMENTUM_SCROLL_GAIN;
+        pixel_remainder_y += -velocity_y * dt * input::MOMENTUM_SCROLL_GAIN;
+        let dx = pixel_remainder_x.trunc() as i32;
+        let dy = pixel_remainder_y.trunc() as i32;
+        if dx != 0 || dy != 0 {
+            pixel_remainder_x -= f64::from(dx);
+            pixel_remainder_y -= f64::from(dy);
             let phase = if phase_started {
                 input::ScrollPhase::MomentumChange
             } else {
                 input::ScrollPhase::MomentumBegin
             };
-            match momentum_post_frame(&inner, pixels, phase) {
+            match momentum_post_frame(&inner, input::ScrollDelta { x: dx, y: dy }, phase) {
                 Ok(true) => phase_started = true,
                 Ok(false) => {}
                 Err(error) => {
@@ -221,8 +226,8 @@ fn momentum_thread(
             }
         }
 
-        velocity = input::decay_momentum_velocity(velocity, dt);
-        if velocity.abs() <= input::MOMENTUM_STOP_VELOCITY {
+        (velocity_x, velocity_y) = input::decay_momentum_vector(velocity_x, velocity_y, dt);
+        if velocity_x.hypot(velocity_y) <= input::MOMENTUM_STOP_VELOCITY {
             break;
         }
     }
@@ -238,14 +243,12 @@ fn momentum_thread(
 
 fn start_momentum(
     inner: &Arc<Inner>,
-    velocity: f64,
+    velocity_x: f64,
+    velocity_y: f64,
     events: UnboundedSender<MomentumEvent>,
 ) -> Option<MomentumHandle> {
-    if !velocity.is_finite() {
-        return None;
-    }
-    let clamped = velocity.clamp(-input::MOMENTUM_MAX_VELOCITY, input::MOMENTUM_MAX_VELOCITY);
-    if clamped.abs() < input::MOMENTUM_MIN_VELOCITY {
+    let (clamped_x, clamped_y) = input::clamp_momentum_vector(velocity_x, velocity_y);
+    if clamped_x.hypot(clamped_y) < input::MOMENTUM_MIN_VELOCITY {
         return None;
     }
     let cancel = Arc::new(AtomicBool::new(false));
@@ -253,7 +256,7 @@ fn start_momentum(
     let inner_thread = inner.clone();
     let join = std::thread::Builder::new()
         .name("cursordrop-scroll".into())
-        .spawn(move || momentum_thread(inner_thread, clamped, cancel_thread, events))
+        .spawn(move || momentum_thread(inner_thread, clamped_x, clamped_y, cancel_thread, events))
         .map_err(|error| {
             tracing::warn!("failed to start host scroll momentum: {error}");
         })
@@ -641,8 +644,12 @@ async fn input_session(
                             gesture.apply_zoom_success(phase);
                         }
                         if let Some(velocity) = action_momentum
-                            && let Some(handle) =
-                                start_momentum(&inner, f64::from(velocity), momentum_tx.clone())
+                            && let Some(handle) = start_momentum(
+                                &inner,
+                                f64::from(velocity.x),
+                                f64::from(velocity.y),
+                                momentum_tx.clone(),
+                            )
                         {
                             momentum = Some(handle);
                         }

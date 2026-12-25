@@ -5,6 +5,8 @@ import {
   MAX_SCROLL_PIXELS,
   MAX_SCROLL_STEPS,
   MAX_ZOOM_DELTA,
+  PAN_START_PX,
+  PINCH_START_PX,
   WHEEL_FRICTION_FAST,
   WHEEL_FRICTION_SLOW,
   WHEEL_STEP_PX,
@@ -12,13 +14,18 @@ import {
   clamp,
   decayVelocity,
   momentumFriction,
+  classifyTwoFingerGesture,
+  flingVelocity,
+  panPhaseForEpoch,
   scalePointerDelta,
   scaleSelectionDelta,
+  scrollPixelsForPanDelta,
   scrollPixelsForWheelDelta,
   scrollStepsForWheelOffset,
   splitMoveDelta,
   splitScrollPixels,
   splitScrollSteps,
+  splitScrollVector,
   splitZoomDelta,
   zoomDeltaForPinch,
   zoomFramesForDelta,
@@ -124,6 +131,85 @@ describe('control input math', () => {
     }
     expect(splitScrollPixels(0)).toEqual([]);
     expect(splitScrollPixels(4.9)).toEqual([4]);
+  });
+
+  it('maps two-finger pan deltas to opposite-direction scroll pixels', () => {
+    expect(scrollPixelsForPanDelta(0, 0)).toEqual({ x: 0, y: 0 });
+    expect(scrollPixelsForPanDelta(20, 0)).toEqual({ x: -27, y: 0 });
+    expect(scrollPixelsForPanDelta(0, -20)).toEqual({ x: 0, y: 27 });
+    expect(scrollPixelsForPanDelta(12, -7)).toEqual({ x: -12 * 1.35, y: 7 * 1.35 });
+    expect(scrollPixelsForPanDelta(Number.NaN, 5)).toEqual({ x: 0, y: -5 * 1.35 });
+  });
+
+  it('classifies two-finger gestures without letting pinch and pan fight', () => {
+    expect(classifyTwoFingerGesture(0, 0)).toBeNull();
+    expect(classifyTwoFingerGesture(3, 7)).toBeNull();
+    expect(classifyTwoFingerGesture(PINCH_START_PX, 2)).toBe('zoom');
+    expect(classifyTwoFingerGesture(2, PAN_START_PX)).toBe('pan');
+    expect(classifyTwoFingerGesture(PINCH_START_PX, PAN_START_PX)).toBe('zoom');
+    expect(classifyTwoFingerGesture(PAN_START_PX, PINCH_START_PX)).toBe('zoom');
+    expect(classifyTwoFingerGesture(4, 9)).toBe('pan');
+    expect(classifyTwoFingerGesture(Number.NaN, PAN_START_PX)).toBe('pan');
+    expect(classifyTwoFingerGesture(4, Number.NaN)).toBeNull();
+  });
+
+  it('restarts the pan phase after a channel reconnect instead of sending change', () => {
+    expect(panPhaseForEpoch(false, -1, 4)).toBe('drag_begin');
+    expect(panPhaseForEpoch(true, 4, 4)).toBe('drag_change');
+    expect(panPhaseForEpoch(true, 3, 4)).toBe('drag_begin');
+  });
+
+  it('computes clamped two-dimensional fling velocities from recent samples', () => {
+    expect(flingVelocity([], 1000)).toEqual({ x: 0, y: 0 });
+    expect(flingVelocity([{ t: 900, x: 0, y: 0 }], 1000)).toEqual({ x: 0, y: 0 });
+    const fling = flingVelocity(
+      [
+        { t: 880, x: 0, y: 0 },
+        { t: 960, x: -40, y: 30 },
+      ],
+      980,
+    );
+    expect(fling.x).toBeCloseTo(-500, 5);
+    expect(fling.y).toBeCloseTo(375, 5);
+    expect(flingVelocity([{ t: 800, x: 0, y: 0 }, { t: 860, x: 20, y: 0 }], 1000)).toEqual({
+      x: 0,
+      y: 0,
+    });
+    expect(flingVelocity([{ t: 900, x: 0, y: 0 }, { t: 960, x: 3, y: 0 }], 980)).toEqual({
+      x: 0,
+      y: 0,
+    });
+    const clamped = flingVelocity(
+      [
+        { t: 800, x: 0, y: 0 },
+        { t: 900, x: 4000, y: 3000 },
+      ],
+      950,
+    );
+    expect(Math.hypot(clamped.x, clamped.y)).toBeCloseTo(5000, 5);
+    expect(clamped.x / clamped.y).toBeCloseTo(4 / 3, 5);
+  });
+
+  it('splits two-dimensional pixel scroll frames into bounded chunks that sum exactly', () => {
+    for (const [dx, dy] of [
+      [0, 0],
+      [3, -4],
+      [2048, 0],
+      [0, -2048],
+      [2049, -4097],
+      [-5000, 2000],
+    ] as Array<[number, number]>) {
+      const chunks = splitScrollVector(dx, dy);
+      expect(chunks.reduce((total, chunk) => total + chunk.x, 0)).toBe(Math.trunc(dx));
+      expect(chunks.reduce((total, chunk) => total + chunk.y, 0)).toBe(Math.trunc(dy));
+      for (const chunk of chunks) {
+        expect(Math.abs(chunk.x)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS);
+        expect(Math.abs(chunk.y)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS);
+        expect(chunk.x !== 0 || chunk.y !== 0).toBe(true);
+      }
+    }
+    expect(splitScrollVector(0, 0)).toEqual([]);
+    expect(splitScrollVector(Number.NaN, 4.9)).toEqual([{ x: 0, y: 4 }]);
   });
 
   it('converts pinch distances to logarithmic zoom deltas and splits them', () => {

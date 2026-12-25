@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::PasteStatus;
 use super::action::{ActionError, ActionFailure};
-use super::input::{self, MouseButton, ScrollPhase, ZoomPhase};
+use super::input::{self, MouseButton, ScrollDelta, ScrollPhase, ZoomPhase};
 use super::keys::{self, KeyChord, KeyId, Modifiers};
 use super::paste::{self, PasteSuffix};
 use super::system;
@@ -24,7 +24,11 @@ pub(crate) trait KeyOutput: Send + Sync {
 pub(crate) trait PointerOutput: Send + Sync {
     fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure>;
     fn scroll(&self, steps: i32) -> Result<(), ActionFailure>;
-    fn scroll_pixels(&self, pixels: i32, phase: Option<ScrollPhase>) -> Result<(), ActionFailure>;
+    fn scroll_pixels(
+        &self,
+        pixels: ScrollDelta,
+        phase: Option<ScrollPhase>,
+    ) -> Result<(), ActionFailure>;
     fn zoom(&self, delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure>;
     fn click(&self, button: MouseButton) -> Result<(), ActionFailure>;
     fn left_button(&self, pressed: bool) -> Result<(), ActionFailure>;
@@ -35,7 +39,11 @@ pub(crate) trait DesktopActions: Send + Sync + 'static {
     fn send_key(&self, chord: &KeyChord) -> Result<(), ActionFailure>;
     fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure>;
     fn scroll(&self, steps: i32) -> Result<(), ActionFailure>;
-    fn scroll_pixels(&self, pixels: i32, phase: Option<ScrollPhase>) -> Result<(), ActionFailure>;
+    fn scroll_pixels(
+        &self,
+        pixels: ScrollDelta,
+        phase: Option<ScrollPhase>,
+    ) -> Result<(), ActionFailure>;
     fn zoom(&self, delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure>;
     fn zoom_end(&self) -> Result<(), ActionFailure>;
     fn click(&self, button: MouseButton) -> Result<(), ActionFailure>;
@@ -143,7 +151,11 @@ impl DesktopActions for SystemActions {
         self.pointer.scroll(steps)
     }
 
-    fn scroll_pixels(&self, pixels: i32, phase: Option<ScrollPhase>) -> Result<(), ActionFailure> {
+    fn scroll_pixels(
+        &self,
+        pixels: ScrollDelta,
+        phase: Option<ScrollPhase>,
+    ) -> Result<(), ActionFailure> {
         self.preflight()?;
         self.pointer.scroll_pixels(pixels, phase)
     }
@@ -172,7 +184,8 @@ impl DesktopActions for SystemActions {
     }
 
     fn scroll_end(&self, phase: ScrollPhase) -> Result<(), ActionFailure> {
-        self.pointer.scroll_pixels(0, Some(phase))
+        self.pointer
+            .scroll_pixels(ScrollDelta::default(), Some(phase))
     }
 }
 
@@ -215,7 +228,11 @@ impl PointerOutput for SystemPointerOutput {
         input::simulate_mouse_scroll(steps)
     }
 
-    fn scroll_pixels(&self, pixels: i32, phase: Option<ScrollPhase>) -> Result<(), ActionFailure> {
+    fn scroll_pixels(
+        &self,
+        pixels: ScrollDelta,
+        phase: Option<ScrollPhase>,
+    ) -> Result<(), ActionFailure> {
         input::simulate_mouse_scroll_pixels(pixels, phase)
     }
 
@@ -350,10 +367,10 @@ mod tests {
 
         fn scroll_pixels(
             &self,
-            pixels: i32,
+            pixels: ScrollDelta,
             phase: Option<ScrollPhase>,
         ) -> Result<(), ActionFailure> {
-            self.push(format!("scroll_pixels:{pixels}:{phase:?}"));
+            self.push(format!("scroll_pixels:{},{}:{phase:?}", pixels.x, pixels.y));
             self.take_pointer_failure()
         }
 
@@ -421,7 +438,13 @@ mod tests {
             );
             assert_eq!(actions.move_mouse(1, 2).unwrap_err().error, error);
             assert_eq!(actions.scroll(1).unwrap_err().error, error);
-            assert_eq!(actions.scroll_pixels(3, None).unwrap_err().error, error);
+            assert_eq!(
+                actions
+                    .scroll_pixels(ScrollDelta { x: 0, y: 3 }, None)
+                    .unwrap_err()
+                    .error,
+                error
+            );
             assert_eq!(
                 actions.zoom(100, ZoomPhase::Begin).unwrap_err().error,
                 error
@@ -484,7 +507,7 @@ mod tests {
                 recorder.take(),
                 vec![
                     "left_button:false".to_string(),
-                    format!("scroll_pixels:0:{:?}", Some(ScrollPhase::MomentumEnd)),
+                    format!("scroll_pixels:0,0:{:?}", Some(ScrollPhase::MomentumEnd)),
                     format!("zoom:0:{:?}", ZoomPhase::End),
                 ]
             );
@@ -498,7 +521,10 @@ mod tests {
         actions.scroll_end(ScrollPhase::DragEnd).unwrap();
         assert_eq!(
             recorder.take(),
-            vec![format!("scroll_pixels:0:{:?}", Some(ScrollPhase::DragEnd))]
+            vec![format!(
+                "scroll_pixels:0,0:{:?}",
+                Some(ScrollPhase::DragEnd)
+            )]
         );
     }
 }

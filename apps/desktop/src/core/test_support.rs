@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::core::action::{ActionError, ActionFailure};
 use crate::core::actuator::DesktopActions;
-use crate::core::input::{MouseButton, ScrollPhase, ZoomPhase};
+use crate::core::input::{MouseButton, ScrollDelta, ScrollPhase, ZoomPhase};
 use crate::core::keys::KeyChord;
 use crate::core::paste::PasteSuffix;
 use crate::core::system::Autostart;
@@ -64,7 +64,7 @@ pub(crate) struct FakeActions {
     pub(crate) key_chords: Mutex<Vec<KeyChord>>,
     pub(crate) mouse_moves: Mutex<Vec<(i32, i32)>>,
     pub(crate) scrolls: Mutex<Vec<i32>>,
-    pub(crate) scroll_pixels: Mutex<Vec<(i32, Option<ScrollPhase>)>>,
+    pub(crate) scroll_pixels: Mutex<Vec<(ScrollDelta, Option<ScrollPhase>)>>,
     pub(crate) zoom_frames: Mutex<Vec<(i32, ZoomPhase)>>,
     pub(crate) clicks: Mutex<Vec<MouseButton>>,
     pub(crate) left_buttons: Mutex<Vec<bool>>,
@@ -188,7 +188,11 @@ impl DesktopActions for FakeActions {
         }
     }
 
-    fn scroll_pixels(&self, pixels: i32, phase: Option<ScrollPhase>) -> Result<(), ActionFailure> {
+    fn scroll_pixels(
+        &self,
+        pixels: ScrollDelta,
+        phase: Option<ScrollPhase>,
+    ) -> Result<(), ActionFailure> {
         self.events.lock().unwrap().push("scroll-pixels-start");
         self.scroll_pixels.lock().unwrap().push((pixels, phase));
         if self.panic_on_input.load(Ordering::SeqCst) {
@@ -261,7 +265,10 @@ impl DesktopActions for FakeActions {
 
     fn scroll_end(&self, phase: ScrollPhase) -> Result<(), ActionFailure> {
         self.events.lock().unwrap().push("scroll-end-frame");
-        self.scroll_pixels.lock().unwrap().push((0, Some(phase)));
+        self.scroll_pixels
+            .lock()
+            .unwrap()
+            .push((ScrollDelta::default(), Some(phase)));
         Ok(())
     }
 }
