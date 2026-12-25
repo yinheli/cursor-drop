@@ -434,7 +434,12 @@ async fn input_session(
     let mut gesture = GestureState::default();
     let mut momentum: Option<MomentumHandle> = None;
     let (momentum_tx, mut momentum_rx) = tokio::sync::mpsc::unbounded_channel::<MomentumEvent>();
-    let mut recheck = tokio::time::interval(input::INPUT_REVALIDATE_INTERVAL);
+    // Wait one full interval before the first recheck so an immediate reconnect
+    // frame is not raced by the revocation check right after auth.
+    let mut recheck = tokio::time::interval_at(
+        tokio::time::Instant::now() + input::INPUT_REVALIDATE_INTERVAL,
+        input::INPUT_REVALIDATE_INTERVAL,
+    );
     recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
