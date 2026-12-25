@@ -12,6 +12,7 @@ import {
   WHEEL_REBASE_PX,
   WHEEL_STEP_PX,
   WHEEL_STOP_VELOCITY,
+  zoomDeltaForPinch,
 } from '../core/controlInput';
 
 import { useApp } from './context';
@@ -20,6 +21,7 @@ const WHEEL_TICKS = Array.from({ length: 161 }, (_, index) => index - 80);
 const CLICK_MOVE_LIMIT = 8;
 const CLICK_MAX_MS = 340;
 const PAD_DRAG_THRESHOLD = 5;
+const PINCH_START_PX = 8;
 const LONG_PRESS_MS = 420;
 const MOVE_SEND_INTERVAL_MS = 4;
 const HAPTIC_INTERVAL_MS = 36;
@@ -72,7 +74,26 @@ interface PadGesture {
   dragging: boolean;
   armed: boolean;
   continuing: boolean;
+  zooming: boolean;
+  zoomed: boolean;
+  pinchAttempt: boolean;
+  pinchStartDistance: number;
+  pinchLastDistance: number;
+  zoomEpoch: number;
   tapPoints: Array<{ x: number; y: number }>;
+}
+
+function twoPointerDistance(pointers: Map<number, PadPointer>): number | null {
+  if (pointers.size !== 2) return null;
+  let first: PadPointer | null = null;
+  for (const pointer of pointers.values()) {
+    if (!first) {
+      first = pointer;
+      continue;
+    }
+    return Math.hypot(pointer.lastX - first.lastX, pointer.lastY - first.lastY);
+  }
+  return null;
 }
 
 export function ControlPanel({ active }: { active: boolean }) {
@@ -90,6 +111,7 @@ export function ControlPanel({ active }: { active: boolean }) {
   platformRef.current = state.platform;
   const [selectionLocked, setSelectionLocked] = useState(false);
   const selectionLockedRef = useRef(false);
+  const channelEpochRef = useRef(0);
 
   function setSelectionLock(next: boolean): void {
     if (selectionLockedRef.current === next) return;
@@ -124,7 +146,14 @@ export function ControlPanel({ active }: { active: boolean }) {
     let lastCode = '';
     let lastDetail = '';
     let hadError = false;
+    let channelReady = false;
     const unsubscribe = channel.subscribe((next: InputChannelState) => {
+      if (next.status === 'ready') {
+        if (!channelReady) channelEpochRef.current += 1;
+        channelReady = true;
+      } else {
+        channelReady = false;
+      }
       if (selectionLockedRef.current && next.status !== 'ready') {
         setSelectionLock(false);
       }
@@ -168,6 +197,7 @@ export function ControlPanel({ active }: { active: boolean }) {
     if (!wheel || !lane || !ticks || !anchor || !pad || !reticle) return;
 
     const preventTouch = (event: TouchEvent) => event.preventDefault();
+    const preventGesture = (event: Event) => event.preventDefault();
     const preventMenu = (event: Event) => event.preventDefault();
     const isMac = () => platformRef.current === 'macos';
 
@@ -471,13 +501,23 @@ export function ControlPanel({ active }: { active: boolean }) {
       if (padGesture) padGesture.armed = false;
     };
 
-    const setPadVisual = (dx: number, dy: number) => {
+    const setPadVisual = (dx: number, dy: number, zoomScale = 1) => {
       const rx = clamp(dx * 0.14, -18, 18);
       const ry = clamp(dy * 0.14, -18, 18);
+      const gridScale = clamp(zoomScale, 0.82, 1.28);
+      const reticleScale = 1 + (gridScale - 1) * 0.6;
       pad.style.setProperty('--ret-x', rx.toFixed(2) + 'px');
       pad.style.setProperty('--ret-y', ry.toFixed(2) + 'px');
       pad.style.setProperty('--grid-x', (-rx * 0.42).toFixed(2) + 'px');
       pad.style.setProperty('--grid-y', (-ry * 0.42).toFixed(2) + 'px');
+      pad.style.setProperty('--grid-scale', gridScale.toFixed(3));
+      pad.style.setProperty('--ret-scale', reticleScale.toFixed(3));
+    };
+
+    const setPadZoomVisual = (gesture: PadGesture, distance: number) => {
+      if (gesture.pinchStartDistance <= 0 || distance <= 0) return;
+      const ratio = Math.pow(distance / gesture.pinchStartDistance, 0.65);
+      setPadVisual(0, 0, ratio);
     };
 
     const flushPad = () => {
@@ -514,6 +554,15 @@ export function ControlPanel({ active }: { active: boolean }) {
       window.setTimeout(() => ripple.remove(), 520);
     };
 
+    const endPadZoom = (gesture: PadGesture | null): void => {
+      if (!gesture) return;
+      gesture.pinchAttempt = false;
+      if (!gesture.zooming) return;
+      gesture.zooming = false;
+      gesture.zoomed = true;
+      channelRef.current?.sendZoom(0, 'end');
+    };
+
     const onPadDown = (event: PointerEvent) => {
       const target = event.target as Element | null;
       if (target?.closest?.('.pad-actions')) return;
@@ -541,6 +590,12 @@ export function ControlPanel({ active }: { active: boolean }) {
           dragging: false,
           armed: false,
           continuing: locked,
+          zooming: false,
+          zoomed: false,
+          pinchAttempt: false,
+          pinchStartDistance: 0,
+          pinchLastDistance: 0,
+          zoomEpoch: -1,
           tapPoints: locked ? [] : [{ x: event.clientX, y: event.clientY }],
         };
         padGesture = gesture;
@@ -569,6 +624,23 @@ export function ControlPanel({ active }: { active: boolean }) {
       } else if (padGesture) {
         disarmLongPress();
         padGesture.pointers = Math.max(padGesture.pointers, padPointers.size);
+        if (padGesture.pointers > 2) {
+          endPadZoom(padGesture);
+        }
+        if (
+          padPointers.size === 2 &&
+          padGesture.pointers === 2 &&
+          !padGesture.continuing &&
+          !selectionLockedRef.current &&
+          !padGesture.dragging
+        ) {
+          const distance = twoPointerDistance(padPointers);
+          if (distance !== null) {
+            padGesture.pinchStartDistance = distance;
+            padGesture.pinchLastDistance = distance;
+            padGesture.pinchAttempt = false;
+          }
+        }
         if (padPointers.size <= 2 && !padGesture.continuing) {
           padGesture.tapPoints.push({ x: event.clientX, y: event.clientY });
         }
@@ -593,6 +665,65 @@ export function ControlPanel({ active }: { active: boolean }) {
       const stepY = event.clientY - pointer.lastY;
       pointer.lastX = event.clientX;
       pointer.lastY = event.clientY;
+      if (
+        padPointers.size === 2 &&
+        padGesture.pointers === 2 &&
+        !padGesture.continuing &&
+        !selectionLockedRef.current &&
+        !padGesture.dragging
+      ) {
+        const distance = twoPointerDistance(padPointers);
+        if (distance === null) return;
+        if (padGesture.zooming) {
+          setPadZoomVisual(padGesture, distance);
+          const channel = channelRef.current;
+          if (
+            channel &&
+            channel.getState().status === 'ready' &&
+            padGesture.zoomEpoch === channelEpochRef.current
+          ) {
+            if (distance <= 0) return;
+            const delta = zoomDeltaForPinch(padGesture.pinchLastDistance, distance);
+            if (delta === 0) return;
+            if (channel.sendZoom(delta, 'change')) {
+              padGesture.pinchLastDistance = distance;
+            } else {
+              padGesture.zooming = false;
+            }
+            return;
+          }
+          padGesture.zooming = false;
+        }
+        if (padGesture.pinchStartDistance <= 0) {
+          padGesture.pinchStartDistance = distance;
+          padGesture.pinchLastDistance = distance;
+          return;
+        }
+        if (distance <= 0) return;
+        if (!padGesture.pinchAttempt) {
+          if (Math.abs(distance - padGesture.pinchStartDistance) < PINCH_START_PX) return;
+          padGesture.pinchAttempt = true;
+          padGesture.zoomed = true;
+        }
+        setPadZoomVisual(padGesture, distance);
+        const channel = channelRef.current;
+        if (!channel || channel.getState().status !== 'ready') return;
+        const base =
+          padGesture.pinchLastDistance > 0
+            ? padGesture.pinchLastDistance
+            : padGesture.pinchStartDistance;
+        const delta = zoomDeltaForPinch(base, distance);
+        if (delta === 0) return;
+        if (channel.sendZoom(delta, 'begin')) {
+          padGesture.zooming = true;
+          padGesture.pinchLastDistance = distance;
+          padGesture.zoomEpoch = channelEpochRef.current;
+          clearLongPress();
+          pad.classList.remove('is-arming');
+          haptic();
+        }
+        return;
+      }
       if (padPointers.size !== 1 || padGesture.pointers !== 1) return;
       setPadVisual(totalX, totalY);
       if (!padGesture.dragging) {
@@ -647,8 +778,12 @@ export function ControlPanel({ active }: { active: boolean }) {
         if (padGesture) padGesture.invalid = true;
         padPointers.clear();
       }
+      if (padGesture?.zooming && padPointers.size < 2) {
+        endPadZoom(padGesture);
+      }
       if (padPointers.size > 0) return;
       const gesture = padGesture;
+      if (gesture) endPadZoom(gesture);
       padGesture = null;
       clearLongPress();
       pad.classList.remove('is-active', 'is-arming');
@@ -667,6 +802,8 @@ export function ControlPanel({ active }: { active: boolean }) {
           !gesture.dragging &&
           !gesture.continuing &&
           !gesture.armed &&
+          !gesture.zooming &&
+          !gesture.zoomed &&
           !selectionLockedRef.current &&
           gesture.maxMove < CLICK_MOVE_LIMIT &&
           duration < CLICK_MAX_MS &&
@@ -702,25 +839,30 @@ export function ControlPanel({ active }: { active: boolean }) {
 
     lane.addEventListener('touchmove', preventTouch, { passive: false });
     pad.addEventListener('touchmove', preventTouch, { passive: false });
+    pad.addEventListener('gesturestart', preventGesture);
     lane.addEventListener('contextmenu', preventMenu);
     pad.addEventListener('contextmenu', preventMenu);
 
-    const releaseSelectionOnHide = () => {
+    const releaseActiveOnHide = () => {
+      const wasZooming = Boolean(padGesture?.zooming || padGesture?.pinchAttempt);
+      endPadZoom(padGesture);
+      if (wasZooming) setPadVisual(0, 0);
       if (!selectionLockedRef.current) return;
       channelRef.current?.sendDrag('end');
       setSelectionLock(false);
     };
     const onVisibilityChange = () => {
-      if (document.hidden) releaseSelectionOnHide();
+      if (document.hidden) releaseActiveOnHide();
     };
-    const onPageHide = () => releaseSelectionOnHide();
+    const onPageHide = () => releaseActiveOnHide();
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', onPageHide);
 
     return () => {
       clearLongPress();
+      endPadZoom(padGesture);
       if (selectionLockedRef.current) {
-        releaseSelectionOnHide();
+        releaseActiveOnHide();
       }
       if (wheelDrag) {
         wheelDrag = null;
@@ -752,6 +894,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       reticle.removeEventListener('animationend', onTapAnimationEnd);
       lane.removeEventListener('touchmove', preventTouch);
       pad.removeEventListener('touchmove', preventTouch);
+      pad.removeEventListener('gesturestart', preventGesture);
       lane.removeEventListener('contextmenu', preventMenu);
       pad.removeEventListener('contextmenu', preventMenu);
     };

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::core::action::{ActionError, ActionFailure};
 use crate::core::actuator::DesktopActions;
-use crate::core::input::{MouseButton, ScrollPhase};
+use crate::core::input::{MouseButton, ScrollPhase, ZoomPhase};
 use crate::core::keys::KeyChord;
 use crate::core::paste::PasteSuffix;
 use crate::core::system::Autostart;
@@ -65,6 +65,7 @@ pub(crate) struct FakeActions {
     pub(crate) mouse_moves: Mutex<Vec<(i32, i32)>>,
     pub(crate) scrolls: Mutex<Vec<i32>>,
     pub(crate) scroll_pixels: Mutex<Vec<(i32, Option<ScrollPhase>)>>,
+    pub(crate) zoom_frames: Mutex<Vec<(i32, ZoomPhase)>>,
     pub(crate) clicks: Mutex<Vec<MouseButton>>,
     pub(crate) left_buttons: Mutex<Vec<bool>>,
     pub(crate) failures: Mutex<VecDeque<ActionFailure>>,
@@ -199,6 +200,26 @@ impl DesktopActions for FakeActions {
             Some(failure) => Err(failure),
             None => Ok(()),
         }
+    }
+
+    fn zoom(&self, delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("zoom-start");
+        self.zoom_frames.lock().unwrap().push((delta, phase));
+        if self.panic_on_input.load(Ordering::SeqCst) {
+            panic!("simulated input task panic");
+        }
+        let failure = self.take_input_failure();
+        self.events.lock().unwrap().push("zoom-end");
+        match failure {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
+    fn zoom_end(&self) -> Result<(), ActionFailure> {
+        self.events.lock().unwrap().push("zoom-end-frame");
+        self.zoom_frames.lock().unwrap().push((0, ZoomPhase::End));
+        Ok(())
     }
 
     fn click(&self, button: MouseButton) -> Result<(), ActionFailure> {

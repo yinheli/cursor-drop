@@ -7,7 +7,7 @@ export const zh = {
   meta: {
     homeTitle: '落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标',
     homeDescription:
-      '落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法或键盘打字，文字直达 Mac 与 Windows 当前光标；同一 Wi-Fi 下手机还能当作随身触控板，移动、滚动、点击、拖选与复制粘贴。无账号、无云端、不录音。',
+      '落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法或键盘打字，文字直达 Mac 与 Windows 当前光标；同一 Wi-Fi 下手机还能当作随身触控板，移动、滚动、双指缩放、点击、拖选与复制粘贴。无账号、无云端、不录音。',
     promptTitle: '落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题',
     promptDescription:
       '落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。',
@@ -34,12 +34,12 @@ export const zh = {
       '落字 Cursor Drop 官方网站：手机语音输入法耳语一句，整理好的文字直接落进电脑当前光标；手机也能当随身触控板。',
     applicationSubCategory: 'Phone-to-computer text input, dictation, and remote trackpad utility',
     applicationDescription:
-      '本地优先的手机到电脑输入工具：用手机语音输入法听写或打字，通过局域网把文字直接粘贴到 macOS 或 Windows 当前聚焦光标；手机还能当随身触控板，移动指针、滚动、点击、拖选与复制粘贴。手机端无需安装 App，无账号、无云端、无遥测、不录音。',
+      '本地优先的手机到电脑输入工具：用手机语音输入法听写或打字，通过局域网把文字直接粘贴到 macOS 或 Windows 当前聚焦光标；手机还能当随身触控板，移动指针、滚动、双指缩放、点击、拖选与复制粘贴。手机端无需安装 App，无账号、无云端、无遥测、不录音。',
     featureList: [
       '手机浏览器扫码配对，手机端无需安装 App 或注册账号',
       '配合手机语音输入法听写，电脑端不需要麦克风，落字不录音',
       '局域网直连，把文字粘贴到 macOS 与 Windows 当前聚焦光标',
-      '五套内置主题都带控制页：同一 Wi-Fi 下把手机当随身触控板，移动指针、带惯性滚动、左右点击、长按拖选与复制/取消/粘贴，滚轮可在设置中放左侧或右侧，剪贴板内容不离开电脑',
+      '五套内置主题都带控制页：同一 Wi-Fi 下把手机当随身触控板，移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选与复制/取消/粘贴，滚轮可在设置中放左侧或右侧，剪贴板内容不离开电脑',
       '粘贴成功后可附加回车或 Option/Alt+Enter，也可用快捷条一键发送组合键或把常用语句填入输入框，失败时如实报告原因并可重试',
       '五套内置中英双语主题，支持纯静态自定义主题',
       '本地消息历史，支持编辑、重发、重试与单条删除',
@@ -269,7 +269,7 @@ export const zh = {
     points: [
       {
         title: '站起身，接着操作',
-        text: '同一 Wi-Fi 下，手机就是触控板和鼠标：移动指针、带惯性滚动、左右点击，不用回到桌前找键鼠。',
+        text: '同一 Wi-Fi 下，手机就是触控板和鼠标：移动指针、带惯性滚动、双指捏合缩放、左右点击，不用回到桌前找键鼠。',
       },
       {
         title: '单手选中、复制、粘贴',
@@ -432,7 +432,7 @@ export const zh = {
       },
       {
         q: '手机可以当触控板和鼠标用吗？',
-        a: '可以。五套内置主题都带「控制」页：同一 Wi-Fi 下移动指针、带惯性滚动、左右点击、长按拖选，以及复制/取消/粘贴；设置里可把滚轮放左侧或右侧。它不投屏，复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。',
+        a: '可以。五套内置主题都带「控制」页：同一 Wi-Fi 下移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选，以及复制/取消/粘贴；设置里可把滚轮放左侧或右侧。它不投屏，复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。',
       },
       {
         q: '可以在手机上按回车或组合键吗？',
@@ -517,7 +517,7 @@ export const en: Messages = {
     },
     twitter: {
       homeDescription:
-        'A local-first phone-to-computer input tool: whisper with your phone voice input and land the tidied text at the cursor on macOS and Windows over your LAN — or use the phone as a pocket trackpad to move, scroll, click, drag-select, and copy/paste. No account, cloud, or recording.',
+        'A local-first phone-to-computer input tool: whisper with your phone voice input and land the tidied text at the cursor on macOS and Windows over your LAN — or use the phone as a pocket trackpad to move, scroll, pinch-zoom, click, drag-select, and copy/paste. No account, cloud, or recording.',
       promptDescription:
         'Hand the short prompt to an AI coding assistant — it reads the full theme spec on GitHub and builds a self-contained, offline Cursor Drop phone theme.',
     },
@@ -527,12 +527,12 @@ export const en: Messages = {
       'Cursor Drop official site: whisper a line with your phone voice input and land the tidied text at your computer’s cursor — or use your phone as a pocket trackpad.',
     applicationSubCategory: 'Phone-to-computer text input, dictation, and remote trackpad utility',
     applicationDescription:
-      'Local-first phone-to-computer input tool: dictate or type with phone voice input and paste text straight into the focused cursor on macOS or Windows over your LAN; the phone also works as a pocket trackpad for pointer movement, momentum scrolling, clicks, drag-selection, and copy/paste. No phone app, account, cloud, or telemetry.',
+      'Local-first phone-to-computer input tool: dictate or type with phone voice input and paste text straight into the focused cursor on macOS or Windows over your LAN; the phone also works as a pocket trackpad for pointer movement, momentum scrolling, pinch-zoom, clicks, drag-selection, and copy/paste. No phone app, account, cloud, or telemetry.',
     featureList: [
       'Pair by scanning a QR code in the phone browser — no phone app to install and no account to register',
       'Dictate with your phone voice input; no microphone needed on the computer, and Cursor Drop never records audio',
       'Direct LAN connection pastes text at the focused cursor on macOS and Windows',
-      'Every built-in theme includes a remote trackpad control page: move the pointer, scroll with momentum, left/right click, long-press to drag-select, and copy/cancel/paste over the same LAN, with the wheel on either side in Settings — clipboard contents stay on the computer',
+      'Every built-in theme includes a remote trackpad control page: move the pointer, scroll with momentum, pinch-zoom, left/right click, long-press to drag-select, and copy/cancel/paste over the same LAN, with the wheel on either side in Settings — clipboard contents stay on the computer',
       'Optionally follow a successful paste with Enter or Option/Alt+Enter, or use the quick bar to send key combos or fill the input with saved phrases; failures are reported honestly and can be retried',
       'Five built-in bilingual themes plus static custom themes',
       'Local message history with edit, resend, retry, and single-message delete',
@@ -764,7 +764,7 @@ export const en: Messages = {
     points: [
       {
         title: 'Stand up, keep going',
-        text: 'On the same Wi-Fi, your phone works as a trackpad and mouse: move the pointer, scroll with momentum, and left/right click without reaching for a keyboard.',
+        text: 'On the same Wi-Fi, your phone works as a trackpad and mouse: move the pointer, scroll with momentum, pinch-zoom, and left/right click without reaching for a keyboard.',
       },
       {
         title: 'Select, copy, paste — one-handed',
@@ -931,7 +931,7 @@ export const en: Messages = {
       },
       {
         q: 'Can my phone also act as a trackpad and mouse?',
-        a: 'Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.',
+        a: 'Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, pinch-zoom, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.',
       },
       {
         q: 'Can I press Enter or shortcuts from the phone?',

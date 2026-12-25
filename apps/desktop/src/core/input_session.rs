@@ -51,6 +51,10 @@ enum InputAction {
         momentum: Option<i32>,
     },
     ScrollStop,
+    Zoom {
+        delta: i32,
+        phase: input::ZoomPhase,
+    },
     Click {
         button: input::MouseButton,
     },
@@ -89,6 +93,7 @@ fn scroll_end_phase(phase: input::ScrollPhase) -> Option<input::ScrollPhase> {
 struct GestureState {
     left_button_down: bool,
     open_scroll_phase: Option<input::ScrollPhase>,
+    zoom_open: bool,
 }
 
 impl GestureState {
@@ -119,6 +124,18 @@ impl GestureState {
     fn take_scroll_end(&mut self) -> Option<input::ScrollPhase> {
         let phase = self.open_scroll_phase.take()?;
         scroll_end_phase(phase)
+    }
+
+    fn apply_zoom_success(&mut self, phase: input::ZoomPhase) {
+        self.zoom_open = phase != input::ZoomPhase::End;
+    }
+
+    fn apply_zoom_task_panic(&mut self) {
+        self.zoom_open = true;
+    }
+
+    fn take_zoom_end(&mut self) -> bool {
+        std::mem::take(&mut self.zoom_open)
     }
 }
 
@@ -292,6 +309,24 @@ async fn post_drag_end(inner: &Arc<Inner>) {
                 tracing::debug!("failed to release held left button: {}", failure.code());
             }
             Err(error) => tracing::warn!("drag cleanup task did not complete: {error}"),
+        }
+    }
+}
+
+async fn post_zoom_end(inner: &Arc<Inner>) {
+    if let Ok(permit) = inner.send_gate.clone().acquire_owned().await {
+        let actions = inner.actions.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            actions.zoom_end()
+        })
+        .await;
+        match result {
+            Ok(Ok(())) => {}
+            Ok(Err(failure)) => {
+                tracing::debug!("failed to close zoom gesture: {}", failure.code());
+            }
+            Err(error) => tracing::warn!("zoom cleanup task did not complete: {error}"),
         }
     }
 }
@@ -475,6 +510,9 @@ async fn input_session(
                         momentum,
                     },
                     Ok(input::ClientInput::ScrollStop) => InputAction::ScrollStop,
+                    Ok(input::ClientInput::Zoom { delta, phase }) => {
+                        InputAction::Zoom { delta, phase }
+                    }
                     Ok(input::ClientInput::Click { button }) => InputAction::Click { button },
                     Ok(input::ClientInput::Drag { phase }) => InputAction::Drag { phase },
                     Ok(input::ClientInput::Selection { action }) => {
@@ -511,9 +549,13 @@ async fn input_session(
                     } => (*phase, *momentum),
                     _ => (None, None),
                 };
+                let action_zoom_phase = match &action {
+                    InputAction::Zoom { phase, .. } => Some(*phase),
+                    _ => None,
+                };
                 let action_is_drag_begin =
                     matches!(action, InputAction::Drag { phase: input::DragPhase::Begin });
-                if action_phase.is_some() {
+                if action_phase.is_some() || action_zoom_phase.is_some() {
                     stop_momentum(&mut momentum).await;
                 }
                 let Ok(permit) = inner.send_gate.clone().acquire_owned().await else {
@@ -535,6 +577,13 @@ async fn input_session(
                             (actions.scroll_pixels(pixels, phase), was_down)
                         }
                         InputAction::ScrollStop => (Ok(()), was_down),
+                        InputAction::Zoom { delta, phase } => {
+                            if phase == input::ZoomPhase::End {
+                                (actions.zoom_end(), was_down)
+                            } else {
+                                (actions.zoom(delta, phase), was_down)
+                            }
+                        }
                         InputAction::Click { button } => (actions.click(button), was_down),
                         InputAction::Drag { phase } => match phase {
                             input::DragPhase::Begin => {
@@ -588,6 +637,9 @@ async fn input_session(
                 match result {
                     Ok((Ok(()), next_down)) => {
                         gesture.apply_success(next_down, action_phase);
+                        if let Some(phase) = action_zoom_phase {
+                            gesture.apply_zoom_success(phase);
+                        }
                         if let Some(velocity) = action_momentum
                             && let Some(handle) =
                                 start_momentum(&inner, f64::from(velocity), momentum_tx.clone())
@@ -623,6 +675,9 @@ async fn input_session(
                     }
                     Err(join_error) => {
                         gesture.apply_task_panic(was_down, action_is_drag_begin);
+                        if action_zoom_phase.is_some() {
+                            gesture.apply_zoom_task_panic();
+                        }
                         tracing::warn!("control input task did not complete: {join_error}");
                         let code = "internal";
                         let now = Instant::now();
@@ -662,6 +717,9 @@ async fn input_session(
     stop_momentum(&mut momentum).await;
     if let Some(end_phase) = gesture.take_scroll_end() {
         post_scroll_end(&inner, end_phase).await;
+    }
+    if gesture.take_zoom_end() {
+        post_zoom_end(&inner).await;
     }
     if gesture.left_button_down() {
         post_drag_end(&inner).await;
@@ -729,5 +787,24 @@ mod tests {
         );
         assert_eq!(scroll_end_phase(input::ScrollPhase::DragEnd), None);
         assert_eq!(scroll_end_phase(input::ScrollPhase::MomentumEnd), None);
+    }
+
+    #[test]
+    fn zoom_phase_stays_open_until_end_and_cleans_up_once() {
+        let mut gesture = GestureState::default();
+        gesture.apply_zoom_success(input::ZoomPhase::Begin);
+        assert!(gesture.take_zoom_end());
+        assert!(!gesture.take_zoom_end());
+
+        gesture.apply_zoom_success(input::ZoomPhase::Begin);
+        gesture.apply_zoom_success(input::ZoomPhase::Change);
+        assert!(gesture.take_zoom_end());
+
+        gesture.apply_zoom_success(input::ZoomPhase::Begin);
+        gesture.apply_zoom_success(input::ZoomPhase::End);
+        assert!(!gesture.take_zoom_end());
+
+        gesture.apply_zoom_task_panic();
+        assert!(gesture.take_zoom_end());
     }
 }

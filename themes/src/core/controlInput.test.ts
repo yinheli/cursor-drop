@@ -4,9 +4,11 @@ import {
   MAX_MOVE_DELTA,
   MAX_SCROLL_PIXELS,
   MAX_SCROLL_STEPS,
+  MAX_ZOOM_DELTA,
   WHEEL_FRICTION_FAST,
   WHEEL_FRICTION_SLOW,
   WHEEL_STEP_PX,
+  ZOOM_DELTA_SCALE,
   clamp,
   decayVelocity,
   momentumFriction,
@@ -17,6 +19,9 @@ import {
   splitMoveDelta,
   splitScrollPixels,
   splitScrollSteps,
+  splitZoomDelta,
+  zoomDeltaForPinch,
+  zoomFramesForDelta,
 } from './controlInput';
 
 describe('control input math', () => {
@@ -119,6 +124,41 @@ describe('control input math', () => {
     }
     expect(splitScrollPixels(0)).toEqual([]);
     expect(splitScrollPixels(4.9)).toEqual([4]);
+  });
+
+  it('converts pinch distances to logarithmic zoom deltas and splits them', () => {
+    expect(zoomDeltaForPinch(100, 100)).toBe(0);
+    expect(zoomDeltaForPinch(100, 200)).toBe(Math.round(Math.log(2) * ZOOM_DELTA_SCALE));
+    expect(zoomDeltaForPinch(200, 100)).toBe(-Math.round(Math.log(2) * ZOOM_DELTA_SCALE));
+    expect(zoomDeltaForPinch(0, 100)).toBe(0);
+    expect(zoomDeltaForPinch(100, -1)).toBe(0);
+    expect(zoomDeltaForPinch(Number.NaN, 100)).toBe(0);
+    expect(zoomDeltaForPinch(100, Number.POSITIVE_INFINITY)).toBe(0);
+
+    for (const delta of [0, 1, -1, 2000, -2000, 2001, -5000, 12345]) {
+      const chunks = splitZoomDelta(delta);
+      expect(chunks.reduce((total, chunk) => total + chunk, 0)).toBe(delta);
+      for (const chunk of chunks) {
+        expect(chunk).not.toBe(0);
+        expect(Math.abs(chunk)).toBeLessThanOrEqual(MAX_ZOOM_DELTA);
+      }
+    }
+    expect(splitZoomDelta(0)).toEqual([]);
+    expect(splitZoomDelta(Number.NaN)).toEqual([]);
+
+    expect(zoomFramesForDelta(0, 'begin')).toEqual([]);
+    expect(zoomFramesForDelta(Number.NaN, 'change')).toEqual([]);
+    expect(zoomFramesForDelta(42, 'end')).toEqual([{ delta: 0, phase: 'end' }]);
+    expect(zoomFramesForDelta(5000, 'begin')).toEqual([
+      { delta: 1667, phase: 'begin' },
+      { delta: 1667, phase: 'change' },
+      { delta: 1666, phase: 'change' },
+    ]);
+    expect(zoomFramesForDelta(-2001, 'change')).toEqual([
+      { delta: -1001, phase: 'change' },
+      { delta: -1000, phase: 'change' },
+    ]);
+    expect(zoomFramesForDelta(1500, 'begin')).toEqual([{ delta: 1500, phase: 'begin' }]);
   });
 
   it('clamps values', () => {

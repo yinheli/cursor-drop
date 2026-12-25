@@ -14,7 +14,7 @@
 ## Features
 
 - **Phone input** — type or use voice input on your phone, then send it to the cursor on your computer.
-- **Remote trackpad & mouse** — use your phone as a pocket trackpad: move the pointer, scroll, click, drag-select, and trigger copy/paste on the computer.
+- **Remote trackpad & mouse** — use your phone as a pocket trackpad: move the pointer, scroll, pinch-zoom, click, drag-select, and trigger copy/paste on the computer.
 - **Quick buttons** — key combos like Enter or Esc go straight to the computer; saved phrases fill the input for editing.
 - **Send suffix** — optionally follow a message with Enter or Option/Alt+Enter.
 - **Themes** — five built-in themes in Chinese and English; switching keeps your draft.

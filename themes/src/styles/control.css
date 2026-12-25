@@ -312,14 +312,15 @@
 
 .pad-grid {
   position: absolute;
-  inset: -24px;
+  inset: -64px;
   z-index: 0;
   background-image: radial-gradient(circle, var(--ctrl-grid-dot, rgba(205, 231, 219, .22)) 1px, transparent 1.35px);
   background-size: 18px 18px;
   background-position: left top;
   opacity: var(--ctrl-grid-opacity, .5);
   pointer-events: none;
-  transform: translate3d(var(--grid-x, 0px), var(--grid-y, 0px), 0);
+  transform: translate3d(var(--grid-x, 0px), var(--grid-y, 0px), 0) scale(var(--grid-scale, 1));
+  will-change: transform;
   transition: transform .32s cubic-bezier(.2, .8, .2, 1), opacity .2s ease;
 }
 
@@ -336,7 +337,7 @@
   width: 44px;
   height: 44px;
   pointer-events: none;
-  transform: translate3d(calc(-50% + var(--ret-x, 0px)), calc(-50% + var(--ret-y, 0px)), 0);
+  transform: translate3d(calc(-50% + var(--ret-x, 0px)), calc(-50% + var(--ret-y, 0px)), 0) scale(var(--ret-scale, 1));
   transition: transform .32s cubic-bezier(.2, .8, .2, 1);
   will-change: transform;
 }

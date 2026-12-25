@@ -14,6 +14,8 @@ export const SELECTION_GAIN_DISTANCE = 14;
 export const MAX_MOVE_DELTA = 512;
 export const MAX_SCROLL_STEPS = 20;
 export const MAX_SCROLL_PIXELS = 2048;
+export const MAX_ZOOM_DELTA = 2000;
+export const ZOOM_DELTA_SCALE = 10000;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -116,4 +118,42 @@ export function splitScrollPixels(pixels: number): number[] {
     if (value > 0) out.push(sign * value);
   }
   return out;
+}
+
+export type ZoomPhase = 'begin' | 'change' | 'end';
+
+export function zoomDeltaForPinch(previousDistance: number, nextDistance: number): number {
+  if (!Number.isFinite(previousDistance) || !Number.isFinite(nextDistance)) return 0;
+  if (previousDistance <= 0 || nextDistance <= 0) return 0;
+  const delta = Math.round(Math.log(nextDistance / previousDistance) * ZOOM_DELTA_SCALE);
+  return Number.isFinite(delta) ? delta : 0;
+}
+
+export function splitZoomDelta(delta: number): number[] {
+  if (!Number.isFinite(delta)) return [];
+  const total = Math.trunc(delta);
+  if (total === 0) return [];
+  const sign = total < 0 ? -1 : 1;
+  const magnitude = Math.abs(total);
+  const chunks = Math.max(1, Math.ceil(magnitude / MAX_ZOOM_DELTA));
+  const base = Math.floor(magnitude / chunks);
+  const remainder = magnitude % chunks;
+  const out: number[] = [];
+  for (let i = 0; i < chunks; i++) {
+    const value = base + (i < remainder ? 1 : 0);
+    if (value > 0) out.push(sign * value);
+  }
+  return out;
+}
+
+export function zoomFramesForDelta(
+  delta: number,
+  phase: ZoomPhase,
+): Array<{ delta: number; phase: ZoomPhase }> {
+  if (phase === 'end') return [{ delta: 0, phase: 'end' }];
+  const chunks = splitZoomDelta(delta);
+  return chunks.map((chunk, index) => ({
+    delta: chunk,
+    phase: index === 0 ? phase : 'change',
+  }));
 }

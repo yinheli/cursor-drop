@@ -8,7 +8,11 @@ import {
   splitMoveDelta,
   splitScrollPixels,
   splitScrollSteps,
+  zoomFramesForDelta,
+  type ZoomPhase,
 } from './controlInput';
+
+export type { ZoomPhase } from './controlInput';
 
 export type MessageStatus = 'pending' | 'delivered' | 'failed';
 
@@ -72,6 +76,7 @@ export interface InputChannel {
   sendScroll(steps: number): void;
   sendScrollPixels(pixels: number, phase?: ScrollPixelPhase, momentum?: number): boolean;
   sendScrollStop(): void;
+  sendZoom(delta: number, phase: ZoomPhase): boolean;
   sendClick(button: 'left' | 'right'): void;
   sendDrag(phase: 'begin' | 'end'): boolean;
   sendSelection(action: SelectionAction): boolean;
@@ -1377,6 +1382,16 @@ export function createClient(options: ClientOptions): Client {
       return sent;
     }
 
+    function sendZoomNow(delta: number, phase: ZoomPhase): boolean {
+      const frames = zoomFramesForDelta(delta, phase);
+      let sent = false;
+      for (const frame of frames) {
+        if (!sendJson({ type: 'zoom', delta: frame.delta, phase: frame.phase })) break;
+        sent = true;
+      }
+      return sent;
+    }
+
     function scheduleReconnect(): void {
       if (closed || fatal || reconnectTimer) return;
       const exponent = Math.min(reconnectAttempt, 4);
@@ -1592,6 +1607,14 @@ export function createClient(options: ClientOptions): Client {
       },
       sendScrollStop() {
         if (socketReady()) sendJson({ type: 'scroll_stop' });
+      },
+      sendZoom(delta, phase) {
+        if (phase !== 'begin' && phase !== 'change' && phase !== 'end') return false;
+        if (!socketReady()) return false;
+        if (phase !== 'end' && (!Number.isFinite(delta) || Math.trunc(delta) === 0)) {
+          return false;
+        }
+        return sendZoomNow(phase === 'end' ? 0 : delta, phase);
       },
       sendClick(button) {
         if (button !== 'left' && button !== 'right') return;

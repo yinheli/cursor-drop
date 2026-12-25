@@ -13,6 +13,9 @@ pub(crate) const INPUT_IDLE_TIMEOUT: std::time::Duration = std::time::Duration::
 pub(crate) const MAX_MOVE_DELTA: i64 = 512;
 pub(crate) const MAX_SCROLL_STEPS: i64 = 20;
 pub(crate) const MAX_SCROLL_PIXELS: i64 = 2048;
+pub(crate) const MAX_ZOOM_DELTA: i64 = 2000;
+#[cfg(any(target_os = "macos", test))]
+pub(crate) const ZOOM_DELTA_SCALE: f64 = 10_000.0;
 pub(crate) const MAX_MOMENTUM_INPUT: i64 = 10_000;
 pub(crate) const MOMENTUM_SCROLL_GAIN: f64 = 1.35;
 #[cfg(target_os = "macos")]
@@ -77,6 +80,13 @@ pub(crate) enum DragPhase {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ZoomPhase {
+    Begin,
+    Change,
+    End,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SelectionAction {
     Copy,
     Cancel,
@@ -99,6 +109,10 @@ pub(crate) enum ClientInput {
         momentum: Option<i32>,
     },
     ScrollStop,
+    Zoom {
+        delta: i32,
+        phase: ZoomPhase,
+    },
     Click {
         button: MouseButton,
     },
@@ -144,10 +158,11 @@ pub(crate) fn parse_client_message(text: &str) -> Result<ClientInput, &'static s
             )?;
             Ok(ClientInput::ScrollStop)
         }
+        "zoom" => parse_zoom(&map),
         "click" => parse_click(&map),
         "drag" => parse_drag(&map),
         "selection" => parse_selection(&map),
-        _ => Err("type must be auth, move, scroll, scroll_stop, click, drag or selection"),
+        _ => Err("type must be auth, move, scroll, scroll_stop, zoom, click, drag or selection"),
     }
 }
 
@@ -254,6 +269,38 @@ fn parse_scroll(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
         pixels: pixels as i32,
         phase,
         momentum,
+    })
+}
+
+fn parse_zoom(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "delta", "phase"],
+        "unknown field; only type, delta and phase are accepted for zoom",
+    )?;
+    let delta = integer_field(map, "delta", "delta must be an integer")?;
+    if !(-MAX_ZOOM_DELTA..=MAX_ZOOM_DELTA).contains(&delta) {
+        return Err("delta must be between -2000 and 2000");
+    }
+    let phase = match map.get("phase") {
+        Some(Value::String(raw)) => match raw.as_str() {
+            "begin" => ZoomPhase::Begin,
+            "change" => ZoomPhase::Change,
+            "end" => ZoomPhase::End,
+            _ => return Err("phase must be begin, change or end"),
+        },
+        Some(_) => return Err("phase must be begin, change or end"),
+        None => return Err("phase must be begin, change or end"),
+    };
+    if phase == ZoomPhase::End && delta != 0 {
+        return Err("delta must be zero for end");
+    }
+    if phase != ZoomPhase::End && delta == 0 {
+        return Err("delta must not be zero unless phase is end");
+    }
+    Ok(ClientInput::Zoom {
+        delta: delta as i32,
+        phase,
     })
 }
 
@@ -482,7 +529,7 @@ mod mac_scroll {
 
     static SOURCE: OnceLock<usize> = OnceLock::new();
 
-    fn event_source() -> *mut c_void {
+    pub(super) fn event_source() -> *mut c_void {
         let raw = *SOURCE.get_or_init(|| {
             // Long-lived HID source: native gesture phases only work across one event source.
             unsafe { CGEventSourceCreate(HID_SYSTEM_STATE) as usize }
@@ -674,6 +721,150 @@ pub(crate) fn simulate_mouse_scroll_pixels(
     }
 }
 
+#[cfg(target_os = "macos")]
+mod mac_zoom {
+    use std::ffi::c_void;
+
+    use super::{ZOOM_DELTA_SCALE, ZoomPhase};
+
+    const GESTURE_EVENT_TYPE: u32 = 29;
+    const HID_EVENT_TAP: u32 = 0;
+    const GESTURE_HID_TYPE_FIELD: u32 = 110;
+    const GESTURE_ZOOM_VALUE_FIELD: u32 = 113;
+    const GESTURE_PHASE_FIELD: u32 = 132;
+    const HID_TYPE_ZOOM: i64 = 8;
+    const GESTURE_PHASE_BEGAN: i64 = 1;
+    const GESTURE_PHASE_CHANGED: i64 = 2;
+    const GESTURE_PHASE_ENDED: i64 = 4;
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventCreate(source: *mut c_void) -> *mut c_void;
+        fn CGEventSetType(event: *mut c_void, event_type: u32);
+        fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
+        fn CGEventSetDoubleValueField(event: *mut c_void, field: u32, value: f64);
+        fn CGEventPost(tap: u32, event: *mut c_void);
+        #[cfg(test)]
+        fn CGEventGetType(event: *mut c_void) -> u32;
+        #[cfg(test)]
+        fn CGEventGetIntegerValueField(event: *mut c_void, field: u32) -> i64;
+        #[cfg(test)]
+        fn CGEventGetDoubleValueField(event: *mut c_void, field: u32) -> f64;
+    }
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(cf: *const c_void);
+    }
+
+    fn phase_value(phase: ZoomPhase) -> i64 {
+        match phase {
+            ZoomPhase::Begin => GESTURE_PHASE_BEGAN,
+            ZoomPhase::Change => GESTURE_PHASE_CHANGED,
+            ZoomPhase::End => GESTURE_PHASE_ENDED,
+        }
+    }
+
+    pub(super) fn post(delta: i32, phase: ZoomPhase) -> Result<(), ()> {
+        let event = unsafe { CGEventCreate(super::mac_scroll::event_source()) };
+        if event.is_null() {
+            return Err(());
+        }
+        let magnification = f64::from(delta) / ZOOM_DELTA_SCALE;
+        unsafe {
+            CGEventSetType(event, GESTURE_EVENT_TYPE);
+            CGEventSetIntegerValueField(event, GESTURE_HID_TYPE_FIELD, HID_TYPE_ZOOM);
+            CGEventSetIntegerValueField(event, GESTURE_PHASE_FIELD, phase_value(phase));
+            CGEventSetDoubleValueField(event, GESTURE_ZOOM_VALUE_FIELD, magnification);
+            CGEventPost(HID_EVENT_TAP, event);
+            CFRelease(event);
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    pub(super) fn inspect(delta: i32, phase: ZoomPhase) -> (u32, i64, i64, f64) {
+        let event = unsafe { CGEventCreate(super::mac_scroll::event_source()) };
+        assert!(!event.is_null(), "native zoom event creation failed");
+        let magnification = f64::from(delta) / ZOOM_DELTA_SCALE;
+        unsafe {
+            CGEventSetType(event, GESTURE_EVENT_TYPE);
+            CGEventSetIntegerValueField(event, GESTURE_HID_TYPE_FIELD, HID_TYPE_ZOOM);
+            CGEventSetIntegerValueField(event, GESTURE_PHASE_FIELD, phase_value(phase));
+            CGEventSetDoubleValueField(event, GESTURE_ZOOM_VALUE_FIELD, magnification);
+            let result = (
+                CGEventGetType(event),
+                CGEventGetIntegerValueField(event, GESTURE_HID_TYPE_FIELD),
+                CGEventGetIntegerValueField(event, GESTURE_PHASE_FIELD),
+                CGEventGetDoubleValueField(event, GESTURE_ZOOM_VALUE_FIELD),
+            );
+            CFRelease(event);
+            result
+        }
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+fn accumulate_windows_zoom(remainder: &mut i32, delta: i32, phase: ZoomPhase) -> i32 {
+    const ZOOM_UNITS_PER_WHEEL_STEP: i32 = 1200;
+    if phase == ZoomPhase::Begin {
+        *remainder = 0;
+    }
+    *remainder = (*remainder).saturating_add(delta);
+    let steps = *remainder / ZOOM_UNITS_PER_WHEEL_STEP;
+    *remainder -= steps * ZOOM_UNITS_PER_WHEEL_STEP;
+    if phase == ZoomPhase::End {
+        *remainder = 0;
+    }
+    steps
+}
+
+#[cfg(target_os = "windows")]
+fn simulate_windows_zoom(delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure> {
+    use std::sync::Mutex;
+
+    use enigo::{Axis, Direction, Key, Keyboard, Mouse};
+
+    static REMAINDER: Mutex<i32> = Mutex::new(0);
+
+    let mut remainder = REMAINDER.lock().unwrap_or_else(|error| error.into_inner());
+    let steps = accumulate_windows_zoom(&mut remainder, delta, phase);
+    drop(remainder);
+    if steps == 0 {
+        return Ok(());
+    }
+
+    with_enigo("zoom", |enigo| {
+        enigo.key(Key::Control, Direction::Press)?;
+        // Negative wheel steps zoom in; positive protocol delta means zoom in.
+        let scroll_result = enigo.scroll(-steps, Axis::Vertical);
+        let release_result = enigo.key(Key::Control, Direction::Release);
+        scroll_result?;
+        release_result
+    })
+}
+
+pub(crate) fn simulate_zoom(delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure> {
+    #[cfg(target_os = "macos")]
+    {
+        mac_zoom::post(delta, phase).map_err(|()| {
+            tracing::warn!("failed to create native zoom event");
+            ActionFailure::new(ActionError::MouseFailed)
+        })
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        simulate_windows_zoom(delta, phase)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (delta, phase);
+        Err(ActionFailure::new(ActionError::MouseFailed))
+    }
+}
+
 pub(crate) fn simulate_left_button(pressed: bool) -> Result<(), ActionFailure> {
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
@@ -779,6 +970,27 @@ mod tests {
             Ok(ClientInput::ScrollStop)
         );
         assert_eq!(
+            parse_client_message(r#"{"type":"zoom","delta":500,"phase":"begin"}"#),
+            Ok(ClientInput::Zoom {
+                delta: 500,
+                phase: ZoomPhase::Begin
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"zoom","delta":-1200,"phase":"change"}"#),
+            Ok(ClientInput::Zoom {
+                delta: -1200,
+                phase: ZoomPhase::Change
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"zoom","delta":0,"phase":"end"}"#),
+            Ok(ClientInput::Zoom {
+                delta: 0,
+                phase: ZoomPhase::End
+            })
+        );
+        assert_eq!(
             parse_client_message(
                 r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":-1200}"#
             ),
@@ -868,6 +1080,27 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
+    fn macos_zoom_events_use_native_gesture_fields_and_phases() {
+        let (event_type, hid_type, phase, magnification) = mac_zoom::inspect(500, ZoomPhase::Begin);
+        assert_eq!(event_type, 29);
+        assert_eq!(hid_type, 8);
+        assert_eq!(phase, 1);
+        assert!((magnification - 0.05).abs() < 1e-9);
+
+        let (_, _, phase, magnification) = mac_zoom::inspect(-1200, ZoomPhase::Change);
+        assert_eq!(phase, 2);
+        assert!(
+            (magnification + 0.12).abs() < 1e-4,
+            "unexpected magnification {magnification}"
+        );
+
+        let (_, _, phase, magnification) = mac_zoom::inspect(0, ZoomPhase::End);
+        assert_eq!(phase, 4);
+        assert_eq!(magnification, 0.0);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
     fn trackpad_scroll_scale_anchors_on_macos_defaults() {
         assert!((trackpad_scroll_scale(TRACKPAD_SCROLL_DEFAULT) - 1.0).abs() < 1e-9);
         assert!((trackpad_scroll_scale(1.0) - 2.1).abs() < 1e-9);
@@ -900,6 +1133,64 @@ mod tests {
             0
         );
         assert_eq!(negative_remainder, 0.0);
+    }
+
+    #[test]
+    fn windows_zoom_accumulates_steps_and_resets_per_gesture() {
+        let mut remainder = 0;
+        assert_eq!(
+            accumulate_windows_zoom(&mut remainder, 500, ZoomPhase::Begin),
+            0
+        );
+        assert_eq!(remainder, 500);
+        assert_eq!(
+            accumulate_windows_zoom(&mut remainder, 500, ZoomPhase::Change),
+            0
+        );
+        assert_eq!(
+            accumulate_windows_zoom(&mut remainder, 400, ZoomPhase::Change),
+            1
+        );
+        assert_eq!(remainder, 200);
+        assert_eq!(
+            accumulate_windows_zoom(&mut remainder, 0, ZoomPhase::End),
+            0
+        );
+        assert_eq!(remainder, 0);
+
+        let mut remainder = 900;
+        assert_eq!(
+            accumulate_windows_zoom(&mut remainder, -1300, ZoomPhase::Begin),
+            -1
+        );
+        assert_eq!(remainder, -100);
+        assert_eq!(
+            accumulate_windows_zoom(&mut remainder, -1200, ZoomPhase::Change),
+            -1
+        );
+        assert_eq!(remainder, -100);
+        assert_eq!(
+            accumulate_windows_zoom(&mut remainder, 0, ZoomPhase::End),
+            0
+        );
+        assert_eq!(remainder, 0);
+
+        let mut remainder = 0;
+        let mut steps = 0;
+        for (index, chunk) in [2000, 2000, 2000, 931].into_iter().enumerate() {
+            let phase = if index == 0 {
+                ZoomPhase::Begin
+            } else {
+                ZoomPhase::Change
+            };
+            steps += accumulate_windows_zoom(&mut remainder, chunk, phase);
+        }
+        assert_eq!(steps, 5);
+        assert_eq!(
+            accumulate_windows_zoom(&mut remainder, 0, ZoomPhase::End),
+            0
+        );
+        assert_eq!(remainder, 0);
     }
 
     #[test]
@@ -966,6 +1257,19 @@ mod tests {
             r#"{"type":"scroll","pixels":10,"phase":"drag_end","momentum":1.5}"#,
             r#"{"type":"scroll","steps":1,"momentum":100}"#,
             r#"{"type":"scroll_stop","extra":1}"#,
+            r#"{"type":"zoom"}"#,
+            r#"{"type":"zoom","delta":100}"#,
+            r#"{"type":"zoom","delta":100,"phase":"begin","extra":1}"#,
+            r#"{"type":"zoom","delta":0,"phase":"begin"}"#,
+            r#"{"type":"zoom","delta":0,"phase":"change"}"#,
+            r#"{"type":"zoom","delta":100,"phase":"end"}"#,
+            r#"{"type":"zoom","delta":2001,"phase":"begin"}"#,
+            r#"{"type":"zoom","delta":-2001,"phase":"change"}"#,
+            r#"{"type":"zoom","delta":100.0,"phase":"begin"}"#,
+            r#"{"type":"zoom","delta":"100","phase":"begin"}"#,
+            r#"{"type":"zoom","delta":100,"phase":"bogus"}"#,
+            r#"{"type":"zoom","delta":100,"phase":1}"#,
+            r#"{"type":"zoom","delta":-9223372036854775808,"phase":"change"}"#,
             r#"{"type":"click"}"#,
             r#"{"type":"click","button":"middle"}"#,
             r#"{"type":"click","button":1}"#,
@@ -1000,10 +1304,12 @@ mod tests {
                 .parse::<f64>()
                 .unwrap_or_else(|_| panic!("{name} is not numeric: {value}"))
         };
-        let pairs: [(&str, f64); 10] = [
+        let pairs: [(&str, f64); 12] = [
             ("MAX_MOVE_DELTA", f64::from(super::MAX_MOVE_DELTA as i32)),
             ("MAX_SCROLL_STEPS", super::MAX_SCROLL_STEPS as f64),
             ("MAX_SCROLL_PIXELS", super::MAX_SCROLL_PIXELS as f64),
+            ("MAX_ZOOM_DELTA", super::MAX_ZOOM_DELTA as f64),
+            ("ZOOM_DELTA_SCALE", super::ZOOM_DELTA_SCALE),
             ("WHEEL_SCROLL_GAIN", super::MOMENTUM_SCROLL_GAIN),
             ("WHEEL_FRICTION_SLOW", super::MOMENTUM_FRICTION_SLOW),
             ("WHEEL_FRICTION_FAST", super::MOMENTUM_FRICTION_FAST),

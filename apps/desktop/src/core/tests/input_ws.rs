@@ -230,6 +230,188 @@ fn input_websocket_handles_a_realistic_high_rate_stream() {
 }
 
 #[test]
+fn input_websocket_handles_zoom_and_closes_open_zoom_on_disconnect() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-input-zoom", "Control Phone");
+
+    let mut client = ws_authenticated(env.port, &token);
+    client.send_text(r#"{"type":"zoom","delta":500,"phase":"begin"}"#);
+    client.send_text(r#"{"type":"zoom","delta":-200,"phase":"change"}"#);
+    client.send_text(r#"{"type":"zoom","delta":0,"phase":"end"}"#);
+    client.send_text(r#"{"type":"bogus"}"#);
+    let rejected = client.next_json().expect("expected invalid_request frame");
+    assert_eq!(rejected["code"], "invalid_request");
+    assert_eq!(
+        env.actions.zoom_frames.lock().unwrap().as_slice(),
+        &[
+            (500, ZoomPhase::Begin),
+            (-200, ZoomPhase::Change),
+            (0, ZoomPhase::End)
+        ]
+    );
+    drop(client);
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(
+        env.actions.zoom_frames.lock().unwrap().as_slice(),
+        &[
+            (500, ZoomPhase::Begin),
+            (-200, ZoomPhase::Change),
+            (0, ZoomPhase::End)
+        ]
+    );
+
+    let mut abandoned = ws_authenticated(env.port, &token);
+    abandoned.send_text(r#"{"type":"zoom","delta":-300,"phase":"begin"}"#);
+    abandoned.send_text(r#"{"type":"zoom","delta":100,"phase":"change"}"#);
+    drop(abandoned);
+    std::thread::sleep(Duration::from_millis(250));
+    assert_eq!(
+        env.actions.zoom_frames.lock().unwrap().as_slice(),
+        &[
+            (500, ZoomPhase::Begin),
+            (-200, ZoomPhase::Change),
+            (0, ZoomPhase::End),
+            (-300, ZoomPhase::Begin),
+            (100, ZoomPhase::Change),
+            (0, ZoomPhase::End),
+        ]
+    );
+}
+
+#[test]
+fn input_websocket_zoom_end_bypasses_preflight_and_cleanup_ends_rejected_or_panicked_gestures() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-input-zoom-cleanup", "Control Phone");
+
+    let mut client = ws_authenticated(env.port, &token);
+    client.send_text(r#"{"type":"zoom","delta":400,"phase":"begin"}"#);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let begin_recorded = env
+            .actions
+            .zoom_frames
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(delta, phase)| *delta == 400 && *phase == ZoomPhase::Begin);
+        let finished = env
+            .actions
+            .events
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|event| *event == "zoom-end");
+        if begin_recorded && finished {
+            break;
+        }
+        assert!(Instant::now() < deadline, "zoom begin was not processed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    env.actions
+        .set_input_failure(Some(ActionFailure::new(ActionError::TargetNotFocused)));
+    client.send_text(r#"{"type":"zoom","delta":0,"phase":"end"}"#);
+    client.send_text(r#"{"type":"bogus"}"#);
+    let rejected = client.next_json().expect("expected invalid_request frame");
+    assert_eq!(rejected["code"], "invalid_request");
+    env.actions.set_input_failure(None);
+    assert_eq!(
+        env.actions.zoom_frames.lock().unwrap().as_slice(),
+        &[(400, ZoomPhase::Begin), (0, ZoomPhase::End)]
+    );
+    drop(client);
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(env.actions.zoom_frames.lock().unwrap().len(), 2);
+
+    let mut invalid = ws_authenticated(env.port, &token);
+    invalid.send_text(r#"{"type":"zoom","delta":250,"phase":"begin"}"#);
+    invalid.send_text(r#"{"type":"zoom","delta":0,"phase":"bogus"}"#);
+    let rejected = invalid.next_json().expect("expected invalid_request frame");
+    assert_eq!(rejected["code"], "invalid_request");
+    std::thread::sleep(Duration::from_millis(250));
+    assert_eq!(
+        env.actions.zoom_frames.lock().unwrap().as_slice(),
+        &[
+            (400, ZoomPhase::Begin),
+            (0, ZoomPhase::End),
+            (250, ZoomPhase::Begin),
+            (0, ZoomPhase::End),
+        ]
+    );
+
+    let mut panicked = ws_authenticated(env.port, &token);
+    env.actions.set_panic_on_input(true);
+    panicked.send_text(r#"{"type":"zoom","delta":300,"phase":"begin"}"#);
+    let error = panicked.next_json().expect("expected internal error frame");
+    assert_eq!(error["code"], "internal");
+    env.actions.set_panic_on_input(false);
+    drop(panicked);
+    std::thread::sleep(Duration::from_millis(250));
+    assert_eq!(
+        env.actions.zoom_frames.lock().unwrap().as_slice(),
+        &[
+            (400, ZoomPhase::Begin),
+            (0, ZoomPhase::End),
+            (250, ZoomPhase::Begin),
+            (0, ZoomPhase::End),
+            (300, ZoomPhase::Begin),
+            (0, ZoomPhase::End),
+        ]
+    );
+}
+
+#[test]
+fn input_websocket_zoom_stops_host_momentum() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-input-zoom-momentum", "Control Phone");
+    let mut client = ws_authenticated(env.port, &token);
+    client.send_text(r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":1500}"#);
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let has_momentum = env
+            .actions
+            .scroll_pixels
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, phase)| {
+                matches!(
+                    phase,
+                    Some(ScrollPhase::MomentumBegin | ScrollPhase::MomentumChange)
+                )
+            });
+        if has_momentum {
+            break;
+        }
+        assert!(Instant::now() < deadline, "host momentum did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    client.send_text(r#"{"type":"zoom","delta":200,"phase":"begin"}"#);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        if env
+            .actions
+            .zoom_frames
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(delta, phase)| *delta == 200 && *phase == ZoomPhase::Begin)
+        {
+            break;
+        }
+        assert!(Instant::now() < deadline, "zoom frame was not processed");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let settled = env.actions.scroll_pixels.lock().unwrap().len();
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(env.actions.scroll_pixels.lock().unwrap().len(), settled);
+}
+
+#[test]
 fn input_websocket_closes_open_scroll_phase_on_disconnect() {
     let temp = temp_dir();
     let env = TestEnv::new(&temp.0, free_port());

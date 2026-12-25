@@ -1,6 +1,6 @@
 # 落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标
 
-> 落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标；同一 Wi-Fi 下还能把手机当随身触控板，移动指针、滚动、点击、拖选与复制粘贴。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史、发送后缀与快捷条。
+> 落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标；同一 Wi-Fi 下还能把手机当随身触控板，移动指针、滚动、双指缩放、点击、拖选与复制粘贴。手机浏览器打开即用，无需安装 App、不用注册账号、不经过云端中继，也不录音。支持五套内置主题、消息历史、发送后缀与快捷条。
 
 - 官网：https://yinheli.com/cursor-drop/
 - 源码：https://github.com/yinheli/cursor-drop
@@ -16,14 +16,14 @@
 
 不用开麦，也别吵醒谁。半夜写东西时，手机就在手边，而手机输入法已经擅长听写、加标点和整理口癖；落字只负责最后一小步：把整理好的文字通过局域网送进电脑当前光标，比如跑 Claude Code 这类终端 Agent 时，就是把下一段需求递进它的输入框。
 
-它不是远程桌面，不投射屏幕、不切换窗口；但同一 Wi-Fi 下，手机也是电脑的随身触控板：从桌前站起来、单手拿着手机，就能移动指针、带惯性滚动、左右点击、长按拖选以及复制/取消/粘贴，不用为了点一下又坐回键盘前。五套内置主题的「控制」页都提供这套能力，各自按主题配色与造型呈现；设置页可把滚轮切到左侧或右侧，默认在左，剪贴板内容始终留在电脑上。其余时候它只负责把内容送到当前光标。它也不是云端剪贴板，没有账号、无云端、无公网中继、无遥测。消息与历史只保存在这台电脑上。
+它不是远程桌面，不投射屏幕、不切换窗口；但同一 Wi-Fi 下，手机也是电脑的随身触控板：从桌前站起来、单手拿着手机，就能移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选以及复制/取消/粘贴，不用为了点一下又坐回键盘前。五套内置主题的「控制」页都提供这套能力，各自按主题配色与造型呈现；设置页可把滚轮切到左侧或右侧，默认在左，剪贴板内容始终留在电脑上。其余时候它只负责把内容送到当前光标。它也不是云端剪贴板，没有账号、无云端、无公网中继、无遥测。消息与历史只保存在这台电脑上。
 
 ## 核心能力
 
 - **手机浏览器即用**：扫描电脑面板上的二维码即可打开输入页，不安装手机 App，不注册账号。
 - **配合手机语音输入法**：豆包、微信等输入法负责听写、加标点、整理口癖；落字不抢麦克风，也不录音。
 - **文字落进当前光标**：粘贴到 macOS 或 Windows 当前聚焦的输入框，支持终端 Agent、文档和聊天框。
-- **随身触控板与鼠标**：五套内置主题都带控制页。站起身或站在大屏旁时，单手移动指针、带惯性滚动、左右点击、长按拖选并复制/取消/粘贴；给 Claude Code 这类终端 Agent 发完需求后，也能顺手滚动输出、选中复制、点击确认；滚轮位置可在设置里切换，照顾左右手习惯。复制粘贴只在电脑上触发快捷键，不读取或传输剪贴板内容。
+- **随身触控板与鼠标**：五套内置主题都带控制页。站起身或站在大屏旁时，单手移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选并复制/取消/粘贴；给 Claude Code 这类终端 Agent 发完需求后，也能顺手滚动输出、选中复制、点击确认；滚轮位置可在设置里切换，照顾左右手习惯。复制粘贴只在电脑上触发快捷键，不读取或传输剪贴板内容。
 - **发送后缀与快捷条**：每次粘贴后可选择不附加、回车或 Option/Alt+回车，粘贴失败时不会误按附加键；输入框上方可一键发送组合键（回车、Option+回车、Esc、Tab、⌘N、F1–F12 等），也可把常用语句填入输入框（不会自动发送）；常用按钮可在手机上编辑、排序并保存在本机浏览器。
 - **如实回执**：粘贴失败会说明原因（例如缺少辅助功能权限或安全输入开启），消息保留在历史里，可立即重发，不会假装成功。
 - **本地消息历史**：保存在电脑本地 SQLite 数据库；支持编辑、重发、重试、单条删除，以及按 6 个月或 1 年清理。
@@ -85,7 +85,7 @@
 
 ### 手机可以当触控板和鼠标用吗？
 
-可以。五套内置主题都有「控制」页：同一 Wi-Fi 下可移动指针、带惯性滚动、左右点击、长按拖选，以及复制/取消/粘贴；设置里可把滚轮放左侧或右侧。它不投屏，复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。
+可以。五套内置主题都有「控制」页：同一 Wi-Fi 下可移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选，以及复制/取消/粘贴；设置里可把滚轮放左侧或右侧。它不投屏，复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。
 
 ### 可以在手机上按回车或组合键吗？
 
@@ -102,7 +102,7 @@
 
 # Cursor Drop — Whisper on your phone, land at the cursor
 
-> Cursor Drop is a local-first phone-to-computer input tool: whisper or type with your phone's voice input, and send tidied text straight to the focused cursor on macOS or Windows over your local network — or use the phone as a pocket trackpad for pointer, scroll, clicks, drag-select, and copy/paste. No app, no account, no cloud, no recording. Five built-in themes, local message history, send suffix, and a quick bar for key combos and snippets.
+> Cursor Drop is a local-first phone-to-computer input tool: whisper or type with your phone's voice input, and send tidied text straight to the focused cursor on macOS or Windows over your local network — or use the phone as a pocket trackpad for pointer, scroll, pinch-zoom, clicks, drag-select, and copy/paste. No app, no account, no cloud, no recording. Five built-in themes, local message history, send suffix, and a quick bar for key combos and snippets.
 
 - Website: https://yinheli.com/cursor-drop/
 - Source: https://github.com/yinheli/cursor-drop
@@ -117,7 +117,7 @@ Cursor Drop turns a phone browser into a pocket input device for a computer. The
 
 It is built for late-night writing where speaking aloud would wake someone, typing in the dark is slow, and a desk Mac mini has no microphone. Your phone is already within reach, and its input method already handles dictation and tidying; Cursor Drop only handles the last small step — delivering the tidied text to your computer's focused cursor over the local network.
 
-It is not a remote desktop: it does not mirror the screen or switch windows. On the same Wi-Fi, though, your phone is also a pocket trackpad: stand up, step away from the desk, hold the phone in one hand, and move the pointer, scroll with momentum, left/right click, long-press to drag-select, and copy/cancel/paste without sitting back down at the keyboard. All five built-in themes include this Control tab in their own style; Settings can put the wheel on the left or right, and clipboard contents stay on the computer. Otherwise Cursor Drop only delivers text to the focused cursor. It is not a cloud clipboard: there is no account, cloud dependency, public relay, or telemetry. Messages and history stay on this computer.
+It is not a remote desktop: it does not mirror the screen or switch windows. On the same Wi-Fi, though, your phone is also a pocket trackpad: stand up, step away from the desk, hold the phone in one hand, and move the pointer, scroll with momentum, pinch-zoom, left/right click, long-press to drag-select, and copy/cancel/paste without sitting back down at the keyboard. All five built-in themes include this Control tab in their own style; Settings can put the wheel on the left or right, and clipboard contents stay on the computer. Otherwise Cursor Drop only delivers text to the focused cursor. It is not a cloud clipboard: there is no account, cloud dependency, public relay, or telemetry. Messages and history stay on this computer.
 
 ## Core capabilities
 
@@ -189,7 +189,7 @@ Dictate and tidy inside your phone voice input, then tap send. Cursor Drop only 
 Yes. Five built-in bilingual themes are included; you can drop a static custom theme into the data folder or use the theme authoring prompt to have AI build one.
 
 **Can my phone also act as a trackpad and mouse?**
-Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.
+Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, pinch-zoom, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.
 
 **Can I press Enter or shortcuts from the phone?**
 Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar is edited and stored only in this phone’s browser.
