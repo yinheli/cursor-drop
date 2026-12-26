@@ -27,6 +27,27 @@ function isIOS(): boolean {
   );
 }
 
+type ZoomGuardTarget = Pick<Document, 'addEventListener' | 'removeEventListener'>;
+
+const PAGE_GESTURE_EVENTS = ['gesturestart', 'gesturechange', 'gestureend'] as const;
+
+/**
+ * Pins the page scale. Viewport meta and CSS `touch-action` cover most browsers, but iOS
+ * Safari ignores `user-scalable=no`; blocking its proprietary gesture events stops pinch
+ * zoom there. Element-level gestures (`touch-action: none`, e.g. the touchpad) still work.
+ */
+export function preventPageZoom(target: ZoomGuardTarget = document): () => void {
+  const prevent = (event: Event) => event.preventDefault();
+  for (const name of PAGE_GESTURE_EVENTS) {
+    target.addEventListener(name, prevent, { passive: false });
+  }
+  return () => {
+    for (const name of PAGE_GESTURE_EVENTS) {
+      target.removeEventListener(name, prevent);
+    }
+  };
+}
+
 /**
  * Keeps the mobile layout sized to the visual viewport when the soft keyboard overlays the
  * layout viewport. Browsers that resize the layout viewport itself (`resizes-content`) are

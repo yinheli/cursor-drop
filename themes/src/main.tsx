@@ -7,11 +7,12 @@ import {
   loadBuiltinTheme,
 } from './app/themeRegistry';
 import { applyThemeDocument } from './app/themeDocument';
-import { installViewportSync } from './app/viewport';
+import { installViewportSync, preventPageZoom } from './app/viewport';
 import { getLanguage } from './i18n';
 import './styles/index.css';
 
 installViewportSync();
+preventPageZoom();
 
 const root = createRoot(document.getElementById('root')!);
 const rawId = document.documentElement.dataset.theme || DEFAULT_THEME_ID;
