@@ -217,6 +217,27 @@ function SettingsPanel() {
         </header>
         <p className="modal-desc">{t.settings.desc}</p>
 
+        <section className="settings-group" data-settings-group="language">
+          <div className="settings-group-head">
+            <h3>{t.language.title}</h3>
+            <span>{t.language.hint}</span>
+          </div>
+          <div className="language-options" role="group" aria-label={t.language.groupAria}>
+            {LANGUAGE_OPTIONS.map((option) => (
+              <button
+                key={option.id}
+                className={'language-option' + (lang === option.id ? ' is-selected' : '')}
+                type="button"
+                data-lang={option.id}
+                aria-pressed={lang === option.id ? 'true' : 'false'}
+                onClick={() => setLanguage(option.id)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </section>
+
         <section className="settings-group" data-settings-group="layout">
           <div className="settings-group-head">
             <h3>{t.settings.controlTitle}</h3>
@@ -331,27 +352,6 @@ function SettingsPanel() {
             {themeError}
           </p>
           <p className="modal-foot">{t.themeDialog.foot}</p>
-        </section>
-
-        <section className="settings-group" data-settings-group="language">
-          <div className="settings-group-head">
-            <h3>{t.language.title}</h3>
-            <span>{t.language.hint}</span>
-          </div>
-          <div className="language-options" role="group" aria-label={t.language.groupAria}>
-            {LANGUAGE_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                className={'language-option' + (lang === option.id ? ' is-selected' : '')}
-                type="button"
-                data-lang={option.id}
-                aria-pressed={lang === option.id ? 'true' : 'false'}
-                onClick={() => setLanguage(option.id)}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
         </section>
       </div>
   );
