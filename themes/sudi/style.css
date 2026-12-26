@@ -1359,3 +1359,73 @@ body {
   --stats-modal-radius: 16px;
   --stats-button-radius: 10px;
 }
+
+
+:root {
+  /* Fullscreen message viewer: mirrors the zoomed composer surface and text metrics. */
+  --viewer-frame-padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom));
+  --viewer-bg: var(--paper);
+  --viewer-sheet-bg: var(--butter);
+  --viewer-sheet-border: 1.5px solid var(--ink);
+  --viewer-sheet-radius: 14px;
+  --viewer-sheet-shadow: 5px 5px 0 var(--ink);
+  --viewer-sheet-padding: 14px 15px 12px;
+  --viewer-ink: var(--ink);
+  --viewer-line: rgba(16, 16, 16, .22);
+  --viewer-danger: #9e2b0f;
+  --viewer-text-font: var(--font-display);
+  --viewer-text-size: 20px;
+  --viewer-text-weight: 500;
+  --viewer-text-line: 1.6;
+  --viewer-text-tracking: normal;
+  --viewer-body-padding: 9px 0 8px;
+  --viewer-body-bg: transparent;
+  --viewer-body-border: 0;
+  --viewer-body-radius: 0;
+  --viewer-body-shadow: none;
+  --viewer-btn-radius: 8px;
+  --viewer-btn-padding: 0 14px;
+  --viewer-btn-height: 35px;
+  --viewer-btn-font: var(--font-ui);
+  --viewer-btn-size: 13px;
+  --viewer-btn-weight: 700;
+  --viewer-btn-tracking: .01em;
+  --viewer-btn-bg: var(--card);
+  --viewer-btn-ink: var(--ink);
+  --viewer-btn-border: 1.5px solid var(--ink);
+  --viewer-btn-shadow: 2px 2px 0 var(--ink);
+  --viewer-btn-hover-bg: #fffef9;
+  --viewer-btn-hover-ink: var(--ink);
+  --viewer-btn-active-transform: translate(1px, 1px);
+  --viewer-btn-active-shadow: 1px 1px 0 var(--ink);
+  --viewer-btn-accent-bg: var(--cobalt);
+  --viewer-btn-accent-ink: #fff;
+  --viewer-btn-accent-border: 1.5px solid var(--ink);
+  --viewer-btn-accent-shadow: 2px 2px 0 var(--ink);
+  --viewer-btn-accent-hover-bg: var(--cobalt-deep);
+  --viewer-btn-accent-hover-ink: #fff;
+  --viewer-btn-accent-active-shadow: 1px 1px 0 var(--ink);
+  --viewer-bar-min-height: 48px;
+  --viewer-bar-margin-top: 0;
+  --viewer-bar-padding: 11px 0 0;
+  --viewer-bar-border: 0;
+  --viewer-bar-rule: 1.5px dashed rgba(16, 16, 16, .38);
+  --viewer-bar-radius: 0;
+  --viewer-bar-bg: transparent;
+  --viewer-bar-shadow: none;
+}
+
+@media (max-width: 860px) {
+  :root {
+    --viewer-text-size: 19px;
+    --viewer-text-line: 1.55;
+    --viewer-sheet-shadow: 4px 4px 0 var(--ink);
+  }
+}
+
+@media (max-width: 360px) {
+  :root {
+    --viewer-text-size: 18px;
+    --viewer-btn-padding: 0 10px;
+  }
+}

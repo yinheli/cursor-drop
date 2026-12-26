@@ -8,10 +8,13 @@ import type {
   ClientState,
   HostPlatform,
   KeyChordPayload,
+  Message,
 } from '../core/client';
 import type { QuickAction, TemplateQuickAction } from '../core/quickActions';
 import type { Language, UiMessages } from '../i18n';
 import type { ResolvedThemeCopy } from './types';
+
+export type MessageAction = 'edit' | 'resend' | 'retry';
 
 export interface NoticeState {
   text: string;
@@ -42,6 +45,10 @@ export interface AppContextValue {
   submit(): void;
   historyRef: RefObject<HTMLDivElement | null>;
   onHistoryClick(event: ReactMouseEvent<HTMLElement>): void;
+  viewerMessage: Message | null;
+  openMessageViewer(id: string): void;
+  closeMessageViewer(): void;
+  messageAction(action: MessageAction, message: Message): void;
   refreshHistory(): void;
   reportControlError(code: string | null, detail?: string | null): void;
   openStats(): void;

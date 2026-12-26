@@ -36,17 +36,37 @@ export interface VirtualList<T extends VirtualItem> {
   destroy(): void;
 }
 
-export function captureFocus(): { action: string; id: string } | null {
+export interface FocusToken {
+  action?: string;
+  vitem?: string;
+  id: string;
+}
+
+export function captureFocus(): FocusToken | null {
   const el = document.activeElement as HTMLElement | null;
   if (!el || el === document.body) return null;
   if (el.dataset && el.dataset.action) {
     return { action: el.dataset.action, id: el.dataset.id || '' };
   }
+  if (el.dataset && el.dataset.vitem) {
+    return { vitem: el.dataset.vitem, id: el.dataset.vitem };
+  }
   return null;
 }
 
-export function restoreFocus(token: { action: string; id: string } | null): void {
+export function restoreFocus(token: FocusToken | null): void {
   if (!token) return;
+  if (token.vitem != null) {
+    const items = document.querySelectorAll<HTMLElement>('[data-vitem]');
+    for (let i = 0; i < items.length; i++) {
+      const el = items[i];
+      if (el && el.dataset.vitem === token.vitem) {
+        el.focus({ preventScroll: true });
+        return;
+      }
+    }
+    return;
+  }
   const buttons = document.querySelectorAll<HTMLElement>('[data-action]');
   let target: HTMLElement | null = null;
   let fallback: HTMLElement | null = null;

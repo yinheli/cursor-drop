@@ -4,7 +4,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { Message } from '../core/client';
-import { historyItemHtml } from './historyHtml';
+import { historyActionsHtml, historyItemHtml } from './historyHtml';
+import { historyActionLabels } from '../i18n';
+import { viewerActionsFor } from '../core/messageActions';
 import { resolveThemeCopy } from './themeCopy';
 import {
   BUILTIN_THEMES,
@@ -180,12 +182,92 @@ describe('built-in theme stats tokens', () => {
   }
 });
 
+describe('built-in theme viewer tokens', () => {
+  const required = [
+    '--viewer-frame-padding',
+    '--viewer-bg',
+    '--viewer-sheet-bg',
+    '--viewer-sheet-border',
+    '--viewer-sheet-radius',
+    '--viewer-sheet-shadow',
+    '--viewer-sheet-padding',
+    '--viewer-ink',
+    '--viewer-line',
+    '--viewer-danger',
+    '--viewer-text-font',
+    '--viewer-text-size',
+    '--viewer-text-weight',
+    '--viewer-text-line',
+    '--viewer-text-tracking',
+    '--viewer-body-padding',
+    '--viewer-body-bg',
+    '--viewer-body-border',
+    '--viewer-body-radius',
+    '--viewer-body-shadow',
+    '--viewer-btn-radius',
+    '--viewer-btn-padding',
+    '--viewer-btn-height',
+    '--viewer-btn-font',
+    '--viewer-btn-size',
+    '--viewer-btn-weight',
+    '--viewer-btn-tracking',
+    '--viewer-btn-bg',
+    '--viewer-btn-ink',
+    '--viewer-btn-border',
+    '--viewer-btn-shadow',
+    '--viewer-btn-hover-bg',
+    '--viewer-btn-hover-ink',
+    '--viewer-btn-active-transform',
+    '--viewer-btn-active-shadow',
+    '--viewer-btn-accent-bg',
+    '--viewer-btn-accent-ink',
+    '--viewer-btn-accent-border',
+    '--viewer-btn-accent-shadow',
+    '--viewer-btn-accent-hover-bg',
+    '--viewer-btn-accent-hover-ink',
+    '--viewer-btn-accent-active-shadow',
+    '--viewer-bar-min-height',
+    '--viewer-bar-margin-top',
+    '--viewer-bar-padding',
+    '--viewer-bar-border',
+    '--viewer-bar-rule',
+    '--viewer-bar-radius',
+    '--viewer-bar-bg',
+    '--viewer-bar-shadow',
+  ];
+  for (const id of themeIds) {
+    test(`${id} defines the shared viewer tokens`, () => {
+      const css = readFileSync(path.join(THEMES_DIR, id, 'style.css'), 'utf8');
+      for (const token of required) {
+        expect(css).toContain(token + ':');
+      }
+    });
+  }
+});
+
 describe('shared history/theme helpers', () => {
   test('historyItemHtml adds status, animation and data hooks', () => {
     const html = historyItemHtml(sampleMessage('delivered'), 'row', true, '<p>x</p>');
     expect(html).toContain('class="row is-delivered is-new"');
     expect(html).toContain('data-vitem=');
+    expect(html).toContain('tabindex="0"');
+    expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain('<p>x</p>');
+  });
+
+  test('viewer actions match rendered history row actions', () => {
+    for (const status of ['delivered', 'failed', 'pending'] as const) {
+      const html = historyActionsHtml(sampleMessage(status), {
+        busy: false,
+        actionClassName: 'action',
+        labels: historyActionLabels('en'),
+        pendingAction: status === 'pending' ? 'Sending…' : undefined,
+      });
+      const rowActions = [...html.matchAll(/data-action="([a-z]+)"/g)]
+        .map((match) => match[1])
+        .filter((action) => action !== 'delete');
+      expect(viewerActionsFor(status) as string[]).toEqual(rowActions);
+    }
   });
 
   test('theme copy defaults are merged with theme voice', () => {

@@ -1417,3 +1417,69 @@ body {
   --stats-modal-radius: 14px;
   --stats-button-radius: 10px;
 }
+
+
+:root {
+  /* Fullscreen message viewer: mirrors the zoomed composer surface and text metrics. */
+  --viewer-frame-padding: max(12px, env(safe-area-inset-top)) 16px max(12px, env(safe-area-inset-bottom));
+  --viewer-bg: linear-gradient(180deg, #ded8cc 0%, var(--body) 24%, #cec8bb 100%);
+  --viewer-sheet-bg: transparent;
+  --viewer-sheet-border: 0;
+  --viewer-sheet-radius: 0;
+  --viewer-sheet-shadow: none;
+  --viewer-sheet-padding: 0;
+  --viewer-ink: var(--ink);
+  --viewer-line: rgba(34, 36, 31, .28);
+  --viewer-danger: #8f1e0d;
+  --viewer-text-font: var(--font-ui);
+  --viewer-text-size: 19px;
+  --viewer-text-weight: 400;
+  --viewer-text-line: 1.62;
+  --viewer-text-tracking: normal;
+  --viewer-body-padding: 20px 12px 14px;
+  --viewer-body-bg: linear-gradient(180deg, rgba(0, 0, 0, .068), rgba(0, 0, 0, .026));
+  --viewer-body-border: 1px solid rgba(0, 0, 0, .16);
+  --viewer-body-radius: 14px;
+  --viewer-body-shadow: inset 0 2px 5px rgba(0, 0, 0, .13), 0 1px 0 rgba(255, 255, 255, .5);
+  --viewer-btn-radius: 10px;
+  --viewer-btn-padding: 0 15px;
+  --viewer-btn-height: 44px;
+  --viewer-btn-font: var(--font-ui);
+  --viewer-btn-size: 13px;
+  --viewer-btn-weight: 700;
+  --viewer-btn-tracking: .04em;
+  --viewer-btn-bg: linear-gradient(180deg, #e8e2d6, #cbc4b6);
+  --viewer-btn-ink: var(--ink);
+  --viewer-btn-border: 1px solid rgba(0, 0, 0, .18);
+  --viewer-btn-shadow: 0 2px 0 rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .65);
+  --viewer-btn-hover-bg: linear-gradient(180deg, #f0ebdf, #d2ccbe);
+  --viewer-btn-hover-ink: var(--ink);
+  --viewer-btn-active-transform: translateY(2px);
+  --viewer-btn-active-shadow: 0 0 0 rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .5);
+  --viewer-btn-accent-bg: linear-gradient(180deg, #ff7c50 0%, var(--signal) 56%, #f25c2d 100%);
+  --viewer-btn-accent-ink: var(--signal-ink);
+  --viewer-btn-accent-border: 1px solid rgba(64, 20, 6, .55);
+  --viewer-btn-accent-shadow: 0 2px 0 #9f3415, 0 3px 6px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .45);
+  --viewer-btn-accent-hover-bg: linear-gradient(180deg, #ff8a60 0%, #ff7347 56%, #f56233 100%);
+  --viewer-btn-accent-hover-ink: var(--signal-ink);
+  --viewer-btn-accent-active-shadow: 0 0 0 #9f3415, 0 1px 2px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .25);
+  --viewer-bar-min-height: 58px;
+  --viewer-bar-margin-top: 10px;
+  --viewer-bar-padding: 6px;
+  --viewer-bar-border: 1px solid #0b0d0a;
+  --viewer-bar-rule: 1px solid #0b0d0a;
+  --viewer-bar-radius: 18px;
+  --viewer-bar-bg: #181b17;
+  --viewer-bar-shadow: inset 0 2px 6px rgba(0, 0, 0, .82), 0 1px 0 rgba(255, 255, 255, .5);
+}
+
+@media (max-width: 360px) {
+  :root {
+    --viewer-text-size: 18px;
+    --viewer-btn-padding: 0 10px;
+  }
+}
+
+.msg-viewer-btn:focus-visible {
+  outline-color: #ffe1d5;
+}

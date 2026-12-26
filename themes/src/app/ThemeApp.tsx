@@ -25,18 +25,25 @@ import {
   captureFocus,
   createVirtualList,
   restoreFocus,
+  type FocusToken,
   type VirtualList,
 } from '../core/virtualList';
 import { escapeHtml } from '../core/text';
 import { loadDraft, saveDraft } from '../core/themeStorage';
 import { getLanguage, setLanguage, ui, type Language } from '../i18n';
 
+import { MessageViewer } from './MessageViewer';
 import { Modal } from './Modal';
 import { noticeResponds, resolveNotice, type NoticeSource } from './notices';
 import { QuickBarEditor } from './QuickBarEditor';
 import { SettingsDialog } from './SettingsDialog';
 import { StatsPage } from './StatsPage';
-import { AppContext, type AppContextValue, type ThemeEvent } from './context';
+import {
+  AppContext,
+  type AppContextValue,
+  type MessageAction,
+  type ThemeEvent,
+} from './context';
 import { applyThemeDocument } from './themeDocument';
 import { COMPOSER_MIN_MAX_HEIGHT, composerMaxHeight, getViewportHeight } from './viewport';
 import { resolveThemeCopy } from './themeCopy';
@@ -78,6 +85,14 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsOpenRef = useRef(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const viewerIdRef = useRef<string | null>(null);
+  const viewerHistoryRef = useRef<string | null>(null);
+  const viewerTokenSeqRef = useRef(0);
+  const viewerOpenerRef = useRef<FocusToken | null>(null);
+  const pendingViewerFocusRef = useRef<FocusToken | null>(null);
+  const viewerEditZoomRef = useRef(false);
+  const contentsRef = useRef<HTMLDivElement>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const statsOpenRef = useRef(false);
   const statsOpenerRef = useRef<HTMLElement | null>(null);
@@ -138,6 +153,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   }
 
   function setComposerZoomed(next: boolean): void {
+    if (!next) viewerEditZoomRef.current = false;
     if (composerZoomedRef.current === next) return;
     composerZoomedRef.current = next;
     setComposerZoomedState(next);
@@ -213,12 +229,138 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     const options: SendOptions = { after: 'send' };
     if (draftRetryIdRef.current) options.clientId = draftRetryIdRef.current;
     draftRetryIdRef.current = null;
+    viewerEditZoomRef.current = false;
     void client.send(text, options);
   }
 
   function onDraftChange(value: string): void {
     draftRetryIdRef.current = null;
     setDraftValue(value);
+  }
+
+  function setViewerIdValue(id: string | null): void {
+    viewerIdRef.current = id;
+    setViewerId(id);
+  }
+
+  function stripViewerHistoryMarker(): void {
+    const current = window.history.state;
+    if (!current || typeof current !== 'object' || !('cursordropViewer' in current)) return;
+    const next = { ...current };
+    delete (next as { cursordropViewer?: unknown }).cursordropViewer;
+    try {
+      window.history.replaceState(next, '');
+    } catch {}
+  }
+
+  function rememberViewerOpener(): FocusToken | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement)) return null;
+    if (active instanceof HTMLTextAreaElement || active instanceof HTMLInputElement) {
+      active.blur();
+    }
+    const inside = active.closest<HTMLElement>('[data-history]');
+    if (!inside || inside === active) return null;
+    const token = captureFocus();
+    return token && (token.action || token.vitem) ? token : null;
+  }
+
+  function openMessageViewer(id: string): void {
+    if (viewerIdRef.current) return;
+    viewerOpenerRef.current = rememberViewerOpener();
+    pendingViewerFocusRef.current = null;
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {}
+    const base =
+      window.history.state && typeof window.history.state === 'object'
+        ? window.history.state
+        : {};
+    const token = Date.now().toString(36) + '-' + ++viewerTokenSeqRef.current;
+    let pushed = false;
+    try {
+      window.history.pushState({ ...base, cursordropViewer: token }, '');
+      pushed = true;
+    } catch {}
+    viewerHistoryRef.current = pushed ? token : null;
+    setViewerIdValue(id);
+  }
+
+  // Restores the opener after React commits the removal of `.contents`' inert attribute,
+  // re-querying by id so a virtual-list repaint while the viewer was open cannot detach it.
+  function queueViewerOpenerRestore(): void {
+    pendingViewerFocusRef.current = viewerOpenerRef.current;
+    viewerOpenerRef.current = null;
+  }
+
+  function closeViewerFromHistory(): void {
+    viewerHistoryRef.current = null;
+    queueViewerOpenerRestore();
+    setViewerIdValue(null);
+  }
+
+  function closeMessageViewer(): void {
+    if (!viewerIdRef.current) return;
+    setViewerIdValue(null);
+    try {
+      window.getSelection()?.removeAllRanges();
+    } catch {}
+    const shouldGoBack = viewerHistoryRef.current !== null;
+    viewerHistoryRef.current = null;
+    queueViewerOpenerRestore();
+    if (shouldGoBack) {
+      try {
+        window.history.back();
+      } catch {}
+    }
+  }
+
+  function messageAction(action: MessageAction, message: Message): void {
+    const fromViewer = viewerIdRef.current !== null;
+    const viewerBody = fromViewer ? document.querySelector<HTMLElement>('.msg-viewer-body') : null;
+    const viewerScrollTop = viewerBody ? viewerBody.scrollTop : null;
+    if (action === 'edit') {
+      draftRetryIdRef.current = null;
+      setDraftValue(message.text);
+      if (fromViewer) {
+        viewerOpenerRef.current = null;
+        pendingViewerFocusRef.current = null;
+        closeMessageViewer();
+        // `.contents` is inert while the viewer is open; drop it before focusing the
+        // composer so the mobile keyboard can open from this same user gesture.
+        contentsRef.current?.removeAttribute('inert');
+        viewerEditZoomRef.current = true;
+        setComposerZoomed(true);
+      }
+      const composer = composerRef.current;
+      if (composer) {
+        composer.focus({ preventScroll: true });
+        window.requestAnimationFrame(() => {
+          if (document.activeElement !== composer) composer.focus({ preventScroll: true });
+          const end = composer.value.length;
+          try {
+            composer.setSelectionRange(end, end);
+          } catch {}
+          if (!composerZoomedRef.current) revealComposer();
+          if (viewerScrollTop !== null) {
+            composer.scrollTop = viewerScrollTop;
+            window.requestAnimationFrame(() => {
+              if (viewerScrollTop !== null && document.activeElement === composer) {
+                composer.scrollTop = viewerScrollTop;
+              }
+            });
+          }
+        });
+      }
+      return;
+    }
+    if (client.getState().sendingClientId) return;
+    const sendOptions: SendOptions = { after: action };
+    if (action === 'retry' && message.retrySameClient && message.retryClientId) {
+      sendOptions.clientId = message.retryClientId;
+    }
+    if (fromViewer) closeMessageViewer();
+    void client.send(message.text, sendOptions);
   }
 
   function renderHistory(state: ClientState, event: ThemeEvent): void {
@@ -305,46 +447,34 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     const target = event.target as HTMLElement | null;
     if (!target) return;
     const btn = target.closest('[data-action]') as HTMLButtonElement | null;
-    if (!btn || btn.disabled) return;
-    const action = btn.dataset.action;
-    const state = client.getState();
-    if (action === 'delete') {
-      const message = state.messages.find((m) => m.id === btn.dataset.id);
-      if (!message || message.status === 'pending' || message.id.indexOf('local:') === 0) return;
-      setDeleteId(message.id);
-      return;
-    }
-    if (action === 'edit') {
-      const message = state.messages.find((m) => m.id === btn.dataset.id);
-      if (!message) return;
-      draftRetryIdRef.current = null;
-      setDraftValue(message.text);
-      const composer = composerRef.current;
-      if (composer) {
-        composer.focus({ preventScroll: true });
-        window.requestAnimationFrame(() => {
-          const end = composer.value.length;
-          try {
-            composer.setSelectionRange(end, end);
-          } catch {}
-          revealComposer();
-        });
+    if (btn) {
+      if (btn.disabled) return;
+      const action = btn.dataset.action;
+      const state = client.getState();
+      if (action === 'delete') {
+        const message = state.messages.find((m) => m.id === btn.dataset.id);
+        if (!message || message.status === 'pending' || message.id.indexOf('local:') === 0) return;
+        setDeleteId(message.id);
+        return;
+      }
+      if (action === 'edit' || action === 'resend' || action === 'retry') {
+        const message = state.messages.find((m) => m.id === btn.dataset.id);
+        if (!message) return;
+        messageAction(action, message);
+        return;
+      }
+      if (action === 'more') {
+        void client.loadMore();
+      } else if (action === 'reload-history') {
+        void client.reloadHistory();
       }
       return;
     }
-    if (action === 'resend' || action === 'retry') {
-      if (state.sendingClientId) return;
-      const message = state.messages.find((m) => m.id === btn.dataset.id);
-      if (!message) return;
-      const sendOptions: SendOptions = { after: action };
-      if (action === 'retry' && message.retrySameClient && message.retryClientId) {
-        sendOptions.clientId = message.retryClientId;
-      }
-      void client.send(message.text, sendOptions);
-    } else if (action === 'more') {
-      void client.loadMore();
-    } else if (action === 'reload-history') {
-      void client.reloadHistory();
+    // Assistive tech activates focusable rows with a synthetic click (detail 0).
+    if (event.detail === 0) {
+      const item = target.closest<HTMLElement>('[data-vitem]');
+      const id = item && (item.dataset.vitem || item.dataset.id);
+      if (id) openMessageViewer(id);
     }
   }
 
@@ -377,10 +507,18 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
         }
         setDeleteId(null);
         setQuickEditorOpen(false);
+        if (viewerIdRef.current) {
+          viewerIdRef.current = null;
+          viewerHistoryRef.current = null;
+          viewerOpenerRef.current = null;
+          pendingViewerFocusRef.current = null;
+          stripViewerHistoryMarker();
+          setViewerId(null);
+        }
         quickKeySeqRef.current += 1;
         setComposerZoomed(false);
       }
-      if (reason === 'delivered' && payload.after === 'send') {
+      if (reason === 'delivered' && payload.after === 'send' && !viewerEditZoomRef.current) {
         setComposerZoomed(false);
       }
       setVersion((value) => value + 1);
@@ -418,7 +556,19 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   }, []);
 
   useEffect(() => {
-    const onRouteChange = () => syncStatsRoute();
+    stripViewerHistoryMarker();
+  }, []);
+
+  useEffect(() => {
+    const onRouteChange = () => {
+      if (viewerIdRef.current) {
+        const current = window.history.state as { cursordropViewer?: unknown } | null;
+        if (!current || current.cursordropViewer !== viewerHistoryRef.current) {
+          closeViewerFromHistory();
+        }
+      }
+      syncStatsRoute();
+    };
     window.addEventListener('popstate', onRouteChange);
     window.addEventListener('hashchange', onRouteChange);
     return () => {
@@ -426,6 +576,20 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
       window.removeEventListener('hashchange', onRouteChange);
     };
   }, [client]);
+
+  useEffect(() => {
+    if (viewerId !== null) return;
+    const token = pendingViewerFocusRef.current;
+    if (!token) return;
+    pendingViewerFocusRef.current = null;
+    restoreFocus(token);
+  }, [viewerId, version]);
+
+  useEffect(() => {
+    if (!viewerId || state.phase !== 'authorized') return;
+    if (state.messages.some((m) => m.id === viewerId)) return;
+    closeMessageViewer();
+  }, [version, viewerId]);
 
   useLayoutEffect(() => {
     const el = historyRef.current;
@@ -492,6 +656,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     if (!composerZoomed) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (viewerIdRef.current) return;
       if (document.querySelector('dialog[open]')) return;
       event.preventDefault();
       setComposerZoomed(false);
@@ -718,6 +883,9 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   }
 
   const notice = resolveNotice(noticeSource, copy, lang);
+  const viewerMessage = viewerId
+    ? state.messages.find((message) => message.id === viewerId) ?? null
+    : null;
   const value: AppContextValue = {
     lang,
     t,
@@ -736,6 +904,10 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     submit,
     historyRef,
     onHistoryClick,
+    viewerMessage,
+    openMessageViewer,
+    closeMessageViewer,
+    messageAction,
     refreshHistory,
     reportControlError,
     openStats,
@@ -760,8 +932,9 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     <AppContext.Provider value={value}>
       <div
         className="contents"
+        ref={contentsRef}
         data-composer-zoom={composerZoomed ? 'true' : undefined}
-        inert={statsOpen ? true : undefined}
+        inert={statsOpen || viewerId !== null ? true : undefined}
       >
         <Layout />
         <SettingsDialog />
@@ -819,6 +992,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
           </div>
         </Modal>
       </div>
+      <MessageViewer />
       <StatsPage open={statsOpen} onClose={closeStats} />
     </AppContext.Provider>
   );

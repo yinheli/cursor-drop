@@ -375,6 +375,11 @@ export interface UiMessages {
     deleteConfirm: string;
     deleteCloseAria: string;
     deleteFailed: string;
+    viewerAria: string;
+    viewerClose: string;
+    viewerCopy: string;
+    viewerCopied: string;
+    viewerCopyFailed: string;
   };
   stats: {
     entry: string;
@@ -602,6 +607,11 @@ export const ui: Record<Language, UiMessages> = {
       deleteConfirm: '删除',
       deleteCloseAria: '关闭删除确认',
       deleteFailed: '删除失败，请重试',
+      viewerAria: '消息全文',
+      viewerClose: '关闭',
+      viewerCopy: '复制',
+      viewerCopied: '已复制',
+      viewerCopyFailed: '复制失败',
     },
     stats: {
       entry: '统计',
@@ -834,6 +844,11 @@ export const ui: Record<Language, UiMessages> = {
       deleteConfirm: 'Delete',
       deleteCloseAria: 'Close delete confirmation',
       deleteFailed: 'Delete failed. Please try again.',
+      viewerAria: 'Full message',
+      viewerClose: 'Close',
+      viewerCopy: 'Copy',
+      viewerCopied: 'Copied',
+      viewerCopyFailed: 'Copy failed',
     },
     stats: {
       entry: 'Stats',

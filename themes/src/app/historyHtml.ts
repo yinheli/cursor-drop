@@ -139,7 +139,7 @@ export function historyItemHtml(
     escapeHtml(message.id) +
     '" data-vitem="' +
     escapeHtml(message.id) +
-    '">' +
+    '" tabindex="0" aria-haspopup="dialog">' +
     contentHtml +
     '</article>'
   );

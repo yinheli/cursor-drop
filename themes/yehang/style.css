@@ -1247,3 +1247,71 @@ body {
   --stats-share-glow-2: rgba(34, 74, 82, .32);
   --stats-share-frame: rgba(205, 231, 219, .11);
 }
+
+
+:root {
+  /* Fullscreen message viewer: mirrors the zoomed composer surface and text metrics. */
+  --viewer-frame-padding: 0 20px;
+  --viewer-bg: var(--bg);
+  --viewer-sheet-bg: transparent;
+  --viewer-sheet-border: 0;
+  --viewer-sheet-radius: 0;
+  --viewer-sheet-shadow: none;
+  --viewer-sheet-padding: max(16px, env(safe-area-inset-top)) 0 max(12px, env(safe-area-inset-bottom));
+  --viewer-ink: var(--ink);
+  --viewer-line: var(--line);
+  --viewer-danger: var(--coral);
+  --viewer-text-font: var(--font-ui);
+  --viewer-text-size: 20px;
+  --viewer-text-weight: 400;
+  --viewer-text-line: 1.65;
+  --viewer-text-tracking: .005em;
+  --viewer-body-padding: 11px 2px 8px;
+  --viewer-body-bg: transparent;
+  --viewer-body-border: 0;
+  --viewer-body-radius: 0;
+  --viewer-body-shadow: none;
+  --viewer-btn-radius: 10px;
+  --viewer-btn-padding: 0 16px;
+  --viewer-btn-height: 34px;
+  --viewer-btn-font: var(--font-ui);
+  --viewer-btn-size: 13px;
+  --viewer-btn-weight: 600;
+  --viewer-btn-tracking: .01em;
+  --viewer-btn-bg: var(--surface-2);
+  --viewer-btn-ink: var(--ink);
+  --viewer-btn-border: 1px solid var(--line);
+  --viewer-btn-shadow: none;
+  --viewer-btn-hover-bg: #182a24;
+  --viewer-btn-hover-ink: var(--mint-strong);
+  --viewer-btn-active-transform: translateY(1px) scale(.985);
+  --viewer-btn-active-shadow: none;
+  --viewer-btn-accent-bg: var(--mint);
+  --viewer-btn-accent-ink: var(--mint-ink);
+  --viewer-btn-accent-border: 1px solid var(--mint);
+  --viewer-btn-accent-shadow: none;
+  --viewer-btn-accent-hover-bg: var(--mint-strong);
+  --viewer-btn-accent-hover-ink: var(--mint-ink);
+  --viewer-btn-accent-active-shadow: none;
+  --viewer-bar-min-height: 34px;
+  --viewer-bar-margin-top: 3px;
+  --viewer-bar-padding: 0;
+  --viewer-bar-border: 0;
+  --viewer-bar-rule: 0;
+  --viewer-bar-radius: 0;
+  --viewer-bar-bg: transparent;
+  --viewer-bar-shadow: none;
+}
+
+@media (max-width: 860px) {
+  :root {
+    --viewer-text-size: 19px;
+  }
+}
+
+@media (max-width: 360px) {
+  :root {
+    --viewer-text-size: 18px;
+    --viewer-btn-padding: 0 12px;
+  }
+}
