@@ -29,7 +29,7 @@ import {
   type VirtualList,
 } from '../core/virtualList';
 import { escapeHtml } from '../core/text';
-import { loadDraft, saveDraft } from '../core/themeStorage';
+import { loadComposerZoom, loadDraft, saveComposerZoom, saveDraft } from '../core/themeStorage';
 import { getLanguage, setLanguage, ui, type Language } from '../i18n';
 
 import { MessageViewer } from './MessageViewer';
@@ -77,8 +77,8 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const draftRef = useRef(draft);
   const draftSaveTimerRef = useRef(0);
   const draftRetryIdRef = useRef<string | null>(null);
-  const [composerZoomed, setComposerZoomedState] = useState(false);
-  const composerZoomedRef = useRef(false);
+  const [composerZoomed, setComposerZoomedState] = useState(() => loadComposerZoom());
+  const composerZoomedRef = useRef(composerZoomed);
   const [noticeSource, setNoticeSource] = useState<NoticeSource>(null);
   const lastEventRef = useRef<ThemeEvent>({ seq: 0, reason: 'boot', payload: {} });
   const eventSeqRef = useRef(0);
@@ -91,7 +91,6 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const viewerTokenSeqRef = useRef(0);
   const viewerOpenerRef = useRef<FocusToken | null>(null);
   const pendingViewerFocusRef = useRef<FocusToken | null>(null);
-  const viewerEditZoomRef = useRef(false);
   const contentsRef = useRef<HTMLDivElement>(null);
   const [statsOpen, setStatsOpen] = useState(false);
   const statsOpenRef = useRef(false);
@@ -152,11 +151,13 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     }
   }
 
+  // Full-screen editing is a browser-local preference. Only explicit user actions
+  // (toggle or Escape) update storage; sends and auth transitions leave it untouched.
   function setComposerZoomed(next: boolean): void {
-    if (!next) viewerEditZoomRef.current = false;
     if (composerZoomedRef.current === next) return;
     composerZoomedRef.current = next;
     setComposerZoomedState(next);
+    saveComposerZoom(next);
   }
 
   function toggleComposerZoom(): void {
@@ -229,7 +230,6 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     const options: SendOptions = { after: 'send' };
     if (draftRetryIdRef.current) options.clientId = draftRetryIdRef.current;
     draftRetryIdRef.current = null;
-    viewerEditZoomRef.current = false;
     void client.send(text, options);
   }
 
@@ -329,7 +329,6 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
         // `.contents` is inert while the viewer is open; drop it before focusing the
         // composer so the mobile keyboard can open from this same user gesture.
         contentsRef.current?.removeAttribute('inert');
-        viewerEditZoomRef.current = true;
         setComposerZoomed(true);
       }
       const composer = composerRef.current;
@@ -516,10 +515,6 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
           setViewerId(null);
         }
         quickKeySeqRef.current += 1;
-        setComposerZoomed(false);
-      }
-      if (reason === 'delivered' && payload.after === 'send' && !viewerEditZoomRef.current) {
-        setComposerZoomed(false);
       }
       setVersion((value) => value + 1);
       syncStatsRoute();
@@ -653,7 +648,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   }, [state.phase]);
 
   useEffect(() => {
-    if (!composerZoomed) return;
+    if (!composerZoomed || state.phase !== 'authorized') return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       if (viewerIdRef.current) return;
@@ -663,7 +658,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [composerZoomed]);
+  }, [composerZoomed, state.phase]);
 
   useEffect(() => {
     let frame = 0;
@@ -933,7 +928,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
       <div
         className="contents"
         ref={contentsRef}
-        data-composer-zoom={composerZoomed ? 'true' : undefined}
+        data-composer-zoom={composerZoomed && state.phase === 'authorized' ? 'true' : undefined}
         inert={statsOpen || viewerId !== null ? true : undefined}
       >
         <Layout />

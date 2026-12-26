@@ -4,8 +4,10 @@ import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import {
   MAX_DRAFT_LENGTH,
   consumeThemeSwitchFlag,
+  loadComposerZoom,
   loadDraft,
   markThemeSwitch,
+  saveComposerZoom,
   saveDraft,
 } from './themeStorage';
 
@@ -76,6 +78,29 @@ describe('draft storage', () => {
     (globalThis as unknown as { window: { localStorage: unknown } }).window.localStorage = broken;
     expect(loadDraft()).toBe('');
     expect(() => saveDraft('text')).not.toThrow();
+  });
+});
+
+describe('composer zoom storage', () => {
+  it('defaults to collapsed and round-trips the expanded state', () => {
+    expect(loadComposerZoom()).toBe(false);
+
+    saveComposerZoom(true);
+    expect(localStorage.getItem('cursordrop.composerZoom')).toBe('1');
+    expect(loadComposerZoom()).toBe(true);
+
+    saveComposerZoom(false);
+    expect(localStorage.getItem('cursordrop.composerZoom')).toBeNull();
+    expect(loadComposerZoom()).toBe(false);
+  });
+
+  it('treats unknown values as collapsed and handles storage failures safely', () => {
+    localStorage.setItem('cursordrop.composerZoom', 'true');
+    expect(loadComposerZoom()).toBe(false);
+
+    localStorage.failWrites = true;
+    expect(() => saveComposerZoom(true)).not.toThrow();
+    expect(loadComposerZoom()).toBe(false);
   });
 });
 
