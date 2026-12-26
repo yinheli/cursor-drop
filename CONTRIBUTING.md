@@ -40,7 +40,7 @@ bun run --cwd apps/site build
 Useful commands:
 
 - Run the desktop app (debug; stops any running CursorDrop, rebuilds, logs to `target/debug/cursordrop.log`; on macOS signs with `Cursor Drop Dev`, an `Apple Development` identity, or creates `Cursor Drop Dev` in the login keychain when missing; override with `CURSORDROP_SIGN_IDENTITY`): `bun scripts/run_debug.ts`
-- Run a release build: `cargo run --release -p cursordrop`
+- Run a release build: `cargo run --release -p cursordrop` (verify tray, single-instance behavior, and the real API)
 - Preview the website: `bun run --cwd apps/site dev` (`http://127.0.0.1:4173/`)
 - Export offscreen desktop UI screenshots: `CURSORDROP_UI_DUMP=/tmp/ui-shots cargo test -p cursordrop --test ui_preview`
 - Regenerate application icons: `bun scripts/make_icons.ts`
@@ -65,7 +65,7 @@ Real drop testing pastes into the foreground application — do not trigger it c
 
 ## Releasing
 
-Maintainers: run `bun scripts/release.ts` (options: `--minor`, `--major`, `--dry-run`). It updates version-bound files, commits locally, and creates an annotated `vX.Y.Z` tag — it never pushes. Review and push the tag yourself (`git push origin HEAD --follow-tags`); this triggers the release workflow.
+Maintainers: run `bun scripts/release.ts` (default patch; `--patch`/`--minor`/`--major`, `--dry-run`). It updates version-bound files, commits locally, and creates an annotated `vX.Y.Z` tag — it never pushes. Review and push the tag yourself (`git push origin HEAD --follow-tags`); this triggers the release workflow.
 
 ## License
 
