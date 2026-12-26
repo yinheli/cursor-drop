@@ -8,7 +8,7 @@ chunks. Visual identity belongs to each theme; product behavior belongs to share
 | Layer | Path | Owns |
 |---|---|---|
 | Domain/runtime | `src/core/` | API/state/auth, history virtualization, quick actions, input control math, sound engine, text safety helpers, stats aggregation/care tiers (`stats.ts`), theme switch storage |
-| Shared UI | `src/app/` | Behavior primitives and overlays shared by every built-in theme: `ThemeApp`, `AppBody`, `HistoryList`, `MessageViewer` (double-tap fullscreen message reader), `SendButton`, `ThemeNotice`, `QuickBar`, `HistoryControlDock`, `ControlPanel`, `StatsPage`, stats share image builder (`statsShare.ts`), settings and quick-bar editors |
+| Shared UI | `src/app/` | Behavior primitives and overlays shared by every built-in theme: `ThemeApp`, `AuthStage` (gate/app crossfade stage), `Gate`, `AppBody`, `HistoryList`, `MessageViewer` (double-tap fullscreen message reader), `SendButton`, `ThemeNotice`, `QuickBar`, `HistoryControlDock`, `ControlPanel`, `StatsPage`, stats share image builder (`statsShare.ts`), settings and quick-bar editors |
 | Shared styles | `src/styles/` | Reset/base, tokenized control deck, shared chrome skeleton (`chrome.css`), tokenized stats page (`stats.css`) |
 | Registry | `src/app/themeRegistry.ts` | Single place for built-in theme ids, lazy loaders, document meta, picker swatches and the default theme |
 | Theme | `<id>/` | Manifest, fonts/assets, CSS tokens, visual layout composition and theme-voice copy |
@@ -26,10 +26,11 @@ Each `<id>/theme.tsx` default-exports a `ThemeDefinition`:
 - `renderHistoryItem` — build row content with `historyHtml.ts` helpers
   (`historyItemHtml`, `historyTimeHtml`, `historyTextHtml`, `historyErrorHtml`,
   `historyActionsHtml`). Never hand-assemble action buttons or `data-*` hooks.
-- `Layout` — compose the page with shared primitives (`SkipToInput`, `Gate`, `AppBody`,
-  `QuickBar`, `ComposerTextarea`, `ComposerTools`, `CharCount`, `SendButton`,
-  `ThemeNotice`, `HistoryControlDock`, `HistoryList`, `TopbarControls`). Do not manually
-  recreate `#sendBtn`, `data-auth`, history refs/click wiring or notice live-region attrs.
+- `Layout` — compose the page with shared primitives (`SkipToInput`, `AuthStage` wrapping
+  `Gate` and `AppBody`, `QuickBar`, `ComposerTextarea`, `ComposerTools`, `CharCount`,
+  `SendButton`, `ThemeNotice`, `HistoryControlDock`, `HistoryList`, `TopbarControls`). Do
+  not manually recreate `#sendBtn`, `data-auth`, history refs/click wiring or notice
+  live-region attrs.
 - `style.css` — define the shared `--stats-*` and `--viewer-*` tokens required by
   `src/styles/stats.css` and the shared fullscreen message viewer (the token lists are
   enforced by `src/app/themes.test.ts`). The shared stats page and its `#stats` entry in

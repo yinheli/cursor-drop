@@ -318,6 +318,9 @@ export function createClient(options: ClientOptions): Client {
       if (res.status === 403) {
         clearPairRequestId();
         stopPoll();
+        // The host rejects tokens it rotated after a previous approval; do not keep a
+        // token that can never succeed and ask for a fresh scan instead.
+        writePairToken('');
         updatePairing('invalid', null);
         return;
       }
@@ -352,6 +355,8 @@ export function createClient(options: ClientOptions): Client {
       if (status === 'approved' && data.deviceToken) {
         clearPairRequestId();
         stopPoll();
+        // The host rotates the QR token on approval, so the stored pairing token is stale.
+        writePairToken('');
         deviceToken = String(data.deviceToken);
         storeDeviceToken(deviceToken);
         const dataDevice =

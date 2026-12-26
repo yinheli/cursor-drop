@@ -1,4 +1,5 @@
 import { AppBody } from '../src/app/AppBody';
+import { AuthStage } from '../src/app/AuthStage';
 import { BrandMark } from '../src/app/BrandMark';
 import { CharCount } from '../src/app/CharCount';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
@@ -109,56 +110,58 @@ function Layout() {
             <TopbarControls actionsClassName="head-actions" buttonClassName="sound-chip" />
           </header>
 
-          <Gate />
+          <AuthStage>
+            <Gate />
 
-          <AppBody>
-            <section className="compose" aria-label={L.composeAria}>
-              <label htmlFor="composer" className="sr-only">
-                {L.composeLabel}
-              </label>
-              <QuickBar />
-              <ComposerTextarea rows={3} placeholder={L.placeholder} />
-              <div className="compose-foot">
-                <ComposerTools />
-                <div className="send-cluster">
-                  <CharCount />
-                  <SendButton
-                    className="send"
-                    busyClassName="is-sending"
-                    idleLabel={L.sendAriaIdle}
-                    busyLabel={L.sendAriaBusy}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="14"
-                      height="14"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.9"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
+            <AppBody>
+              <section className="compose" aria-label={L.composeAria}>
+                <label htmlFor="composer" className="sr-only">
+                  {L.composeLabel}
+                </label>
+                <QuickBar />
+                <ComposerTextarea rows={3} placeholder={L.placeholder} />
+                <div className="compose-foot">
+                  <ComposerTools />
+                  <div className="send-cluster">
+                    <CharCount />
+                    <SendButton
+                      className="send"
+                      busyClassName="is-sending"
+                      idleLabel={L.sendAriaIdle}
+                      busyLabel={L.sendAriaBusy}
                     >
-                      <path d="M5 12h13M12.5 6.5L18 12l-5.5 5.5" />
-                    </svg>
-                  </SendButton>
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M5 12h13M12.5 6.5L18 12l-5.5 5.5" />
+                      </svg>
+                    </SendButton>
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <ThemeNotice className="result-line" />
+              <ThemeNotice className="result-line" />
 
-            <HistoryControlDock
-              className="dock"
-              tabsClassName="dock-tabs"
-              tabClassName="dock-tab"
-              indicatorClassName="tab-indicator"
-              panelsClassName="dock-panels"
-              historyPanelClassName="tab-panel history-panel"
-              controlPanelClassName="tab-panel control-panel"
-              history={<HistoryList className="log-list" />}
-            />
-          </AppBody>
+              <HistoryControlDock
+                className="dock"
+                tabsClassName="dock-tabs"
+                tabClassName="dock-tab"
+                indicatorClassName="tab-indicator"
+                panelsClassName="dock-panels"
+                historyPanelClassName="tab-panel history-panel"
+                controlPanelClassName="tab-panel control-panel"
+                history={<HistoryList className="log-list" />}
+              />
+            </AppBody>
+          </AuthStage>
         </main>
       </div>
     </>

@@ -15,6 +15,30 @@
   gap: 16px;
 }
 
+.auth-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.auth-stage > .gate,
+.auth-stage > .app-body {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+}
+
+.auth-stage > .app-body {
+  z-index: 1;
+  animation: auth-body-in .26s cubic-bezier(.22, .8, .24, 1);
+}
+
+.auth-stage > .gate {
+  z-index: 2;
+}
+
 .gate {
   flex: 1;
   min-height: 0;
@@ -22,6 +46,86 @@
   align-items: center;
   justify-content: center;
   overflow-y: auto;
+}
+
+.gate > .gate-card {
+  animation: gate-card-in .24s cubic-bezier(.22, .8, .24, 1);
+}
+
+.gate-card-body {
+  position: relative;
+}
+
+.gate-card-layer--old {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.gate[data-busy] .gate-btn {
+  opacity: .55;
+  pointer-events: none;
+  cursor: progress;
+}
+
+.gate[data-leaving] {
+  pointer-events: none;
+}
+
+.gate[data-leaving] > .gate-card {
+  animation: gate-card-out .18s cubic-bezier(.4, 0, .6, 1) forwards;
+}
+
+@keyframes auth-body-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes gate-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes gate-card-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(.99);
+  }
+}
+
+.empty-state[data-loading] {
+  animation: history-loading-in .2s ease 180ms both;
+}
+
+@keyframes history-loading-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty-state[data-loading] {
+    animation-delay: 0ms !important;
+  }
 }
 
 .gate-actions {

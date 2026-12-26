@@ -1,4 +1,5 @@
 import { AppBody } from '../src/app/AppBody';
+import { AuthStage } from '../src/app/AuthStage';
 import { BrandMark } from '../src/app/BrandMark';
 import { CharCount } from '../src/app/CharCount';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
@@ -131,72 +132,74 @@ function Layout() {
             />
           </header>
 
-          <Gate />
+          <AuthStage>
+            <Gate />
 
-          <AppBody>
-            <ThemeNotice
-              className="readout-status"
-              as="div"
-              leading={<i className="status-led" aria-hidden="true"></i>}
-              textSpan
-              wrapper={{ className: 'readout', ariaLabel: L.readoutAria }}
-            />
+            <AppBody>
+              <ThemeNotice
+                className="readout-status"
+                as="div"
+                leading={<i className="status-led" aria-hidden="true"></i>}
+                textSpan
+                wrapper={{ className: 'readout', ariaLabel: L.readoutAria }}
+              />
 
-            <section className="input-bay" aria-label={L.inputAria}>
-              <label className="sr-only" htmlFor="composer">
-                {L.inputLabel}
-              </label>
-              <QuickBar />
-              <ComposerTextarea rows={3} placeholder={L.placeholder} />
-            </section>
+              <section className="input-bay" aria-label={L.inputAria}>
+                <label className="sr-only" htmlFor="composer">
+                  {L.inputLabel}
+                </label>
+                <QuickBar />
+                <ComposerTextarea rows={3} placeholder={L.placeholder} />
+              </section>
 
-            <section className="send-tray" aria-label={L.sendTrayAria}>
-              <ComposerTools />
-              <div className="send-cluster">
-                <CharCount />
-                <SendButton
-                  className="send-key"
-                  busyClassName="is-sending"
-                  idleLabel={L.sendAriaIdle}
-                  busyLabel={L.sendAriaBusy}
-                >
-                  {(busy) => (
-                    <span className="send-main">
-                      <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
-                      <svg
-                        viewBox="0 0 24 24"
-                        width="16"
-                        height="16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.1"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <path d="M4.5 12h14M12.5 6l6 6-6 6" />
-                      </svg>
-                    </span>
-                  )}
-                </SendButton>
-              </div>
-            </section>
-
-            <HistoryControlDock
-              className="printout"
-              tabsClassName="hc-tabs print-tabs"
-              tabClassName="hc-tab"
-              indicatorClassName="hc-indicator"
-              panelsClassName="hc-panels"
-              historyPanelClassName="hc-history-panel print-history"
-              controlPanelClassName="hc-control-panel print-control"
-              history={
-                <div className="paper-slot">
-                  <HistoryList className="paper-strip" />
+              <section className="send-tray" aria-label={L.sendTrayAria}>
+                <ComposerTools />
+                <div className="send-cluster">
+                  <CharCount />
+                  <SendButton
+                    className="send-key"
+                    busyClassName="is-sending"
+                    idleLabel={L.sendAriaIdle}
+                    busyLabel={L.sendAriaBusy}
+                  >
+                    {(busy) => (
+                      <span className="send-main">
+                        <span data-send-label>{busy ? L.sendBusy : L.sendIdle}</span>
+                        <svg
+                          viewBox="0 0 24 24"
+                          width="16"
+                          height="16"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M4.5 12h14M12.5 6l6 6-6 6" />
+                        </svg>
+                      </span>
+                    )}
+                  </SendButton>
                 </div>
-              }
-            />
-          </AppBody>
+              </section>
+
+              <HistoryControlDock
+                className="printout"
+                tabsClassName="hc-tabs print-tabs"
+                tabClassName="hc-tab"
+                indicatorClassName="hc-indicator"
+                panelsClassName="hc-panels"
+                historyPanelClassName="hc-history-panel print-history"
+                controlPanelClassName="hc-control-panel print-control"
+                history={
+                  <div className="paper-slot">
+                    <HistoryList className="paper-strip" />
+                  </div>
+                }
+              />
+            </AppBody>
+          </AuthStage>
         </main>
       </div>
     </>

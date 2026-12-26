@@ -1,4 +1,5 @@
 import { AppBody } from '../src/app/AppBody';
+import { AuthStage } from '../src/app/AuthStage';
 import { BrandMark } from '../src/app/BrandMark';
 import { CharCount } from '../src/app/CharCount';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
@@ -115,56 +116,58 @@ function Layout() {
             <TopbarControls actionsClassName="top-actions" buttonClassName="sound-btn" />
           </header>
 
-          <Gate />
+          <AuthStage>
+            <Gate />
 
-          <AppBody>
-            <HistoryControlDock
-              className="chat stream-dock"
-              tabsClassName="hc-tabs stream-tabs"
-              tabClassName="hc-tab"
-              indicatorClassName="hc-indicator"
-              panelsClassName="hc-panels"
-              historyPanelClassName="hc-history-panel stream-history"
-              controlPanelClassName="hc-control-panel stream-control"
-              history={<HistoryList className="bubble-list" />}
-            />
+            <AppBody>
+              <HistoryControlDock
+                className="chat stream-dock"
+                tabsClassName="hc-tabs stream-tabs"
+                tabClassName="hc-tab"
+                indicatorClassName="hc-indicator"
+                panelsClassName="hc-panels"
+                historyPanelClassName="hc-history-panel stream-history"
+                controlPanelClassName="hc-control-panel stream-control"
+                history={<HistoryList className="bubble-list" />}
+              />
 
-            <ThemeNotice className="notice" />
+              <ThemeNotice className="notice" />
 
-            <QuickBar />
-            <section className="dock" aria-label={L.dockAria}>
-              <div className="dock-row">
-                <label className="sr-only" htmlFor="composer">
-                  {L.composerLabel}
-                </label>
-                <ComposerTextarea rows={1} placeholder={L.placeholder} />
-              </div>
-              <div className="dock-foot">
-                <ComposerTools />
-                <CharCount />
-                <SendButton
-                  className="send"
-                  busyClassName="is-sending"
-                  idleLabel={L.sendAriaIdle}
-                  busyLabel={L.sendAriaBusy}
-                >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="18"
-                    height="18"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
+              <QuickBar />
+              <section className="dock" aria-label={L.dockAria}>
+                <div className="dock-row">
+                  <label className="sr-only" htmlFor="composer">
+                    {L.composerLabel}
+                  </label>
+                  <ComposerTextarea rows={1} placeholder={L.placeholder} />
+                </div>
+                <div className="dock-foot">
+                  <ComposerTools />
+                  <CharCount />
+                  <SendButton
+                    className="send"
+                    busyClassName="is-sending"
+                    idleLabel={L.sendAriaIdle}
+                    busyLabel={L.sendAriaBusy}
                   >
-                    <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />
-                  </svg>
-                </SendButton>
-              </div>
-            </section>
-          </AppBody>
+                    <svg
+                      viewBox="0 0 24 24"
+                      width="18"
+                      height="18"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />
+                    </svg>
+                  </SendButton>
+                </div>
+              </section>
+            </AppBody>
+          </AuthStage>
         </main>
       </div>
     </>

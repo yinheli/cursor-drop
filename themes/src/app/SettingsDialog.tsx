@@ -340,7 +340,7 @@ function SettingsPanel() {
             <h3>{t.themeDialog.title}</h3>
             <span>{t.themeDialog.kicker}</span>
           </div>
-          <p className="modal-desc">{t.themeDialog.desc}</p>
+          {authorized ? <p className="modal-desc">{t.themeDialog.desc}</p> : null}
           <div
             className="theme-list grid grid-cols-2 gap-2 mt-3"
             data-theme-list
@@ -352,7 +352,7 @@ function SettingsPanel() {
           <p className="theme-error" data-theme-error role="alert" hidden={!themeError}>
             {themeError}
           </p>
-          <p className="modal-foot">{t.themeDialog.foot}</p>
+          {authorized ? <p className="modal-foot">{t.themeDialog.foot}</p> : null}
         </section>
 
         <LatencyTestSection />

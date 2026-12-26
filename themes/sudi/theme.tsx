@@ -1,4 +1,5 @@
 import { AppBody } from '../src/app/AppBody';
+import { AuthStage } from '../src/app/AuthStage';
 import { BrandMark } from '../src/app/BrandMark';
 import { CharCount } from '../src/app/CharCount';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
@@ -138,59 +139,61 @@ function Layout() {
             <TopbarControls actionsClassName="top-actions" buttonClassName="sound-btn" />
           </header>
 
-          <Gate />
+          <AuthStage>
+            <Gate />
 
-          <AppBody>
-            <section className="ticket-write" aria-label={L.ticketAria}>
-              <header className="ticket-top">
-                <span className="ticket-label">{L.ticketLabel}</span>
-              </header>
-              <QuickBar />
-              <label className="sr-only" htmlFor="composer">
-                {L.composerLabel}
-              </label>
-              <ComposerTextarea rows={3} placeholder={L.placeholder} />
-              <div className="ticket-bottom">
-                <ComposerTools />
-                <div className="send-cluster">
-                  <CharCount />
-                  <SendButton
-                    className="send"
-                    busyClassName="is-sending"
-                    idleLabel={L.sendAriaIdle}
-                    busyLabel={L.sendAriaBusy}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      width="14"
-                      height="14"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.1"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
+            <AppBody>
+              <section className="ticket-write" aria-label={L.ticketAria}>
+                <header className="ticket-top">
+                  <span className="ticket-label">{L.ticketLabel}</span>
+                </header>
+                <QuickBar />
+                <label className="sr-only" htmlFor="composer">
+                  {L.composerLabel}
+                </label>
+                <ComposerTextarea rows={3} placeholder={L.placeholder} />
+                <div className="ticket-bottom">
+                  <ComposerTools />
+                  <div className="send-cluster">
+                    <CharCount />
+                    <SendButton
+                      className="send"
+                      busyClassName="is-sending"
+                      idleLabel={L.sendAriaIdle}
+                      busyLabel={L.sendAriaBusy}
                     >
-                      <path d="M4.5 12h14M12.5 6l6 6-6 6" />
-                    </svg>
-                  </SendButton>
+                      <svg
+                        viewBox="0 0 24 24"
+                        width="14"
+                        height="14"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.1"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M4.5 12h14M12.5 6l6 6-6 6" />
+                      </svg>
+                    </SendButton>
+                  </div>
                 </div>
-              </div>
-            </section>
+              </section>
 
-            <ThemeNotice className="notice" />
+              <ThemeNotice className="notice" />
 
-            <HistoryControlDock
-              className="records"
-              tabsClassName="hc-tabs sudi-tabs"
-              tabClassName="hc-tab"
-              indicatorClassName="hc-indicator"
-              panelsClassName="hc-panels"
-              historyPanelClassName="hc-history-panel records-history"
-              controlPanelClassName="hc-control-panel records-control"
-              history={<HistoryList className="record-list" />}
-            />
-          </AppBody>
+              <HistoryControlDock
+                className="records"
+                tabsClassName="hc-tabs sudi-tabs"
+                tabClassName="hc-tab"
+                indicatorClassName="hc-indicator"
+                panelsClassName="hc-panels"
+                historyPanelClassName="hc-history-panel records-history"
+                controlPanelClassName="hc-control-panel records-control"
+                history={<HistoryList className="record-list" />}
+              />
+            </AppBody>
+          </AuthStage>
         </main>
       </div>
     </>

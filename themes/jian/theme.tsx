@@ -1,4 +1,5 @@
 import { AppBody } from '../src/app/AppBody';
+import { AuthStage } from '../src/app/AuthStage';
 import { BrandMark } from '../src/app/BrandMark';
 import { CharCount } from '../src/app/CharCount';
 import { ComposerTextarea } from '../src/app/ComposerTextarea';
@@ -154,52 +155,54 @@ function Layout() {
             <TopbarControls actionsClassName="top-actions" buttonClassName="sound-btn" />
           </header>
 
-          <Gate />
+          <AuthStage>
+            <Gate />
 
-          <AppBody>
-            <section className="sheet" aria-label={L.sheetLabel}>
-              <div className="sheet-head">
-                <span>{L.sheetHeadLeft}</span>
-                <span className="sheet-date" data-today>
-                  {todayLabel(lang)}
-                </span>
-              </div>
-              <QuickBar />
-              <label className="sr-only" htmlFor="composer">
-                {L.sheetLabel}
-              </label>
-              <ComposerTextarea rows={4} placeholder={L.placeholder} />
-              <div className="sheet-foot">
-                <ComposerTools />
-                <div className="send-cluster">
-                  <CharCount />
-                  <SendButton
-                    className="seal-btn"
-                    busyClassName="is-sending"
-                    idleLabel={L.sendAriaIdle}
-                    busyLabel={L.sendAriaBusy}
-                  >
-                    {L.sendSeal.map((part, index) => (
-                      <span key={index}>{part}</span>
-                    ))}
-                  </SendButton>
+            <AppBody>
+              <section className="sheet" aria-label={L.sheetLabel}>
+                <div className="sheet-head">
+                  <span>{L.sheetHeadLeft}</span>
+                  <span className="sheet-date" data-today>
+                    {todayLabel(lang)}
+                  </span>
                 </div>
-              </div>
-            </section>
+                <QuickBar />
+                <label className="sr-only" htmlFor="composer">
+                  {L.sheetLabel}
+                </label>
+                <ComposerTextarea rows={4} placeholder={L.placeholder} />
+                <div className="sheet-foot">
+                  <ComposerTools />
+                  <div className="send-cluster">
+                    <CharCount />
+                    <SendButton
+                      className="seal-btn"
+                      busyClassName="is-sending"
+                      idleLabel={L.sendAriaIdle}
+                      busyLabel={L.sendAriaBusy}
+                    >
+                      {L.sendSeal.map((part, index) => (
+                        <span key={index}>{part}</span>
+                      ))}
+                    </SendButton>
+                  </div>
+                </div>
+              </section>
 
-            <ThemeNotice className="notice" />
+              <ThemeNotice className="notice" />
 
-            <HistoryControlDock
-              className="letters"
-              tabsClassName="hc-tabs jian-tabs"
-              tabClassName="hc-tab"
-              indicatorClassName="hc-indicator"
-              panelsClassName="hc-panels"
-              historyPanelClassName="hc-history-panel letters-history"
-              controlPanelClassName="hc-control-panel letters-control"
-              history={<HistoryList className="letter-list" />}
-            />
-          </AppBody>
+              <HistoryControlDock
+                className="letters"
+                tabsClassName="hc-tabs jian-tabs"
+                tabClassName="hc-tab"
+                indicatorClassName="hc-indicator"
+                panelsClassName="hc-panels"
+                historyPanelClassName="hc-history-panel letters-history"
+                controlPanelClassName="hc-control-panel letters-control"
+                history={<HistoryList className="letter-list" />}
+              />
+            </AppBody>
+          </AuthStage>
         </main>
       </div>
     </>

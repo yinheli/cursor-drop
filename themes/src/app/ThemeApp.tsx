@@ -394,11 +394,14 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     }
     if (!state.messages.length) {
       virtual.clear();
-      const text =
-        state.historyStatus === 'loading'
-          ? currentCopy.emptyHistoryLoading
-          : currentCopy.emptyHistory;
-      historyEl.innerHTML = '<p class="empty-state">' + escapeHtml(text) + '</p>';
+      const loading = state.historyStatus === 'loading';
+      const text = loading ? currentCopy.emptyHistoryLoading : currentCopy.emptyHistory;
+      historyEl.innerHTML =
+        '<p class="empty-state"' +
+        (loading ? ' data-loading' : '') +
+        '>' +
+        escapeHtml(text) +
+        '</p>';
       restoreFocus(token);
       return;
     }
@@ -477,7 +480,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     }
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const unsubscribe = client.subscribe((state, reason, payload) => {
       eventSeqRef.current += 1;
       lastEventRef.current = { seq: eventSeqRef.current, reason, payload };

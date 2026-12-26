@@ -399,12 +399,28 @@ describe('client pairing', () => {
     expect(client.getState().platform).toBe('windows');
     expect(storage.getItem('cursordrop.deviceToken')).toBe('dt_new');
     expect(storage.getItem('cursordrop.pairRequestId')).toBeNull();
+    expect(storage.getItem('cursordrop.pairToken')).toBeNull();
     expect(fetchMock.calls.map((call) => call.path)).toEqual([
       '/api/pair/request',
       '/api/pair/status?requestId=req1',
       '/api/messages?limit=30',
     ]);
     expect(authOf(fetchMock.calls[2])).toBe('Bearer dt_new');
+  });
+
+  it('clears an invalid pair token and asks to scan instead of retrying it', async () => {
+    storage.setItem('cursordrop.pairToken', 'pt_old');
+    fetchMock.enqueue(403, { error: { code: 'invalid_pair_token' } });
+    const { client } = startClient();
+    client.start();
+    await flush();
+
+    expect(client.getState().pairing?.status).toBe('invalid');
+    expect(storage.getItem('cursordrop.pairToken')).toBeNull();
+    client.retry();
+    expect(client.getState().phase).toBe('gate');
+    expect(client.getState().gateReason).toBeNull();
+    expect(fetchMock.calls).toHaveLength(1);
   });
 
   it('resets auth and restarts pairing when the URL receives a new pair token', async () => {
