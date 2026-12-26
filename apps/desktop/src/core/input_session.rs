@@ -64,6 +64,9 @@ enum InputAction {
     Selection {
         action: input::SelectionAction,
     },
+    Gesture {
+        direction: input::SwipeDirection,
+    },
 }
 
 const SELECTION_COMMIT_DELAY: Duration = Duration::from_millis(25);
@@ -532,6 +535,9 @@ async fn input_session(
                     Ok(input::ClientInput::Selection { action }) => {
                         InputAction::Selection { action }
                     }
+                    Ok(input::ClientInput::Gesture { direction }) => {
+                        InputAction::Gesture { direction }
+                    }
                     Ok(input::ClientInput::Auth(_)) => {
                         reject_input_socket(
                             &mut socket,
@@ -644,6 +650,9 @@ async fn input_session(
                                 (actions.send_key(&chord), false)
                             }
                         },
+                        InputAction::Gesture { direction } => {
+                            (actions.send_key(&keys::gesture_chord(direction)), was_down)
+                        }
                     }
                 })
                 .await;

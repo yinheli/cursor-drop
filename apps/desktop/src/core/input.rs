@@ -47,6 +47,14 @@ pub(crate) enum MouseButton {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SwipeDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ScrollPhase {
     DragBegin,
     DragChange,
@@ -132,6 +140,9 @@ pub(crate) enum ClientInput {
     Selection {
         action: SelectionAction,
     },
+    Gesture {
+        direction: SwipeDirection,
+    },
 }
 
 pub(crate) fn momentum_friction(speed: f64) -> f64 {
@@ -194,8 +205,9 @@ pub(crate) fn parse_client_message(text: &str) -> Result<ClientInput, &'static s
         "click" => parse_click(&map),
         "drag" => parse_drag(&map),
         "selection" => parse_selection(&map),
+        "gesture" => parse_gesture(&map),
         _ => Err(
-            "type must be auth, ping, move, scroll, scroll_stop, zoom, click, drag or selection",
+            "type must be auth, ping, move, scroll, scroll_stop, zoom, click, drag, selection or gesture",
         ),
     }
 }
@@ -409,6 +421,26 @@ fn parse_selection(map: &Map<String, Value>) -> Result<ClientInput, &'static str
         None => return Err("action must be copy, cancel or paste"),
     };
     Ok(ClientInput::Selection { action })
+}
+
+fn parse_gesture(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "direction"],
+        "unknown field; only type and direction are accepted for gesture",
+    )?;
+    let direction = match map.get("direction") {
+        Some(Value::String(raw)) => match raw.as_str() {
+            "up" => SwipeDirection::Up,
+            "down" => SwipeDirection::Down,
+            "left" => SwipeDirection::Left,
+            "right" => SwipeDirection::Right,
+            _ => return Err("direction must be up, down, left or right"),
+        },
+        Some(_) => return Err("direction must be up, down, left or right"),
+        None => return Err("direction must be up, down, left or right"),
+    };
+    Ok(ClientInput::Gesture { direction })
 }
 
 fn parse_click(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
@@ -1553,6 +1585,30 @@ mod tests {
             })
         );
         assert_eq!(
+            parse_client_message(r#"{"type":"gesture","direction":"up"}"#),
+            Ok(ClientInput::Gesture {
+                direction: SwipeDirection::Up
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"gesture","direction":"down"}"#),
+            Ok(ClientInput::Gesture {
+                direction: SwipeDirection::Down
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"gesture","direction":"left"}"#),
+            Ok(ClientInput::Gesture {
+                direction: SwipeDirection::Left
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"gesture","direction":"right"}"#),
+            Ok(ClientInput::Gesture {
+                direction: SwipeDirection::Right
+            })
+        );
+        assert_eq!(
             parse_client_message(r#"{"type":"move","dx":512,"dy":-512}"#),
             Ok(ClientInput::Move { dx: 512, dy: -512 })
         );
@@ -2012,6 +2068,10 @@ mod tests {
             r#"{"type":"selection","action":"cut"}"#,
             r#"{"type":"selection","action":"copy","x":1}"#,
             r#"{"type":"selection","action":1}"#,
+            r#"{"type":"gesture"}"#,
+            r#"{"type":"gesture","direction":"sideways"}"#,
+            r#"{"type":"gesture","direction":1}"#,
+            r#"{"type":"gesture","direction":"up","x":1}"#,
         ] {
             assert!(
                 parse_client_message(bad).is_err(),

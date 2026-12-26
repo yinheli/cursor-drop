@@ -195,6 +195,7 @@ describe('input channel connection', () => {
     const socket = FakeSocket.instances[0];
     expect(socket.url).toBe('wss://192.168.1.5:8787/api/input');
     expect(channel.sendDrag('begin')).toBe(false);
+    expect(channel.sendGesture('up')).toBe(false);
     expect(socket.sent).toEqual([]);
 
     socket.open();
@@ -221,6 +222,9 @@ describe('input channel connection', () => {
     expect(socket.lastJson()).toEqual({ type: 'drag', phase: 'begin' });
     expect(channel.sendZoom(12, 'begin')).toBe(true);
     expect(socket.lastJson()).toEqual({ type: 'zoom', delta: 12, phase: 'begin' });
+    expect(channel.sendGesture('left')).toBe(true);
+    expect(socket.lastJson()).toEqual({ type: 'gesture', direction: 'left' });
+    expect(channel.sendGesture('bogus' as 'up')).toBe(false);
 
     channel.close();
   });

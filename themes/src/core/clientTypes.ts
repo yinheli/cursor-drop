@@ -1,8 +1,8 @@
-import type { ZoomPhase } from './controlInput';
+import type { SwipeDirection, ZoomPhase } from './controlInput';
 import type { LatencyProbeResult } from './latencyTest';
 import type { SoundKind, SoundProfile, SoundSettings } from './sounds';
 
-export type { ZoomPhase } from './controlInput';
+export type { SwipeDirection, ZoomPhase } from './controlInput';
 
 export type MessageStatus = 'pending' | 'delivered' | 'failed';
 
@@ -76,6 +76,7 @@ export interface InputChannel {
   sendClick(button: 'left' | 'right'): void;
   sendDrag(phase: 'begin' | 'end'): boolean;
   sendSelection(action: SelectionAction): boolean;
+  sendGesture(direction: SwipeDirection): boolean;
 }
 
 export interface ThemeInfo {

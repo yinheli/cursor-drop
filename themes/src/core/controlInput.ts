@@ -11,6 +11,7 @@ export const WHEEL_MAX_VELOCITY = 5000;
 export const PAN_SCROLL_GAIN = 1.35;
 export const PAN_START_PX = 8;
 export const PINCH_START_PX = 8;
+export const SWIPE_START_PX = 12;
 export const SELECTION_GAIN_SLOW = 0.9;
 export const SELECTION_GAIN_SPREAD = 1.6;
 export const SELECTION_GAIN_DISTANCE = 14;
@@ -60,6 +61,17 @@ export function scrollPixelsForPanDelta(dx: number, dy: number): { x: number; y:
     return pixels === 0 ? 0 : pixels;
   };
   return { x: axis(dx), y: axis(dy) };
+}
+
+export type SwipeDirection = 'up' | 'down' | 'left' | 'right';
+
+export function swipeDirectionForDelta(dx: number, dy: number): SwipeDirection | null {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return null;
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  if (absX < SWIPE_START_PX && absY < SWIPE_START_PX) return null;
+  if (absX >= absY) return dx < 0 ? 'left' : 'right';
+  return dy < 0 ? 'up' : 'down';
 }
 
 export type TwoFingerGesture = 'pan' | 'zoom' | null;

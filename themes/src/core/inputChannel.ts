@@ -3,6 +3,7 @@ import type {
   InputChannel,
   InputChannelState,
   ScrollPixelPhase,
+  SwipeDirection,
   ZoomPhase,
 } from './clientTypes';
 
@@ -442,6 +443,13 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
       if (action !== 'copy' && action !== 'cancel' && action !== 'paste') return false;
       if (!socketReady()) return false;
       return sendJson({ type: 'selection', action });
+    },
+    sendGesture(direction: SwipeDirection) {
+      if (direction !== 'up' && direction !== 'down' && direction !== 'left' && direction !== 'right') {
+        return false;
+      }
+      if (!socketReady()) return false;
+      return sendJson({ type: 'gesture', direction });
     },
   };
 }

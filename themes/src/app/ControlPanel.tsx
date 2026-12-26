@@ -11,6 +11,7 @@ import {
   scaleSelectionDelta,
   scrollPixelsForPanDelta,
   scrollPixelsForWheelDelta,
+  swipeDirectionForDelta,
   WHEEL_FLING_MIN_VELOCITY,
   WHEEL_MAX_VELOCITY,
   WHEEL_REBASE_PX,
@@ -93,6 +94,9 @@ interface PadGesture {
   panSamples: Array<{ t: number; x: number; y: number }>;
   panPhaseOpen: boolean;
   panEpoch: number;
+  swipeStartX: number;
+  swipeStartY: number;
+  swipeFired: boolean;
   tapPoints: Array<{ x: number; y: number }>;
 }
 
@@ -118,6 +122,17 @@ function twoPointerCentroid(pointers: Map<number, PadPointer>): { x: number; y: 
     y += pointer.lastY;
   }
   return { x: x / 2, y: y / 2 };
+}
+
+function threePointerCentroid(pointers: Map<number, PadPointer>): { x: number; y: number } | null {
+  if (pointers.size !== 3) return null;
+  let x = 0;
+  let y = 0;
+  for (const pointer of pointers.values()) {
+    x += pointer.lastX;
+    y += pointer.lastY;
+  }
+  return { x: x / 3, y: y / 3 };
 }
 
 export function ControlPanel({ active }: { active: boolean }) {
@@ -806,6 +821,9 @@ export function ControlPanel({ active }: { active: boolean }) {
           panSamples: [],
           panPhaseOpen: false,
           panEpoch: -1,
+          swipeStartX: 0,
+          swipeStartY: 0,
+          swipeFired: false,
           tapPoints: locked ? [] : [{ x: event.clientX, y: event.clientY }],
         };
         padGesture = gesture;
@@ -846,6 +864,21 @@ export function ControlPanel({ active }: { active: boolean }) {
           cancelTwoFingerFrame();
           endPadZoom(padGesture);
           endPadPan(padGesture, false);
+        }
+        if (
+          padPointers.size === 3 &&
+          padGesture.pointers === 3 &&
+          !padGesture.zoomed &&
+          !padGesture.continuing &&
+          !selectionLockedRef.current &&
+          !padGesture.dragging
+        ) {
+          const centroid = threePointerCentroid(padPointers);
+          if (centroid) {
+            padGesture.swipeStartX = centroid.x;
+            padGesture.swipeStartY = centroid.y;
+            padGesture.swipeFired = false;
+          }
         }
         if (
           padPointers.size === 2 &&
@@ -898,6 +931,31 @@ export function ControlPanel({ active }: { active: boolean }) {
       const stepY = event.clientY - pointer.lastY;
       pointer.lastX = event.clientX;
       pointer.lastY = event.clientY;
+      if (
+        padPointers.size === 3 &&
+        padGesture.pointers === 3 &&
+        !padGesture.continuing &&
+        !selectionLockedRef.current &&
+        !padGesture.dragging
+      ) {
+        const centroid = threePointerCentroid(padPointers);
+        if (!centroid) return;
+        if (padGesture.swipeFired) return;
+        const dx = centroid.x - padGesture.swipeStartX;
+        const dy = centroid.y - padGesture.swipeStartY;
+        setPadVisual(dx, dy);
+        const direction = swipeDirectionForDelta(dx, dy);
+        if (!direction) return;
+        padGesture.swipeFired = true;
+        padGesture.zoomed = true;
+        reticle.classList.remove('is-tap');
+        void reticle.offsetWidth;
+        reticle.classList.add('is-tap');
+        client.playTick(1);
+        haptic();
+        channelRef.current?.sendGesture(direction);
+        return;
+      }
       if (
         padPointers.size === 2 &&
         padGesture.pointers === 2 &&
@@ -1030,6 +1088,9 @@ export function ControlPanel({ active }: { active: boolean }) {
       if (padGesture?.zooming && padPointers.size < 2) {
         endPadZoom(padGesture);
       }
+      if (padGesture?.swipeFired && padPointers.size < 3) {
+        setPadVisual(0, 0);
+      }
       if (padPointers.size > 0) return;
       const gesture = padGesture;
       if (gesture) {
@@ -1094,16 +1155,19 @@ export function ControlPanel({ active }: { active: boolean }) {
     lane.addEventListener('touchmove', preventTouch, { passive: false });
     pad.addEventListener('touchmove', preventTouch, { passive: false });
     pad.addEventListener('gesturestart', preventGesture);
+    pad.addEventListener('gesturechange', preventGesture);
+    pad.addEventListener('gestureend', preventGesture);
     lane.addEventListener('contextmenu', preventMenu);
     pad.addEventListener('contextmenu', preventMenu);
 
     const releaseActiveOnHide = () => {
       const wasZooming = Boolean(padGesture?.zooming || padGesture?.pinchAttempt);
       const wasPanning = Boolean(padGesture?.panning);
+      const wasSwiping = Boolean(padGesture?.swipeFired);
       cancelTwoFingerFrame();
       endPadPan(padGesture, false);
       endPadZoom(padGesture);
-      if (wasZooming || wasPanning) setPadVisual(0, 0);
+      if (wasZooming || wasPanning || wasSwiping) setPadVisual(0, 0);
       if (!selectionLockedRef.current) return;
       channelRef.current?.sendDrag('end');
       setSelectionLock(false);
@@ -1155,6 +1219,8 @@ export function ControlPanel({ active }: { active: boolean }) {
       lane.removeEventListener('touchmove', preventTouch);
       pad.removeEventListener('touchmove', preventTouch);
       pad.removeEventListener('gesturestart', preventGesture);
+      pad.removeEventListener('gesturechange', preventGesture);
+      pad.removeEventListener('gestureend', preventGesture);
       lane.removeEventListener('contextmenu', preventMenu);
       pad.removeEventListener('contextmenu', preventMenu);
     };

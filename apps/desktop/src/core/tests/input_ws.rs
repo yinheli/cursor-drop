@@ -652,6 +652,39 @@ fn input_websocket_drag_end_when_not_held_is_idempotent() {
 }
 
 #[test]
+fn input_websocket_gesture_directions_send_platform_shortcuts_without_history() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-input-gesture", "Control Phone");
+    let mut client = ws_authenticated(env.port, &token);
+    client.send_text(r#"{"type":"gesture","direction":"up"}"#);
+    client.send_text(r#"{"type":"gesture","direction":"down"}"#);
+    client.send_text(r#"{"type":"gesture","direction":"left"}"#);
+    client.send_text(r#"{"type":"gesture","direction":"right"}"#);
+    client.send_text(r#"{"type":"bogus"}"#);
+    let rejected = client.next_json().expect("expected invalid_request frame");
+    assert_eq!(rejected["code"], "invalid_request");
+
+    let directions = [
+        crate::core::input::SwipeDirection::Up,
+        crate::core::input::SwipeDirection::Down,
+        crate::core::input::SwipeDirection::Left,
+        crate::core::input::SwipeDirection::Right,
+    ];
+    let expected: Vec<_> = directions
+        .into_iter()
+        .map(crate::core::keys::gesture_chord)
+        .collect();
+    assert_eq!(
+        env.actions.key_chords.lock().unwrap().as_slice(),
+        expected.as_slice()
+    );
+    let history = get_messages(env.port, &token, "/api/messages").json();
+    assert_eq!(history["messages"].as_array().unwrap().len(), 0);
+    assert_eq!(env.actions.calls.load(Ordering::SeqCst), 0);
+}
+
+#[test]
 fn input_websocket_scroll_stop_cancels_host_momentum() {
     let temp = temp_dir();
     let env = TestEnv::new(&temp.0, free_port());

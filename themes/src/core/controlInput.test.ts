@@ -7,6 +7,7 @@ import {
   MAX_ZOOM_DELTA,
   PAN_START_PX,
   PINCH_START_PX,
+  SWIPE_START_PX,
   WHEEL_FRICTION_FAST,
   WHEEL_FRICTION_SLOW,
   WHEEL_STEP_PX,
@@ -27,6 +28,7 @@ import {
   splitScrollSteps,
   splitScrollVector,
   splitZoomDelta,
+  swipeDirectionForDelta,
   zoomDeltaForPinch,
   zoomFramesForDelta,
 } from './controlInput';
@@ -157,6 +159,19 @@ describe('control input math', () => {
     const nan = createTwoFingerGestureClassifier();
     expect(nan.update(4, Number.NaN)).toBeNull();
     expect(nan.hasPendingZoom()).toBe(false);
+  });
+
+  it('classifies three-finger swipe directions with a movement threshold', () => {
+    expect(swipeDirectionForDelta(0, 0)).toBeNull();
+    expect(swipeDirectionForDelta(SWIPE_START_PX - 1, -(SWIPE_START_PX - 1))).toBeNull();
+    expect(swipeDirectionForDelta(SWIPE_START_PX, 0)).toBe('right');
+    expect(swipeDirectionForDelta(-SWIPE_START_PX, 2)).toBe('left');
+    expect(swipeDirectionForDelta(3, -SWIPE_START_PX)).toBe('up');
+    expect(swipeDirectionForDelta(-2, SWIPE_START_PX)).toBe('down');
+    expect(swipeDirectionForDelta(20, -19)).toBe('right');
+    expect(swipeDirectionForDelta(19, -20)).toBe('up');
+    expect(swipeDirectionForDelta(Number.NaN, 30)).toBeNull();
+    expect(swipeDirectionForDelta(30, Number.POSITIVE_INFINITY)).toBeNull();
   });
 
   it('does not let a transient single-pointer distance change steal a fast pan', () => {

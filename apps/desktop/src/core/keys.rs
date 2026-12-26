@@ -1,6 +1,7 @@
 use serde_json::{Map, Value};
 
 use super::action::{ActionError, ActionFailure};
+use super::input::SwipeDirection;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Modifiers {
@@ -8,6 +9,7 @@ pub(crate) struct Modifiers {
     pub(crate) control: bool,
     pub(crate) alt: bool,
     pub(crate) shift: bool,
+    pub(crate) meta: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +81,60 @@ pub(crate) fn paste_chord() -> KeyChord {
             primary: true,
             ..Modifiers::default()
         },
+    }
+}
+
+pub(crate) fn gesture_chord(direction: SwipeDirection) -> KeyChord {
+    #[cfg(target_os = "windows")]
+    {
+        let (key, modifiers) = match direction {
+            SwipeDirection::Up => (
+                KeyId::Tab,
+                Modifiers {
+                    meta: true,
+                    ..Modifiers::default()
+                },
+            ),
+            SwipeDirection::Down => (
+                KeyId::Letter(b'd'),
+                Modifiers {
+                    meta: true,
+                    ..Modifiers::default()
+                },
+            ),
+            SwipeDirection::Left => (
+                KeyId::Tab,
+                Modifiers {
+                    alt: true,
+                    ..Modifiers::default()
+                },
+            ),
+            SwipeDirection::Right => (
+                KeyId::Tab,
+                Modifiers {
+                    alt: true,
+                    shift: true,
+                    ..Modifiers::default()
+                },
+            ),
+        };
+        KeyChord { key, modifiers }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let key = match direction {
+            SwipeDirection::Up => KeyId::Up,
+            SwipeDirection::Down => KeyId::Down,
+            SwipeDirection::Left => KeyId::Right,
+            SwipeDirection::Right => KeyId::Left,
+        };
+        KeyChord {
+            key,
+            modifiers: Modifiers {
+                control: true,
+                ..Modifiers::default()
+            },
+        }
     }
 }
 
@@ -207,7 +263,7 @@ fn modifier_keys(modifiers: Modifiers) -> Vec<enigo::Key> {
         if modifiers.shift {
             keys.push(Key::Shift);
         }
-        if modifiers.primary {
+        if modifiers.primary || modifiers.meta {
             keys.push(Key::Meta);
         }
     }
@@ -215,6 +271,9 @@ fn modifier_keys(modifiers: Modifiers) -> Vec<enigo::Key> {
     {
         if modifiers.primary || modifiers.control {
             keys.push(Key::Control);
+        }
+        if modifiers.meta {
+            keys.push(Key::Meta);
         }
         if modifiers.alt {
             keys.push(Key::Alt);
@@ -429,12 +488,35 @@ mod tests {
             control: true,
             alt: true,
             shift: true,
+            meta: false,
         };
         assert_eq!(
             modifier_keys(all),
             vec![Key::Control, Key::Alt, Key::Shift, Key::Meta]
         );
         assert!(modifier_keys(Modifiers::default()).is_empty());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_gesture_chords_match_system_defaults() {
+        let ctrl_arrow = |key| KeyChord {
+            key,
+            modifiers: Modifiers {
+                control: true,
+                ..Modifiers::default()
+            },
+        };
+        assert_eq!(gesture_chord(SwipeDirection::Up), ctrl_arrow(KeyId::Up));
+        assert_eq!(gesture_chord(SwipeDirection::Down), ctrl_arrow(KeyId::Down));
+        assert_eq!(
+            gesture_chord(SwipeDirection::Left),
+            ctrl_arrow(KeyId::Right)
+        );
+        assert_eq!(
+            gesture_chord(SwipeDirection::Right),
+            ctrl_arrow(KeyId::Left)
+        );
     }
 
     #[cfg(target_os = "windows")]
@@ -470,8 +552,62 @@ mod tests {
             control: true,
             alt: true,
             shift: true,
+            meta: false,
         };
         assert_eq!(modifier_keys(all), vec![Key::Control, Key::Alt, Key::Shift]);
         assert!(modifier_keys(Modifiers::default()).is_empty());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn windows_gesture_chords_match_system_defaults() {
+        assert_eq!(
+            gesture_chord(SwipeDirection::Up),
+            KeyChord {
+                key: KeyId::Tab,
+                modifiers: Modifiers {
+                    meta: true,
+                    ..Modifiers::default()
+                }
+            }
+        );
+        assert_eq!(
+            gesture_chord(SwipeDirection::Down),
+            KeyChord {
+                key: KeyId::Letter(b'd'),
+                modifiers: Modifiers {
+                    meta: true,
+                    ..Modifiers::default()
+                }
+            }
+        );
+        assert_eq!(
+            gesture_chord(SwipeDirection::Left),
+            KeyChord {
+                key: KeyId::Tab,
+                modifiers: Modifiers {
+                    alt: true,
+                    ..Modifiers::default()
+                }
+            }
+        );
+        assert_eq!(
+            gesture_chord(SwipeDirection::Right),
+            KeyChord {
+                key: KeyId::Tab,
+                modifiers: Modifiers {
+                    alt: true,
+                    shift: true,
+                    ..Modifiers::default()
+                }
+            }
+        );
+        assert_eq!(
+            modifier_keys(Modifiers {
+                meta: true,
+                ..Modifiers::default()
+            }),
+            vec![enigo::Key::Meta]
+        );
     }
 }
