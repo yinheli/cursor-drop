@@ -360,8 +360,7 @@ export function StatsPage({ open, onClose }: StatsPageProps) {
     }
     return null;
   }, [heatRange]);
-  const effectiveActiveKey =
-    activeKey && cellMap.has(activeKey) ? activeKey : lastAvailableKey;
+  const activeCellKey = activeKey && cellMap.has(activeKey) ? activeKey : null;
 
   const habitRows: StatsHabitRow[] = useMemo(() => {
     if (!summary) return [];
@@ -419,13 +418,19 @@ export function StatsPage({ open, onClose }: StatsPageProps) {
   const careTier: CareTier | null = summary ? summary.careTier : null;
   const careCopy = careTier ? s.care[careTier] : null;
 
-  const selectHeatKey = useCallback((key: string, bump: boolean) => {
+  const selectHeatKey = useCallback((key: string, bump: boolean, toggle = false) => {
     const cell = cellMapRef.current.get(key);
     if (!cell || cell.isFuture) return;
-    setActiveKey(key);
-    if (selectedKeyRef.current !== key) {
-      selectedKeyRef.current = key;
-      setSelectedKey(key);
+    if (toggle && selectedKeyRef.current === key) {
+      selectedKeyRef.current = null;
+      setSelectedKey(null);
+      setActiveKey(null);
+    } else {
+      setActiveKey(key);
+      if (selectedKeyRef.current !== key) {
+        selectedKeyRef.current = key;
+        setSelectedKey(key);
+      }
     }
     if (bump) {
       window.requestAnimationFrame(() => bumpElement(readoutRef.current));
@@ -467,7 +472,7 @@ export function StatsPage({ open, onClose }: StatsPageProps) {
       pendingTapRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, key };
       return;
     }
-    selectHeatKey(key, true);
+    selectHeatKey(key, true, true);
   }
 
   function onHeatPointerMove(event: ReactPointerEvent<HTMLDivElement>): void {
@@ -487,13 +492,9 @@ export function StatsPage({ open, onClose }: StatsPageProps) {
     if (key && key !== selectedKeyRef.current) selectHeatKey(key, false);
   }
 
-  function onHeatGridFocus(): void {
-    if (effectiveActiveKey) selectHeatKey(effectiveActiveKey, false);
-  }
-
   function onHeatGridKeyDown(event: ReactKeyboardEvent<HTMLDivElement>): void {
     if (!heatRange) return;
-    const currentKey = effectiveActiveKey;
+    const currentKey = activeCellKey ?? lastAvailableKey;
     let delta = 0;
     let target: string | null = null;
     if (event.key === 'ArrowLeft') delta = -7;
@@ -505,7 +506,7 @@ export function StatsPage({ open, onClose }: StatsPageProps) {
     else if (event.key === 'Enter' || event.key === ' ') {
       if (!currentKey) return;
       event.preventDefault();
-      selectHeatKey(currentKey, true);
+      selectHeatKey(currentKey, true, true);
       return;
     } else {
       return;
@@ -567,7 +568,7 @@ export function StatsPage({ open, onClose }: StatsPageProps) {
       if (event.type === 'pointerup' && pending && pending.id === event.pointerId) {
         pendingTapRef.current = null;
         heatPointerRef.current = null;
-        selectHeatKey(pending.key, true);
+        selectHeatKey(pending.key, true, true);
         return;
       }
       if (event.type === 'pointercancel' && pending && pending.id === event.pointerId) {
@@ -1132,9 +1133,8 @@ export function StatsPage({ open, onClose }: StatsPageProps) {
                               tabIndex={0}
                               aria-label={s.heatAria(rangeLabel(weeks, lang))}
                               aria-activedescendant={
-                                effectiveActiveKey ? `stats-heat-${effectiveActiveKey}` : undefined
+                                activeCellKey ? `stats-heat-${activeCellKey}` : undefined
                               }
-                              onFocus={onHeatGridFocus}
                               onKeyDown={onHeatGridKeyDown}
                             >
                               {heatRange.columns.map((column, col) => (
@@ -1162,9 +1162,8 @@ export function StatsPage({ open, onClose }: StatsPageProps) {
                                         id={`stats-heat-${cell.key}`}
                                         className={
                                           'stats-heat-cell' +
-                                          (cell.isToday ? ' is-today' : '') +
                                           (cell.key === selectedKey ? ' is-selected' : '') +
-                                          (cell.key === effectiveActiveKey ? ' is-active' : '')
+                                          (cell.key === activeCellKey ? ' is-active' : '')
                                         }
                                         style={heatCellStyle(delay)}
                                         role="gridcell"

@@ -38,7 +38,6 @@ export interface HeatCell {
   count: number;
   chars: number;
   level: HeatLevel;
-  isToday: boolean;
   isFuture: boolean;
 }
 
@@ -406,7 +405,6 @@ export function buildHeatRange(
           count: 0,
           chars: 0,
           level: 0,
-          isToday: false,
           isFuture: true,
         });
         continue;
@@ -420,7 +418,6 @@ export function buildHeatRange(
         count,
         chars: day ? day.chars : 0,
         level: heatLevelFor(count, thresholds),
-        isToday: key === todayKey,
         isFuture: false,
       });
     }

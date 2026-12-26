@@ -1202,8 +1202,6 @@ html[lang="en"] .seal-btn {
   --stats-heat-2: rgba(178, 58, 39, .38);
   --stats-heat-3: rgba(178, 58, 39, .62);
   --stats-heat-4: #b23a27;
-  --stats-heat-today: rgba(33, 28, 23, .62);
-  --stats-heat-today-ring: rgba(33, 28, 23, .38);
   --stats-heat-future-fill: rgba(48, 35, 20, .02);
   --stats-heat-future-stroke: rgba(48, 35, 20, .08);
   --stats-sheen-faint: rgba(255, 255, 255, .08);

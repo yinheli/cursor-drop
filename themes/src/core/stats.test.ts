@@ -374,7 +374,6 @@ describe('stats ranges and heatmap', () => {
     expect(range13.columns.flat().filter((cell) => !cell.isFuture).length).toBeGreaterThanOrEqual(
       90,
     );
-    expect(range13.columns[12][5].isToday).toBe(true);
     expect(range13.columns[12][6].isFuture).toBe(true);
     expect(range13.monthLabels[0].col).toBe(0);
     expect(range13.monthLabels.at(-1)?.label).toMatch(/月$/);

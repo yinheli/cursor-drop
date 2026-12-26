@@ -1231,8 +1231,6 @@ body {
   --stats-heat-2: rgba(30, 111, 103, .38);
   --stats-heat-3: rgba(30, 111, 103, .62);
   --stats-heat-4: #1e6f67;
-  --stats-heat-today: rgba(23, 49, 47, .58);
-  --stats-heat-today-ring: rgba(23, 49, 47, .38);
   --stats-heat-future-fill: rgba(22, 49, 47, .02);
   --stats-heat-future-stroke: rgba(22, 49, 47, .07);
   --stats-sheen-faint: rgba(255, 255, 255, .12);

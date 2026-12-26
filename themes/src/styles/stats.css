@@ -81,6 +81,7 @@
   width: 44px;
   height: 44px;
   margin-left: -12px;
+  margin-right: -11px;
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -549,10 +550,6 @@
   box-shadow: inset 0 0 0 1px var(--stats-heat-future-stroke, rgba(205, 231, 219, .05));
   cursor: default;
   animation: none;
-}
-
-.stats-heat-cell.is-today {
-  box-shadow: inset 0 0 0 1px var(--stats-heat-today-ring, rgba(231, 239, 233, .32));
 }
 
 .stats-heat-cell.is-active {

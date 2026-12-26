@@ -43,7 +43,6 @@ interface ShareTokens {
   heat2: string;
   heat3: string;
   heat4: string;
-  heatToday: string;
   heatFutureFill: string;
   heatFutureStroke: string;
   chartBar: string;
@@ -80,7 +79,6 @@ function readTokens(): ShareTokens {
     heat2: read('--stats-heat-2', 'rgba(159, 227, 189, .38)'),
     heat3: read('--stats-heat-3', 'rgba(159, 227, 189, .62)'),
     heat4: read('--stats-heat-4', '#9fe3bd'),
-    heatToday: read('--stats-heat-today', 'rgba(231, 239, 233, .5)'),
     heatFutureFill: read('--stats-heat-future-fill', 'rgba(205, 231, 219, .025)'),
     heatFutureStroke: read('--stats-heat-future-stroke', 'rgba(205, 231, 219, .05)'),
     chartBar: read('--stats-chart-bar', 'rgba(205, 231, 219, .16)'),
@@ -397,12 +395,6 @@ export function buildStatsShareImage(input: StatsShareInput): string | null {
       roundRect(ctx, x, y, cell, cell, radius);
       ctx.fillStyle = levelColors[item.level] || levelColors[0];
       ctx.fill();
-      if (item.isToday) {
-        roundRect(ctx, x + 0.75, y + 0.75, cell - 1.5, cell - 1.5, Math.max(2, radius - 0.5));
-        ctx.strokeStyle = tokens.heatToday;
-        ctx.lineWidth = Math.min(1.8, Math.max(1, cell * 0.07));
-        ctx.stroke();
-      }
     }
   }
 

@@ -155,8 +155,6 @@ describe('built-in theme stats tokens', () => {
     '--stats-heat-2',
     '--stats-heat-3',
     '--stats-heat-4',
-    '--stats-heat-today',
-    '--stats-heat-today-ring',
     '--stats-heat-future-fill',
     '--stats-heat-future-stroke',
     '--stats-sheen-faint',
