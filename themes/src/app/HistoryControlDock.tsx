@@ -27,7 +27,7 @@ export function HistoryControlDock({
   history,
   tabsAriaLabel,
 }: HistoryControlDockProps) {
-  const { state, lang, t, refreshHistory } = useApp();
+  const { state, lang, t, refreshHistory, openStats } = useApp();
   const [dockTab, setDockTab] = useState<'history' | 'control'>('history');
   const tablistRef = useRef<HTMLDivElement>(null);
   const historyTabRef = useRef<HTMLButtonElement>(null);
@@ -95,12 +95,12 @@ export function HistoryControlDock({
 
   return (
     <div className={'hc-dock' + (className ? ' ' + className : '')} data-dock-tab={dockTab}>
-      <div
-        className={tabsClassName}
-        role="tablist"
-        aria-label={tabsAriaLabel ?? t.control.tabsAria}
-        ref={tablistRef}
-      >
+      <div className={tabsClassName} ref={tablistRef}>
+        <div
+          className="hc-tabs-list"
+          role="tablist"
+          aria-label={tabsAriaLabel ?? t.control.tabsAria}
+        >
         <button
           className={tabClassName}
           id="tab-history"
@@ -128,6 +128,16 @@ export function HistoryControlDock({
           onKeyDown={onTabKeyDown}
         >
           <span className="tab-label">{t.control.controlTab}</span>
+        </button>
+        </div>
+        <button
+          className={`hc-stats-entry ${tabClassName}`}
+          type="button"
+          data-stats-entry
+          aria-label={t.stats.entryAria}
+          onClick={openStats}
+        >
+          <span>{t.stats.entry}</span>
         </button>
         <span className={indicatorClassName} aria-hidden="true" />
       </div>

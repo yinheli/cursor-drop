@@ -1200,3 +1200,50 @@ body {
     margin-top: 3px;
   }
 }
+
+:root {
+  --stats-page-bg: radial-gradient(1050px 640px at 14% 4%, rgba(45, 91, 73, .25), transparent 64%), radial-gradient(900px 580px at 96% 96%, rgba(34, 74, 82, .2), transparent 64%), #08100e;
+  --stats-panel-bg: linear-gradient(180deg, rgba(17, 29, 25, .96), rgba(11, 20, 17, .98));
+  --stats-panel-border: 1px solid rgba(205, 231, 219, .13);
+  --stats-panel-radius: 18px;
+  --stats-panel-shadow: 0 28px 62px -28px rgba(0, 0, 0, .78), inset 0 1px 0 rgba(255, 255, 255, .035);
+  --stats-ink: #e7efe9;
+  --stats-muted: #9aaba3;
+  --stats-dim: #8fa29a;
+  --stats-line: rgba(205, 231, 219, .13);
+  --stats-line-strong: rgba(205, 231, 219, .24);
+  --stats-accent: #9fe3bd;
+  --stats-accent-strong: #c5f5db;
+  --stats-accent-ink: #0b1a14;
+  --stats-accent-bg: rgba(205, 231, 219, .07);
+  --stats-surface: #0f1a17;
+  --stats-backdrop: rgba(1, 6, 4, .74);
+  --stats-share-body-bg: rgba(8, 16, 14, .55);
+  --stats-scroll-bg: radial-gradient(440px 240px at 100% 0%, rgba(159, 227, 189, .05), transparent 72%);
+  --stats-scroll-thumb: rgba(159, 227, 189, .22);
+  --stats-font-ui: var(--font-ui);
+  --stats-font-display: var(--font-ui);
+  --stats-font-latin: var(--font-latin);
+  --stats-font-mono: var(--mono);
+  --stats-heat-0: rgba(205, 231, 219, .065);
+  --stats-heat-1: rgba(159, 227, 189, .20);
+  --stats-heat-2: rgba(159, 227, 189, .38);
+  --stats-heat-3: rgba(159, 227, 189, .62);
+  --stats-heat-4: #9fe3bd;
+  --stats-heat-today: rgba(231, 239, 233, .5);
+  --stats-heat-today-ring: rgba(231, 239, 233, .32);
+  --stats-heat-future-fill: rgba(205, 231, 219, .025);
+  --stats-heat-future-stroke: rgba(205, 231, 219, .05);
+  --stats-sheen-faint: rgba(197, 245, 219, .03);
+  --stats-sheen: rgba(197, 245, 219, .11);
+  --stats-chart-bar: rgba(205, 231, 219, .16);
+  --stats-chart-zero: rgba(205, 231, 219, .10);
+  --stats-care-rule: rgba(159, 227, 189, .42);
+  --stats-range-bg: rgba(205, 231, 219, .055);
+  --stats-range-thumb-bg: linear-gradient(180deg, rgba(159, 227, 189, .22), rgba(159, 227, 189, .12));
+  --stats-range-thumb-line: rgba(159, 227, 189, .28);
+  --stats-share-bg: #08100e;
+  --stats-share-glow-1: rgba(45, 91, 73, .40);
+  --stats-share-glow-2: rgba(34, 74, 82, .32);
+  --stats-share-frame: rgba(205, 231, 219, .11);
+}

@@ -1201,3 +1201,54 @@ body {
 .stream-dock .control-deck {
   padding: 8px 0;
 }
+
+:root {
+  --stats-page-bg: radial-gradient(620px 460px at 92% -6%, rgba(255, 255, 255, .9), transparent 72%), radial-gradient(520px 420px at 4% 102%, rgba(221, 100, 67, .13), transparent 72%), radial-gradient(560px 440px at 78% 86%, rgba(77, 149, 140, .12), transparent 74%), linear-gradient(155deg, #eff6f3 0%, #e6f0ed 48%, #dfece8 100%);
+  --stats-panel-bg: rgba(255, 255, 255, .55);
+  --stats-panel-border: 1px solid rgba(255, 255, 255, .78);
+  --stats-panel-radius: 32px;
+  --stats-panel-shadow: 0 30px 70px -38px rgba(22, 72, 67, .46), inset 0 1px 0 rgba(255, 255, 255, .86);
+  --stats-panel-backdrop: blur(22px) saturate(1.1);
+  --stats-panel-width: 460px;
+  --stats-ink: #17312f;
+  --stats-muted: #526b68;
+  --stats-dim: #4d6662;
+  --stats-line: rgba(22, 49, 47, .11);
+  --stats-line-strong: rgba(22, 49, 47, .20);
+  --stats-accent: #1e6f67;
+  --stats-accent-strong: #15534d;
+  --stats-accent-ink: #f4fbf9;
+  --stats-accent-bg: rgba(30, 111, 103, .08);
+  --stats-surface: #f4fbf9;
+  --stats-backdrop: rgba(12, 35, 33, .42);
+  --stats-share-body-bg: rgba(30, 111, 103, .05);
+  --stats-scroll-bg: radial-gradient(440px 240px at 100% 0%, rgba(30, 111, 103, .05), transparent 72%);
+  --stats-scroll-thumb: rgba(30, 111, 103, .25);
+  --stats-font-ui: var(--font-ui);
+  --stats-font-display: var(--font-display);
+  --stats-font-latin: var(--font-display);
+  --stats-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --stats-heat-0: rgba(22, 49, 47, .065);
+  --stats-heat-1: rgba(30, 111, 103, .20);
+  --stats-heat-2: rgba(30, 111, 103, .38);
+  --stats-heat-3: rgba(30, 111, 103, .62);
+  --stats-heat-4: #1e6f67;
+  --stats-heat-today: rgba(23, 49, 47, .58);
+  --stats-heat-today-ring: rgba(23, 49, 47, .38);
+  --stats-heat-future-fill: rgba(22, 49, 47, .02);
+  --stats-heat-future-stroke: rgba(22, 49, 47, .07);
+  --stats-sheen-faint: rgba(255, 255, 255, .12);
+  --stats-sheen: rgba(255, 255, 255, .42);
+  --stats-chart-bar: rgba(22, 49, 47, .16);
+  --stats-chart-zero: rgba(22, 49, 47, .07);
+  --stats-care-rule: rgba(221, 100, 67, .55);
+  --stats-range-bg: rgba(30, 111, 103, .08);
+  --stats-range-thumb-bg: linear-gradient(180deg, rgba(30, 111, 103, .20), rgba(30, 111, 103, .10));
+  --stats-range-thumb-line: rgba(30, 111, 103, .35);
+  --stats-share-bg: #eef6f3;
+  --stats-share-glow-1: rgba(255, 255, 255, .85);
+  --stats-share-glow-2: rgba(30, 111, 103, .10);
+  --stats-share-frame: rgba(22, 49, 47, .12);
+  --stats-modal-radius: 24px;
+  --stats-button-radius: 16px;
+}

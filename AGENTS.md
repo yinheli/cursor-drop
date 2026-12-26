@@ -79,6 +79,7 @@ Windows cross-checks on macOS (requires `mingw-w64` with target C compiler and `
 | Paste/key pipeline | `core/actuator.rs`, `core/action.rs`, `core/paste.rs`, `core/keys.rs`, `core/system.rs`, tests | core tests + `cargo clippy` |
 | Remote mouse/scroll control | `core/input.rs`, `core/input_session.rs`, `core/actuator.rs`, `core/action.rs`, `themes/src/app/ControlPanel.tsx`, `themes/src/core/controlInput.ts`, `themes/src/core/client.ts`, `theme-prompt.md` | Rust core tests + themes typecheck/build + browser touch check |
 | History storage/rendering | `core/history.rs`, `core/history_migrations.rs`, `themes/src/app/HistoryList.tsx`, `themes/src/app/historyHtml.ts`, `themes/src/core/virtualList.ts`, tests | migration/core tests + browser check |
+| Stats page / care note / share long image | `core/history.rs` (`stats`), `core/server.rs` (`/api/stats`), `core/tests/stats.rs`, `themes/src/core/stats.ts`, `themes/src/app/StatsPage.tsx`, `themes/src/app/statsShare.ts`, `themes/src/styles/stats.css`, `--stats-*` tokens in every built-in theme, `theme-prompt.md` | Rust core tests + themes typecheck/test/build + site check + browser/mock check |
 | Dependency additions/upgrades/licenses | `Cargo.lock`, `deny.toml`, `THIRD_PARTY_NOTICES.md` | `cargo deny check`; update notices when the license set changes |
 | Updates/release | `core/updater/`, `.github/workflows/release-desktop.yml`, `scripts/release.ts` | updater tests + manual release check |
 | Fonts/assets/licenses | theme `assets/fonts/` OFL files, `THIRD_PARTY_NOTICES.md` | license/attribution check |

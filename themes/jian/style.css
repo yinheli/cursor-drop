@@ -1171,3 +1171,55 @@ html[lang="en"] .seal-btn {
 .letters .control-deck {
   padding-top: 10px;
 }
+
+:root {
+  --stats-page-bg: radial-gradient(1100px 680px at 4% -12%, rgba(255, 252, 244, .92), transparent 62%), radial-gradient(900px 640px at 100% 104%, rgba(216, 198, 168, .55), transparent 64%), #f1e9da;
+  --stats-page-texture: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.28'/%3E%3C/svg%3E");
+  --stats-page-texture-opacity: .28;
+  --stats-panel-bg: #fbf7ef;
+  --stats-panel-border: 1px solid rgba(48, 35, 20, .15);
+  --stats-panel-radius: 6px;
+  --stats-panel-shadow: 0 1px 0 rgba(255, 255, 255, .85) inset, 0 0 0 1px rgba(50, 35, 15, .055), 0 22px 40px -28px rgba(61, 42, 18, .42);
+  --stats-ink: #211c17;
+  --stats-muted: #665c50;
+  --stats-dim: #6e6254;
+  --stats-line: rgba(48, 35, 20, .15);
+  --stats-line-strong: rgba(48, 35, 20, .30);
+  --stats-accent: #b23a27;
+  --stats-accent-strong: #8d2b1c;
+  --stats-accent-ink: #fbf7ef;
+  --stats-accent-bg: rgba(178, 58, 39, .08);
+  --stats-surface: #fbf7ef;
+  --stats-backdrop: rgba(39, 28, 16, .46);
+  --stats-share-body-bg: rgba(48, 35, 20, .06);
+  --stats-scroll-bg: radial-gradient(440px 240px at 100% 0%, rgba(178, 58, 39, .04), transparent 72%);
+  --stats-scroll-thumb: rgba(48, 35, 20, .22);
+  --stats-font-ui: var(--font-ui);
+  --stats-font-display: var(--font-display);
+  --stats-font-latin: var(--font-latin);
+  --stats-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --stats-brand-size: 20px;
+  --stats-heat-0: rgba(48, 35, 20, .07);
+  --stats-heat-1: rgba(178, 58, 39, .20);
+  --stats-heat-2: rgba(178, 58, 39, .38);
+  --stats-heat-3: rgba(178, 58, 39, .62);
+  --stats-heat-4: #b23a27;
+  --stats-heat-today: rgba(33, 28, 23, .62);
+  --stats-heat-today-ring: rgba(33, 28, 23, .38);
+  --stats-heat-future-fill: rgba(48, 35, 20, .02);
+  --stats-heat-future-stroke: rgba(48, 35, 20, .08);
+  --stats-sheen-faint: rgba(255, 255, 255, .08);
+  --stats-sheen: rgba(255, 255, 255, .34);
+  --stats-chart-bar: rgba(48, 35, 20, .22);
+  --stats-chart-zero: rgba(48, 35, 20, .09);
+  --stats-care-rule: rgba(178, 58, 39, .42);
+  --stats-range-bg: rgba(48, 35, 20, .07);
+  --stats-range-thumb-bg: linear-gradient(180deg, rgba(178, 58, 39, .16), rgba(178, 58, 39, .08));
+  --stats-range-thumb-line: rgba(178, 58, 39, .30);
+  --stats-share-bg: #fbf7ef;
+  --stats-share-glow-1: rgba(216, 198, 168, .45);
+  --stats-share-glow-2: rgba(178, 58, 39, .08);
+  --stats-share-frame: rgba(48, 35, 20, .14);
+  --stats-modal-radius: 8px;
+  --stats-button-radius: 7px;
+}

@@ -4,13 +4,14 @@
 //! them (all, older than 6 months, or older than 1 year). `config.json` keeps only small
 //! settings and credentials; legacy inline `messages` are migrated once on startup.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde::{Deserialize, Serialize};
 
 use super::config;
@@ -23,6 +24,11 @@ const DB_FILE: &str = "history.db";
 const ERROR_LOG_FILE: &str = "history-error.log";
 
 const COLUMNS: &str = "id, client_id, device_id, device_name, text, source, created_at, status, error, error_detail, latency_ms";
+
+/// 15-minute UTC buckets keep local-day/hour aggregation in the browser without sending
+/// text or per-message rows.
+const STATS_BUCKET_MS: i64 = 15 * 60 * 1000;
+const STATS_HOUR_MS: i64 = 60 * 60 * 1000;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -38,6 +44,32 @@ pub(crate) struct MessageRecord {
     pub(crate) latency_ms: u64,
     pub(crate) device_id: String,
     pub(crate) device_name: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StatsTotal {
+    pub(crate) messages: u64,
+    pub(crate) chars: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StatsRange {
+    pub(crate) messages: u64,
+    pub(crate) chars: u64,
+    pub(crate) longest_chars: u64,
+    pub(crate) top_device: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HistoryStats {
+    pub(crate) first_at: Option<u64>,
+    pub(crate) total: StatsTotal,
+    pub(crate) ranges: Vec<StatsRange>,
+    /// `[windowStartMs, count, chars]`, aligned to local hours using `tzMod`.
+    pub(crate) hours: Vec<[i64; 3]>,
 }
 
 pub(crate) struct History {
@@ -233,7 +265,10 @@ impl History {
                         message.latency_ms as i64,
                     ])
                     .map_err(db_err)?;
-                inserted += count;
+                if count > 0 {
+                    inserted += count;
+                    add_stats_bucket(&tx, message)?;
+                }
             }
         }
         tx.commit().map_err(db_err)?;
@@ -241,8 +276,9 @@ impl History {
     }
 
     pub(crate) fn insert(&self, record: &MessageRecord) -> Result<(), String> {
-        let conn = self.lock();
-        conn.execute(
+        let mut conn = self.lock();
+        let tx = conn.transaction().map_err(db_err)?;
+        tx.execute(
             "INSERT INTO messages
              (id, client_id, device_id, device_name, text, source, created_at, status, error, error_detail, latency_ms)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
@@ -261,15 +297,34 @@ impl History {
             ],
         )
         .map_err(db_err)?;
+        add_stats_bucket(&tx, record)?;
+        tx.commit().map_err(db_err)?;
         Ok(())
     }
 
     pub(crate) fn delete(&self, id: &str) -> Result<bool, String> {
-        let conn = self.lock();
-        let deleted = conn
-            .execute("DELETE FROM messages WHERE id = ?1", params![id])
+        let mut conn = self.lock();
+        let tx = conn.transaction().map_err(db_err)?;
+        let record: Option<(String, i64, String, i64)> = tx
+            .query_row(
+                "SELECT status, created_at, device_name, LENGTH(text) FROM messages WHERE id = ?1",
+                params![id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()
             .map_err(db_err)?;
-        Ok(deleted > 0)
+        let Some((status, created_at, device_name, chars)) = record else {
+            return Ok(false);
+        };
+        tx.execute("DELETE FROM messages WHERE id = ?1", params![id])
+            .map_err(db_err)?;
+        if status == "delivered" && created_at >= 0 {
+            subtract_stats_totals(&tx, 1, chars)?;
+            let bucket = (created_at / STATS_BUCKET_MS) * STATS_BUCKET_MS;
+            rebuild_stats_bucket(&tx, bucket, &device_name)?;
+        }
+        tx.commit().map_err(db_err)?;
+        Ok(true)
     }
 
     pub(crate) fn find_by_client(
@@ -338,10 +393,172 @@ impl History {
         Ok((messages, has_more))
     }
 
+    pub(crate) fn stats(
+        &self,
+        range_froms: &[u64],
+        tz_mod_ms: u64,
+    ) -> Result<HistoryStats, String> {
+        let conn = self.lock();
+        let tx = conn.unchecked_transaction().map_err(db_err)?;
+
+        let first_at: Option<u64> = tx
+            .query_row(
+                "SELECT MIN(min_created_at) FROM stats_buckets
+                 WHERE bucket_ms = (SELECT MIN(bucket_ms) FROM stats_buckets)",
+                [],
+                |row| row.get::<_, Option<i64>>(0),
+            )
+            .map_err(db_err)?
+            .and_then(|value| u64::try_from(value).ok());
+
+        let total: StatsTotal = tx
+            .query_row(
+                "SELECT messages, chars FROM stats_totals WHERE id = 1",
+                [],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+            )
+            .optional()
+            .map_err(db_err)?
+            .map(|(messages, chars)| StatsTotal {
+                messages: u64::try_from(messages).unwrap_or(0),
+                chars: u64::try_from(chars).unwrap_or(0),
+            })
+            .unwrap_or_default();
+
+        let hours_from = range_froms
+            .iter()
+            .copied()
+            .min()
+            .unwrap_or(0)
+            .min(i64::MAX as u64) as i64;
+        let tz = tz_mod_ms.min(STATS_HOUR_MS as u64 - 1) as i64;
+        let starts: Vec<i64> = range_froms
+            .iter()
+            .map(|value| (*value).min(i64::MAX as u64) as i64)
+            .collect();
+
+        let mut range_messages = vec![0u64; range_froms.len()];
+        let mut range_chars = vec![0u64; range_froms.len()];
+        let mut range_longest = vec![0u64; range_froms.len()];
+        let mut range_devices: Vec<HashMap<String, u64>> = vec![HashMap::new(); range_froms.len()];
+        let mut hours: Vec<[i64; 3]> = Vec::new();
+        let mut current_window: Option<i64> = None;
+        let mut window_count = 0u64;
+        let mut window_chars = 0u64;
+
+        {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT bucket_ms, device_name, count, chars, max_chars
+                     FROM stats_buckets
+                     WHERE bucket_ms >= ?1
+                     ORDER BY bucket_ms ASC, device_name ASC",
+                )
+                .map_err(db_err)?;
+            let rows = stmt
+                .query_map(params![hours_from], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, i64>(2)?,
+                        row.get::<_, i64>(3)?,
+                        row.get::<_, i64>(4)?,
+                    ))
+                })
+                .map_err(db_err)?;
+            for row in rows {
+                let (bucket, device_name, count, chars, max_chars) = row.map_err(db_err)?;
+                if count <= 0 {
+                    continue;
+                }
+                let count_u = u64::try_from(count).unwrap_or(0);
+                let chars_u = u64::try_from(chars).unwrap_or(0);
+                let max_u = u64::try_from(max_chars).unwrap_or(0);
+
+                for index in 0..starts.len() {
+                    if bucket >= starts[index] {
+                        range_messages[index] = range_messages[index].saturating_add(count_u);
+                        range_chars[index] = range_chars[index].saturating_add(chars_u);
+                        range_longest[index] = range_longest[index].max(max_u);
+                        let entry = range_devices[index].entry(device_name.clone()).or_insert(0);
+                        *entry = entry.saturating_add(count_u);
+                    }
+                }
+
+                let shifted = bucket - tz;
+                let window = shifted.div_euclid(STATS_HOUR_MS) * STATS_HOUR_MS + tz;
+                if current_window != Some(window) {
+                    if let Some(previous) = current_window {
+                        hours.push([
+                            previous,
+                            i64::try_from(window_count).unwrap_or(i64::MAX),
+                            i64::try_from(window_chars).unwrap_or(i64::MAX),
+                        ]);
+                    }
+                    current_window = Some(window);
+                    window_count = 0;
+                    window_chars = 0;
+                }
+                window_count = window_count.saturating_add(count_u);
+                window_chars = window_chars.saturating_add(chars_u);
+            }
+        }
+        if let Some(previous) = current_window {
+            hours.push([
+                previous,
+                i64::try_from(window_count).unwrap_or(i64::MAX),
+                i64::try_from(window_chars).unwrap_or(i64::MAX),
+            ]);
+        }
+        tx.commit().map_err(db_err)?;
+
+        let ranges = (0..range_froms.len())
+            .map(|index| {
+                let mut top_device: Option<String> = None;
+                let mut top_count = 0u64;
+                for (name, count) in &range_devices[index] {
+                    if name.is_empty() || *count == 0 {
+                        continue;
+                    }
+                    let better = *count > top_count
+                        || (*count == top_count
+                            && top_device
+                                .as_deref()
+                                .map(|current| name.as_str() < current)
+                                .unwrap_or(true));
+                    if better {
+                        top_count = *count;
+                        top_device = Some(name.clone());
+                    }
+                }
+                StatsRange {
+                    messages: range_messages[index],
+                    chars: range_chars[index],
+                    longest_chars: range_longest[index],
+                    top_device,
+                }
+            })
+            .collect();
+
+        Ok(HistoryStats {
+            first_at,
+            total,
+            ranges,
+            hours,
+        })
+    }
+
     pub(crate) fn delete_all(&self) -> Result<usize, String> {
         let mut conn = self.lock();
         let tx = conn.transaction().map_err(db_err)?;
         let deleted = tx.execute("DELETE FROM messages", []).map_err(db_err)?;
+        tx.execute("DELETE FROM stats_buckets", [])
+            .map_err(db_err)?;
+        tx.execute(
+            "UPDATE stats_totals SET messages = 0, chars = 0 WHERE id = 1",
+            [],
+        )
+        .map_err(db_err)?;
         tx.commit().map_err(db_err)?;
         reclaim_space(&conn);
         Ok(deleted)
@@ -350,16 +567,157 @@ impl History {
     pub(crate) fn delete_older_than(&self, cutoff_ms: u64) -> Result<usize, String> {
         let mut conn = self.lock();
         let tx = conn.transaction().map_err(db_err)?;
+        let cutoff = cutoff_ms.min(i64::MAX as u64) as i64;
+        let (deleted_messages, deleted_chars): (i64, i64) = tx
+            .query_row(
+                "SELECT COUNT(*), COALESCE(SUM(LENGTH(text)), 0)
+                 FROM messages
+                 WHERE created_at < ?1 AND status = 'delivered' AND created_at >= 0",
+                params![cutoff],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(db_err)?;
         let deleted = tx
             .execute(
                 "DELETE FROM messages WHERE created_at < ?1",
-                params![cutoff_ms as i64],
+                params![cutoff],
             )
             .map_err(db_err)?;
+        if deleted_messages > 0 {
+            subtract_stats_totals(&tx, deleted_messages, deleted_chars)?;
+        }
+        let start_bucket = cutoff.div_euclid(STATS_BUCKET_MS) * STATS_BUCKET_MS;
+        tx.execute(
+            "DELETE FROM stats_buckets WHERE bucket_ms <= ?1",
+            params![start_bucket],
+        )
+        .map_err(db_err)?;
+        tx.execute(
+            "INSERT INTO stats_buckets (bucket_ms, device_name, count, chars, max_chars, min_created_at)
+             SELECT (created_at / ?1) * ?1,
+                    device_name,
+                    COUNT(*),
+                    COALESCE(SUM(LENGTH(text)), 0),
+                    MAX(LENGTH(text)),
+                    MIN(created_at)
+             FROM messages
+             WHERE status = 'delivered'
+               AND created_at >= ?2
+               AND created_at < ?3
+               AND created_at >= 0
+             GROUP BY 1, 2",
+            params![
+                STATS_BUCKET_MS,
+                cutoff.max(0),
+                start_bucket.saturating_add(STATS_BUCKET_MS)
+            ],
+        )
+        .map_err(db_err)?;
         tx.commit().map_err(db_err)?;
         reclaim_space(&conn);
         Ok(deleted)
     }
+}
+
+fn stats_bucket_of(created_at: u64) -> Option<(i64, i64)> {
+    let ts = i64::try_from(created_at).ok()?;
+    if ts < 0 {
+        return None;
+    }
+    Some(((ts / STATS_BUCKET_MS) * STATS_BUCKET_MS, ts))
+}
+
+fn add_stats_bucket(tx: &Transaction<'_>, record: &MessageRecord) -> Result<(), String> {
+    if record.status != "delivered" {
+        return Ok(());
+    }
+    let Some((bucket, created_at)) = stats_bucket_of(record.created_at) else {
+        return Ok(());
+    };
+    tx.execute(
+        "INSERT INTO stats_buckets (bucket_ms, device_name, count, chars, max_chars, min_created_at)
+         VALUES (?1, ?2, 1, LENGTH(?3), LENGTH(?3), ?4)
+         ON CONFLICT(bucket_ms, device_name) DO UPDATE SET
+             count = stats_buckets.count + 1,
+             chars = stats_buckets.chars + excluded.chars,
+             max_chars = MAX(stats_buckets.max_chars, excluded.max_chars),
+             min_created_at = MIN(stats_buckets.min_created_at, excluded.min_created_at)",
+        params![bucket, record.device_name, record.text, created_at],
+    )
+    .map_err(db_err)?;
+    tx.execute(
+        "INSERT INTO stats_totals (id, messages, chars)
+         VALUES (1, 1, LENGTH(?1))
+         ON CONFLICT(id) DO UPDATE SET
+             messages = stats_totals.messages + 1,
+             chars = stats_totals.chars + excluded.chars",
+        params![record.text],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+fn subtract_stats_totals(tx: &Transaction<'_>, messages: i64, chars: i64) -> Result<(), String> {
+    tx.execute(
+        "UPDATE stats_totals
+         SET messages = MAX(messages - ?1, 0),
+             chars = MAX(chars - ?2, 0)
+         WHERE id = 1",
+        params![messages.max(0), chars.max(0)],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+fn rebuild_stats_bucket(
+    tx: &Transaction<'_>,
+    bucket_ms: i64,
+    device_name: &str,
+) -> Result<(), String> {
+    let (count, chars, max_chars, min_created): (i64, i64, Option<i64>, Option<i64>) = tx
+        .query_row(
+            "SELECT COUNT(*), COALESCE(SUM(LENGTH(text)), 0), MAX(LENGTH(text)), MIN(created_at)
+             FROM messages
+             WHERE created_at >= ?1
+               AND created_at < ?2
+               AND status = 'delivered'
+               AND created_at >= 0
+               AND device_name = ?3",
+            params![
+                bucket_ms,
+                bucket_ms.saturating_add(STATS_BUCKET_MS),
+                device_name
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+        )
+        .map_err(db_err)?;
+    if count <= 0 {
+        tx.execute(
+            "DELETE FROM stats_buckets WHERE bucket_ms = ?1 AND device_name = ?2",
+            params![bucket_ms, device_name],
+        )
+        .map_err(db_err)?;
+    } else {
+        tx.execute(
+            "INSERT INTO stats_buckets (bucket_ms, device_name, count, chars, max_chars, min_created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(bucket_ms, device_name) DO UPDATE SET
+                 count = excluded.count,
+                 chars = excluded.chars,
+                 max_chars = excluded.max_chars,
+                 min_created_at = excluded.min_created_at",
+            params![
+                bucket_ms,
+                device_name,
+                count,
+                chars,
+                max_chars.unwrap_or(0),
+                min_created.unwrap_or(0)
+            ],
+        )
+        .map_err(db_err)?;
+    }
+    Ok(())
 }
 
 fn reclaim_space(conn: &Connection) {

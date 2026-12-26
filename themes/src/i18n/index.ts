@@ -381,6 +381,72 @@ export interface UiMessages {
     deleteCloseAria: string;
     deleteFailed: string;
   };
+  stats: {
+    entry: string;
+    entryAria: string;
+    title: string;
+    backAria: string;
+    shareAria: string;
+    loading: string;
+    errorOffline: string;
+    errorHttp: string;
+    retry: string;
+    rangeAria: string;
+    scopeLabel: string;
+    togetherLine(days: number, since: string): string;
+    rhythmTitle: string;
+    legendLess: string;
+    legendMore: string;
+    weekdays: [string, string, string];
+    heatAria(label: string): string;
+    readoutDefault(longest: number, current: number): string;
+    readoutDay(dateLabel: string, count: number, chars: number): string;
+    readoutNone(dateLabel: string): string;
+    totals: { messages: string; chars: string; activeDays: string };
+    allTimeLine(messages: string, chars: string): string;
+    literaryAria: string;
+    hoursTitle: string;
+    hoursMeta: string;
+    hoursAria: string;
+    hoursAxis: [string, string, string, string, string];
+    hoursBarAria(hour: number, count: number): string;
+    hourPeakNote(hour: number, count: number, persona: string): string;
+    hourNote(hour: number, count: number): string;
+    personas: { nightOwl: string; earlyBird: string; morning: string; casual: string };
+    habitsTitle: string;
+    habits: {
+      bestDay: string;
+      bestDayValue(dateLabel: string, count: number): string;
+      longest: string;
+      longestValue(chars: number): string;
+      average: string;
+      averageValue(chars: number): string;
+      night: string;
+      nightValue(percent: number): string;
+      device: string;
+      emptyValue: string;
+    };
+    careKicker: string;
+    care: {
+      heavy: { line: string; sub: string };
+      night: { line: string; sub: string };
+      steady: { line: string; sub: string };
+    };
+    share: {
+      title: string;
+      closeAria: string;
+      save: string;
+      note: string;
+      imageAlt: string;
+      fileName: string;
+      failed: string;
+      footerTagline: string;
+    };
+  };
+}
+
+export function formatCount(value: number): string {
+  return String(Math.max(0, Math.round(value))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 }
 
 export const ui: Record<Language, UiMessages> = {
@@ -547,6 +613,79 @@ export const ui: Record<Language, UiMessages> = {
       deleteCloseAria: '关闭删除确认',
       deleteFailed: '删除失败，请重试',
     },
+    stats: {
+      entry: '统计',
+      entryAria: '打开落字统计',
+      title: '统计',
+      backAria: '返回落字',
+      shareAria: '生成分享长图',
+      loading: '正在整理落字记录…',
+      errorOffline: '连接不上电脑，读取统计失败',
+      errorHttp: '读取统计失败，请稍后重试',
+      retry: '重试',
+      rangeAria: '统计范围',
+      scopeLabel: '统计范围',
+      togetherLine: (days, since) => `一起走过 ${formatCount(days)} 天 · 自 ${since}`,
+      rhythmTitle: '落字节奏',
+      legendLess: '少',
+      legendMore: '多',
+      weekdays: ['一', '三', '五'],
+      heatAria: (label) => `${label}每日落字热力图`,
+      readoutDefault: (longest, current) =>
+        `最长连续 ${formatCount(longest)} 天 · 当前连续 ${formatCount(current)} 天`,
+      readoutDay: (dateLabel, count, chars) =>
+        `${dateLabel} · ${formatCount(count)} 条 · ${formatCount(chars)} 字`,
+      readoutNone: (dateLabel) => `${dateLabel} · 没有落字`,
+      totals: { messages: '条落字', chars: '字落下', activeDays: '个活跃日' },
+      allTimeLine: (messages, chars) => `累计 ${messages} 条 · ${chars} 字`,
+      literaryAria: '查看这段字数的文学比喻',
+      hoursTitle: '你常在几点找它',
+      hoursMeta: '24 小时',
+      hoursAria: '一天 24 小时落字分布',
+      hoursAxis: ['0 点', '6', '12', '18', '23 点'],
+      hoursBarAria: (hour, count) => `${hour} 点，${count} 条`,
+      hourPeakNote: (hour, count, persona) => `${hour} 点是你最常找它的时间，共 ${count} 条 · ${persona}`,
+      hourNote: (hour, count) => `${hour} 点 · ${count} 条`,
+      personas: { nightOwl: '夜猫子', earlyBird: '早起鸟', morning: '上午派', casual: '顺手就落' },
+      habitsTitle: '一些小习惯',
+      habits: {
+        bestDay: '最忙的一天',
+        bestDayValue: (dateLabel, count) => `${dateLabel} · ${formatCount(count)} 条`,
+        longest: '最长的一条',
+        longestValue: (chars) => `${formatCount(chars)} 字`,
+        average: '平均每条',
+        averageValue: (chars) => `${formatCount(chars)} 字`,
+        night: '深夜落字',
+        nightValue: (percent) => `${formatCount(percent)}% · 23 点–5 点`,
+        device: '常用设备',
+        emptyValue: '—',
+      },
+      careKicker: '写给你',
+      care: {
+        heavy: {
+          line: '你和夜晚见面的次数有点多呀。',
+          sub: '今晚试着早点收工吧，字明天还在。',
+        },
+        night: {
+          line: '夜里也落过字，辛苦了。',
+          sub: '记得把觉补回来，别总跟月亮较劲。',
+        },
+        steady: {
+          line: '作息稳稳的，挺好。',
+          sub: '白天的落字也很踏实，保持现在这样就好。',
+        },
+      },
+      share: {
+        title: '分享长图',
+        closeAria: '关闭分享长图',
+        save: '保存长图',
+        note: '只包含本机统计信息（含常用设备名称），不含任何消息内容；如果浏览器没有开始下载，长按图片保存。',
+        imageAlt: '落字统计长图，包含落字节奏、累计数据、时段分布、小习惯和一句写给你的提醒',
+        fileName: 'cursor-drop-stats',
+        failed: '生成分享长图失败，请重试',
+        footerTagline: '把手机里的句子，递到电脑的光标上',
+      },
+    },
   },
   en: {
     skipToInput: 'Skip to input',
@@ -710,6 +849,85 @@ export const ui: Record<Language, UiMessages> = {
       deleteConfirm: 'Delete',
       deleteCloseAria: 'Close delete confirmation',
       deleteFailed: 'Delete failed. Please try again.',
+    },
+    stats: {
+      entry: 'Stats',
+      entryAria: 'Open drop stats',
+      title: 'Stats',
+      backAria: 'Back to CursorDrop',
+      shareAria: 'Create share image',
+      loading: 'Gathering your drop history…',
+      errorOffline: 'Cannot reach the computer; could not load stats',
+      errorHttp: 'Could not load stats. Please try again.',
+      retry: 'Retry',
+      rangeAria: 'Stats range',
+      scopeLabel: 'Range',
+      togetherLine: (days, since) =>
+        `Together for ${formatCount(days)} ${days === 1 ? 'day' : 'days'} · since ${since}`,
+      rhythmTitle: 'Drop rhythm',
+      legendLess: 'Less',
+      legendMore: 'More',
+      weekdays: ['M', 'W', 'F'],
+      heatAria: (label) => `${label}: daily drops heatmap`,
+      readoutDefault: (longest, current) =>
+        `Longest streak ${formatCount(longest)} ${longest === 1 ? 'day' : 'days'} · current ${formatCount(current)} ${current === 1 ? 'day' : 'days'}`,
+      readoutDay: (dateLabel, count, chars) =>
+        `${dateLabel} · ${formatCount(count)} ${count === 1 ? 'drop' : 'drops'} · ${formatCount(chars)} chars`,
+      readoutNone: (dateLabel) => `${dateLabel} · no drops`,
+      totals: { messages: 'drops', chars: 'chars dropped', activeDays: 'active days' },
+      allTimeLine: (messages, chars) => `All-time ${messages} drops · ${chars} chars`,
+      literaryAria: 'Show a literary comparison for this range',
+      hoursTitle: 'When you usually find it',
+      hoursMeta: '24 hours',
+      hoursAria: 'Drops by hour of day',
+      hoursAxis: ['0', '6', '12', '18', '23'],
+      hoursBarAria: (hour, count) =>
+        `${hour}:00, ${formatCount(count)} ${count === 1 ? 'drop' : 'drops'}`,
+      hourPeakNote: (hour, count, persona) =>
+        `${hour}:00 is when you drop most — ${formatCount(count)} ${count === 1 ? 'drop' : 'drops'} · ${persona}`,
+      hourNote: (hour, count) =>
+        `${hour}:00 · ${formatCount(count)} ${count === 1 ? 'drop' : 'drops'}`,
+      personas: { nightOwl: 'Night owl', earlyBird: 'Early bird', morning: 'Morning type', casual: 'Spontaneous' },
+      habitsTitle: 'Small habits',
+      habits: {
+        bestDay: 'Busiest day',
+        bestDayValue: (dateLabel, count) =>
+          `${dateLabel} · ${formatCount(count)} ${count === 1 ? 'drop' : 'drops'}`,
+        longest: 'Longest drop',
+        longestValue: (chars) => `${formatCount(chars)} chars`,
+        average: 'Average per drop',
+        averageValue: (chars) => `${formatCount(chars)} chars`,
+        night: 'Late-night drops',
+        nightValue: (percent) => `${formatCount(percent)}% · 11 pm–5 am`,
+        device: 'Top device',
+        emptyValue: '—',
+      },
+      careKicker: 'A note for you',
+      care: {
+        heavy: {
+          line: 'You and late nights have been spending a lot of time together.',
+          sub: 'Try wrapping up a little earlier tonight. The words will still be here tomorrow.',
+        },
+        night: {
+          line: "You've sent messages late at night too. Make sure you get some rest.",
+          sub: "Catch up on sleep, and don't keep the moon company every night.",
+        },
+        steady: {
+          line: 'A steady routine looks good on you.',
+          sub: 'Daytime messages suit you too. Keep doing what works.',
+        },
+      },
+      share: {
+        title: 'Share image',
+        closeAria: 'Close share image',
+        save: 'Save image',
+        note: 'Local aggregate stats only (including the top device name), never message text. If the download does not start, long-press the image to save.',
+        imageAlt:
+          'CursorDrop stats long image with drop rhythm, cumulative totals, hour distribution, small habits and a note for you',
+        fileName: 'cursor-drop-stats',
+        failed: 'Could not create the share image. Please try again',
+        footerTagline: 'Bring the words on your phone to the cursor on your computer',
+      },
     },
   },
 };

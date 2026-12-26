@@ -123,6 +123,63 @@ describe('built-in theme contract', () => {
   }
 });
 
+describe('built-in theme stats tokens', () => {
+  const required = [
+    '--stats-page-bg',
+    '--stats-panel-bg',
+    '--stats-panel-border',
+    '--stats-panel-radius',
+    '--stats-panel-shadow',
+    '--stats-ink',
+    '--stats-muted',
+    '--stats-dim',
+    '--stats-line',
+    '--stats-line-strong',
+    '--stats-accent',
+    '--stats-accent-strong',
+    '--stats-accent-ink',
+    '--stats-accent-bg',
+    '--stats-surface',
+    '--stats-backdrop',
+    '--stats-share-body-bg',
+    '--stats-scroll-bg',
+    '--stats-scroll-thumb',
+    '--stats-font-ui',
+    '--stats-font-display',
+    '--stats-font-latin',
+    '--stats-font-mono',
+    '--stats-heat-0',
+    '--stats-heat-1',
+    '--stats-heat-2',
+    '--stats-heat-3',
+    '--stats-heat-4',
+    '--stats-heat-today',
+    '--stats-heat-today-ring',
+    '--stats-heat-future-fill',
+    '--stats-heat-future-stroke',
+    '--stats-sheen-faint',
+    '--stats-sheen',
+    '--stats-chart-bar',
+    '--stats-chart-zero',
+    '--stats-care-rule',
+    '--stats-range-bg',
+    '--stats-range-thumb-bg',
+    '--stats-range-thumb-line',
+    '--stats-share-bg',
+    '--stats-share-glow-1',
+    '--stats-share-glow-2',
+    '--stats-share-frame',
+  ];
+  for (const id of themeIds) {
+    test(`${id} defines the shared stats tokens`, () => {
+      const css = readFileSync(path.join(THEMES_DIR, id, 'style.css'), 'utf8');
+      for (const token of required) {
+        expect(css).toContain(token + ':');
+      }
+    });
+  }
+});
+
 describe('shared history/theme helpers', () => {
   test('historyItemHtml adds status, animation and data hooks', () => {
     const html = historyItemHtml(sampleMessage('delivered'), 'row', true, '<p>x</p>');

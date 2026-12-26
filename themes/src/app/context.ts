@@ -44,6 +44,7 @@ export interface AppContextValue {
   onHistoryClick(event: ReactMouseEvent<HTMLElement>): void;
   refreshHistory(): void;
   reportControlError(code: string | null, detail?: string | null): void;
+  openStats(): void;
   lastEvent: ThemeEvent;
   settingsOpen: boolean;
   openSettings(): void;

@@ -308,6 +308,64 @@ describe('client boot and session', () => {
   });
 });
 
+describe('client stats', () => {
+  it('requests the three local ranges with tzMod and normalizes the compact response', async () => {
+    const { client } = await bootAuthorized();
+    fetchMock.enqueue(200, {
+      firstAt: 1000,
+      total: { messages: 9, chars: 62 },
+      ranges: [
+        { messages: 2, chars: 12, longestChars: 8, topDevice: 'Phone' },
+        { messages: 3, chars: 20, longestChars: 9, topDevice: 'Phone' },
+        { messages: 4, chars: 30, longestChars: 10, topDevice: 'Tablet' },
+      ],
+      hours: [
+        [900, 1, 4],
+        [0, 1, 8],
+      ],
+    });
+    const result = await client.getStats();
+    const call = fetchMock.calls[fetchMock.calls.length - 1];
+    expect(call.path.startsWith('/api/stats?from=')).toBe(true);
+    expect(call.path).toContain('&tzMod=');
+    expect(call.path.split('from=')[1].split('&')[0].split(',')).toHaveLength(3);
+    expect(authOf(call)).toBe('Bearer dt_existing');
+    expect(call.init.method).toBe('GET');
+    expect(result).toMatchObject({
+      ok: true,
+      stats: {
+        firstAt: 1000,
+        total: { messages: 9, chars: 62 },
+        ranges: [
+          { weeks: 13, messages: 2, chars: 12, longestChars: 8, topDevice: 'Phone' },
+          { weeks: 26, messages: 3, chars: 20, longestChars: 9, topDevice: 'Phone' },
+          { weeks: 52, messages: 4, chars: 30, longestChars: 10, topDevice: 'Tablet' },
+        ],
+        hours: [
+          [0, 1, 8],
+          [900, 1, 4],
+        ],
+      },
+    });
+    if (!result.ok) throw new Error('expected stats result');
+    expect(Number.isFinite(result.fetchedAt)).toBe(true);
+    expect(result.fetchedAt).toBeGreaterThan(0);
+  });
+
+  it('reports malformed stats as an http failure', async () => {
+    const { client } = await bootAuthorized();
+    fetchMock.enqueue(200, { ranges: 'nope', hours: [] });
+    expect(await client.getStats()).toEqual({ ok: false, reason: 'http' });
+    fetchMock.enqueue(200, {
+      firstAt: null,
+      total: { messages: 0, chars: 0 },
+      ranges: [{ messages: 'bad' }, {}, {}],
+      hours: [],
+    });
+    expect(await client.getStats()).toEqual({ ok: false, reason: 'http' });
+  });
+});
+
 describe('client pairing', () => {
   it('posts a pair request, polls status, and stores the approved device token', async () => {
     storage.setItem('cursordrop.pairToken', 'pt');

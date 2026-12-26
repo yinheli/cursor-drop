@@ -315,6 +315,7 @@ fn build_router(inner: Arc<Inner>) -> Router {
         .route("/api/session", get(session_handler))
         .route("/api/messages", get(list_messages).post(send_message))
         .route("/api/messages/{id}", delete(delete_message))
+        .route("/api/stats", get(stats_handler))
         .route("/api/keys", post(send_key_chord))
         .route("/api/input", get(input_session::input_socket))
         .route("/api/themes", get(list_themes))
@@ -907,6 +908,87 @@ async fn send_key_chord(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",
                 "Key simulation task failed",
+            )
+        }
+    }
+}
+
+async fn stats_handler(State(inner): State<Arc<Inner>>, headers: HeaderMap, uri: Uri) -> Response {
+    if let Err(response) = authorize_api_device(&inner, &headers) {
+        return response;
+    }
+    let Some(from_raw) = query_param(&uri, "from") else {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "from must be a comma-separated list of 1-4 non-negative epoch millisecond timestamps",
+        );
+    };
+    let mut range_froms = Vec::new();
+    for part in from_raw.split(',') {
+        if range_froms.len() == 4 {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "from must be a comma-separated list of 1-4 non-negative epoch millisecond timestamps",
+            );
+        }
+        let Ok(value) = part.parse::<u64>() else {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "from must be a comma-separated list of 1-4 non-negative epoch millisecond timestamps",
+            );
+        };
+        if value > 4_102_444_800_000 {
+            // Keep timestamps in a sane range (year 2100) so i64 window math cannot overflow.
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "from timestamp is out of range",
+            );
+        }
+        range_froms.push(value);
+    }
+    if range_froms.is_empty() {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "from must be a comma-separated list of 1-4 non-negative epoch millisecond timestamps",
+        );
+    }
+    let tz_mod = match query_param(&uri, "tzMod") {
+        None => 0,
+        Some(raw) => match raw.parse::<u64>() {
+            Ok(value) if value <= 45 && value.is_multiple_of(15) => value,
+            _ => {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    "tzMod must be 0, 15, 30 or 45",
+                );
+            }
+        },
+    };
+    let tz_mod_ms = tz_mod * 60 * 1000;
+    let result =
+        tokio::task::spawn_blocking(move || inner.history.stats(&range_froms, tz_mod_ms)).await;
+    match result {
+        Ok(Ok(stats)) => (StatusCode::OK, Json(stats)).into_response(),
+        Ok(Err(error)) => {
+            tracing::warn!("failed to read history stats: {error}");
+            json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "History storage is unavailable",
+            )
+        }
+        Err(join_error) => {
+            tracing::warn!("stats task did not complete: {join_error}");
+            json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "Stats task failed",
             )
         }
     }

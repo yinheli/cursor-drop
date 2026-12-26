@@ -3,7 +3,7 @@ use std::fmt;
 
 use rusqlite::{Connection, ErrorCode, OptionalExtension, Transaction, TransactionBehavior};
 
-pub(super) const CURRENT_SCHEMA_VERSION: i32 = 1;
+pub(super) const CURRENT_SCHEMA_VERSION: i32 = 2;
 
 const BASELINE_SCHEMA_V1: &str = "
 CREATE TABLE IF NOT EXISTS messages (
@@ -22,6 +22,37 @@ CREATE TABLE IF NOT EXISTS messages (
     UNIQUE(device_id, client_id)
 );
 CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
+";
+
+/// v2: 15-minute rollup + singleton totals. WITHOUT ROWID on `(bucket_ms, device_name)`
+/// keeps bucket_ms range scans index-ordered without a separate index.
+const STATS_SCHEMA_V2: &str = "
+CREATE TABLE stats_buckets (
+    bucket_ms INTEGER NOT NULL,
+    device_name TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    chars INTEGER NOT NULL,
+    max_chars INTEGER NOT NULL,
+    min_created_at INTEGER NOT NULL,
+    PRIMARY KEY (bucket_ms, device_name)
+) WITHOUT ROWID;
+CREATE TABLE stats_totals (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    messages INTEGER NOT NULL,
+    chars INTEGER NOT NULL
+);
+INSERT INTO stats_buckets (bucket_ms, device_name, count, chars, max_chars, min_created_at)
+    SELECT (created_at / 900000) * 900000,
+           device_name,
+           COUNT(*),
+           COALESCE(SUM(LENGTH(text)), 0),
+           MAX(LENGTH(text)),
+           MIN(created_at)
+    FROM messages
+    WHERE status = 'delivered' AND created_at >= 0
+    GROUP BY 1, 2;
+INSERT INTO stats_totals (id, messages, chars)
+    SELECT 1, COALESCE(SUM(count), 0), COALESCE(SUM(chars), 0) FROM stats_buckets;
 ";
 
 const BASELINE_COLUMNS_V1: &[&str] = &[
@@ -135,12 +166,20 @@ pub(super) fn migrations() -> &'static [Migration] {
     &MIGRATIONS
 }
 
-static MIGRATIONS: [Migration; CURRENT_SCHEMA_VERSION as usize] = [Migration {
-    version: 1,
-    name: "baseline_v1",
-    apply: baseline_v1,
-    rebuild: false,
-}];
+static MIGRATIONS: [Migration; CURRENT_SCHEMA_VERSION as usize] = [
+    Migration {
+        version: 1,
+        name: "baseline_v1",
+        apply: baseline_v1,
+        rebuild: false,
+    },
+    Migration {
+        version: 2,
+        name: "stats_v2",
+        apply: stats_v2,
+        rebuild: false,
+    },
+];
 
 pub(super) fn is_corrupt_error(error: &rusqlite::Error) -> bool {
     matches!(
@@ -350,6 +389,11 @@ fn check_foreign_keys(tx: &Transaction<'_>) -> Result<(), MigrationError> {
 fn baseline_v1(tx: &Transaction<'_>) -> Result<(), MigrationError> {
     tx.execute_batch(BASELINE_SCHEMA_V1)?;
     validate_v1_schema(tx)?;
+    Ok(())
+}
+
+fn stats_v2(tx: &Transaction<'_>) -> Result<(), MigrationError> {
+    tx.execute_batch(STATS_SCHEMA_V2)?;
     Ok(())
 }
 
@@ -593,7 +637,7 @@ mod tests {
     }
 
     #[test]
-    fn fresh_connection_migrates_to_v1_and_skips_when_current() {
+    fn fresh_connection_migrates_to_current_and_skips_when_current() {
         let mut conn = Connection::open_in_memory().unwrap();
         let plan = [baseline_migration()];
         assert_eq!(apply_pending(&mut conn, &plan, 1).unwrap(), 1);
@@ -702,14 +746,14 @@ mod tests {
     #[test]
     fn newer_and_negative_versions_are_rejected() {
         let mut conn = v1_connection();
-        conn.pragma_update(None, "user_version", 2).unwrap();
-        let error = apply_pending(&mut conn, migrations(), 1).unwrap_err();
+        conn.pragma_update(None, "user_version", 3).unwrap();
+        let error = apply_pending(&mut conn, migrations(), CURRENT_SCHEMA_VERSION).unwrap_err();
         assert!(
             matches!(
                 error,
                 HistoryOpenError::UnsupportedVersion {
-                    found: 2,
-                    supported: 1
+                    found: 3,
+                    supported: 2
                 }
             ),
             "unexpected error: {error}"
@@ -717,17 +761,17 @@ mod tests {
         assert_eq!(
             conn.pragma_query_value(None, "user_version", |row| row.get::<_, i32>(0))
                 .unwrap(),
-            2
+            3
         );
 
         conn.pragma_update(None, "user_version", -1).unwrap();
-        let error = apply_pending(&mut conn, migrations(), 1).unwrap_err();
+        let error = apply_pending(&mut conn, migrations(), CURRENT_SCHEMA_VERSION).unwrap_err();
         assert!(
             matches!(
                 error,
                 HistoryOpenError::UnsupportedVersion {
                     found: -1,
-                    supported: 1
+                    supported: 2
                 }
             ),
             "unexpected error: {error}"
@@ -774,7 +818,7 @@ mod tests {
         ] {
             let mut conn = Connection::open_in_memory().unwrap();
             conn.execute_batch(schema).unwrap();
-            let error = apply_pending(&mut conn, migrations(), 1).unwrap_err();
+            let error = apply_pending(&mut conn, migrations(), CURRENT_SCHEMA_VERSION).unwrap_err();
             assert!(
                 matches!(
                     error,
@@ -930,7 +974,10 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
         };
         drop(history);
 
-        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        assert_eq!(
+            history_pragma_i32(&path, "user_version"),
+            CURRENT_SCHEMA_VERSION
+        );
         assert_eq!(history_pragma_i32(&path, "auto_vacuum"), 2);
         assert_eq!(
             history_pragma_text(&path, "journal_mode").to_ascii_lowercase(),
@@ -986,7 +1033,10 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
 
         let history = crate::core::history::History::open(&temp.0)
             .unwrap_or_else(|error| panic!("legacy history adopt failed: {error}"));
-        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        assert_eq!(
+            history_pragma_i32(&path, "user_version"),
+            CURRENT_SCHEMA_VERSION
+        );
         let (messages, has_more) = history.list(None, 10).unwrap();
         assert!(!has_more);
         assert_eq!(messages.len(), 2);
@@ -1009,6 +1059,30 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
         )
         .unwrap();
         assert_eq!(created_index, 1);
+        let rollup: (i64, String, i64, i64, i64) = conn
+            .query_row(
+                "SELECT count, device_name, chars, max_chars, min_created_at FROM stats_buckets",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(rollup, (1, "Old Phone".to_string(), 8, 8, 100));
+        let totals: (i64, i64) = conn
+            .query_row(
+                "SELECT messages, chars FROM stats_totals WHERE id = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(totals, (1, 8));
         let high_water: i64 = conn
             .query_row(
                 "SELECT seq FROM sqlite_sequence WHERE name = 'messages'",
@@ -1020,15 +1094,23 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
         drop(conn);
         assert!(history_backups(&temp.0).is_empty());
 
-        let plan = [Migration {
-            version: 1,
-            name: "should_not_run",
-            apply: history_should_not_run,
-            rebuild: false,
-        }];
+        let plan = [
+            Migration {
+                version: 1,
+                name: "should_not_run",
+                apply: history_should_not_run,
+                rebuild: false,
+            },
+            Migration {
+                version: 2,
+                name: "should_not_run",
+                apply: history_should_not_run,
+                rebuild: false,
+            },
+        ];
         assert!(
-            crate::core::history::History::open_with(&temp.0, &plan, 1).is_ok(),
-            "already-v1 database must skip migrations"
+            crate::core::history::History::open_with(&temp.0, &plan, 2).is_ok(),
+            "already-current database must skip migrations"
         );
     }
 
@@ -1047,7 +1129,7 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
             [],
         )
         .unwrap();
-            conn.pragma_update(None, "user_version", 2).unwrap();
+            conn.pragma_update(None, "user_version", 3).unwrap();
         }
         let db_before = fs::read(&path).unwrap();
         let config_path = temp.0.join("config.json");
@@ -1068,7 +1150,7 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
             Err(error) => error,
         };
         assert!(
-            error.contains("schema version 2"),
+            error.contains("schema version 3"),
             "unexpected error: {error}"
         );
         assert_eq!(fs::read(&path).unwrap(), db_before);
@@ -1078,7 +1160,7 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
         let log_path = temp.0.join("history-error.log");
         let log = fs::read_to_string(&log_path).unwrap();
         assert!(log.contains("category=unsupported_version"));
-        assert!(log.contains("found 2") || log.contains("schema version 2"));
+        assert!(log.contains("found 3") || log.contains("schema version 3"));
         assert!(!log.contains("SECRET_MESSAGE_TEXT"));
         assert!(!log.contains("SECRET_CONFIG_TEXT"));
         #[cfg(unix)]
@@ -1117,6 +1199,7 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
         let config_bytes = b"{\"messages\":[{\"id\":\"legacy-keep\"}]}".to_vec();
         fs::write(&config_path, &config_bytes).unwrap();
         let base = &migrations()[0];
+        let second = &migrations()[1];
         let plan = [
             Migration {
                 version: base.version,
@@ -1125,21 +1208,30 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
                 rebuild: base.rebuild,
             },
             Migration {
-                version: 2,
+                version: second.version,
+                name: second.name,
+                apply: second.apply,
+                rebuild: second.rebuild,
+            },
+            Migration {
+                version: 3,
                 name: "test_fail",
                 apply: history_failing_v2,
                 rebuild: false,
             },
         ];
-        let error = match crate::core::history::History::open_with(&temp.0, &plan, 2) {
+        let error = match crate::core::history::History::open_with(&temp.0, &plan, 3) {
             Ok(_) => panic!("failing migration must fail open"),
             Err(error) => error,
         };
         assert!(
-            matches!(&error, HistoryOpenError::Migration { version: 2, .. }),
+            matches!(&error, HistoryOpenError::Migration { version: 3, .. }),
             "unexpected error: {error}"
         );
-        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        assert_eq!(
+            history_pragma_i32(&path, "user_version"),
+            CURRENT_SCHEMA_VERSION
+        );
         let conn = rusqlite::Connection::open(&path).unwrap();
         let probe: i64 = conn
             .query_row(
@@ -1170,7 +1262,10 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
         let history = crate::core::history::History::open(&temp.0)
             .unwrap_or_else(|error| panic!("corrupt history recovery failed: {error}"));
         drop(history);
-        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        assert_eq!(
+            history_pragma_i32(&path, "user_version"),
+            CURRENT_SCHEMA_VERSION
+        );
         let backups = history_backups(&temp.0);
         assert_eq!(backups.len(), 1, "expected one backup, got {backups:?}");
         let backup_path = temp.0.join(&backups[0]);
@@ -1193,7 +1288,10 @@ CREATE INDEX IF NOT EXISTS messages_created_at ON messages(created_at);
         let history = crate::core::history::History::open(&temp.0)
             .unwrap_or_else(|error| panic!("page-corrupt history recovery failed: {error}"));
         drop(history);
-        assert_eq!(history_pragma_i32(&path, "user_version"), 1);
+        assert_eq!(
+            history_pragma_i32(&path, "user_version"),
+            CURRENT_SCHEMA_VERSION
+        );
         assert_eq!(history_backups(&temp.0).len(), 1);
     }
 

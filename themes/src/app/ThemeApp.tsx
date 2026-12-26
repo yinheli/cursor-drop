@@ -35,11 +35,14 @@ import { Modal } from './Modal';
 import { noticeResponds, resolveNotice, type NoticeSource } from './notices';
 import { QuickBarEditor } from './QuickBarEditor';
 import { SettingsDialog } from './SettingsDialog';
+import { StatsPage } from './StatsPage';
 import { AppContext, type AppContextValue, type ThemeEvent } from './context';
 import { applyThemeDocument } from './themeDocument';
 import { COMPOSER_MIN_MAX_HEIGHT, composerMaxHeight, getViewportHeight } from './viewport';
 import { resolveThemeCopy } from './themeCopy';
 import { defaultHistoryMode, type ThemeRuntime } from './types';
+
+const STATS_HASH = '#stats';
 
 const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
   'sound',
@@ -73,6 +76,9 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const settingsOpenRef = useRef(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [statsOpen, setStatsOpen] = useState(false);
+  const statsOpenRef = useRef(false);
+  const statsOpenerRef = useRef<HTMLElement | null>(null);
   const [quickActions, setQuickActions] = useState<QuickAction[]>(() => loadQuickActions().actions);
   const [quickEditorOpen, setQuickEditorOpen] = useState(false);
   const quickKeySeqRef = useRef(0);
@@ -356,8 +362,10 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
         setComposerZoomed(false);
       }
       setVersion((value) => value + 1);
+      syncStatsRoute();
     });
     client.start();
+    syncStatsRoute();
     document.body.dataset.ready = 'true';
     return () => {
       unsubscribe();
@@ -368,6 +376,16 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   useEffect(() => {
     applyThemeDocument(theme.meta, lang);
   }, [theme, lang]);
+
+  useEffect(() => {
+    const onRouteChange = () => syncStatsRoute();
+    window.addEventListener('popstate', onRouteChange);
+    window.addEventListener('hashchange', onRouteChange);
+    return () => {
+      window.removeEventListener('popstate', onRouteChange);
+      window.removeEventListener('hashchange', onRouteChange);
+    };
+  }, [client]);
 
   useLayoutEffect(() => {
     const el = historyRef.current;
@@ -568,6 +586,84 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     setNoticeSource({ kind: 'control', code, detail });
   }
 
+  function restoreStatsFocus(): void {
+    const opener = statsOpenerRef.current;
+    statsOpenerRef.current = null;
+    window.requestAnimationFrame(() => {
+      if (opener && opener.isConnected) opener.focus({ preventScroll: true });
+    });
+  }
+
+  // Hash route keeps #stats open across refresh when authorized.
+  function syncStatsRoute(): void {
+    const wantsStats = window.location.hash === STATS_HASH;
+    const phase = client.getState().phase;
+    if (wantsStats && phase === 'authorized') {
+      if (!statsOpenRef.current) {
+        statsOpenerRef.current =
+          document.querySelector<HTMLElement>('[data-stats-entry]') ?? statsOpenerRef.current;
+        statsOpenRef.current = true;
+        setStatsOpen(true);
+      }
+      return;
+    }
+    if (statsOpenRef.current) {
+      const restore = phase === 'authorized';
+      statsOpenRef.current = false;
+      setStatsOpen(false);
+      if (restore) restoreStatsFocus();
+      else statsOpenerRef.current = null;
+    }
+    if (wantsStats && phase !== 'boot' && phase !== 'authorized') {
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {}
+    }
+  }
+
+  function openStats(): void {
+    if (client.getState().phase !== 'authorized' || statsOpenRef.current) return;
+    const active = document.activeElement;
+    statsOpenerRef.current = active instanceof HTMLElement ? active : null;
+    if (active instanceof HTMLElement) active.blur();
+    const target = window.location.pathname + window.location.search + STATS_HASH;
+    let pushed = false;
+    try {
+      const current = window.history.state;
+      const base = current && typeof current === 'object' ? current : {};
+      window.history.pushState({ ...base, cursordropStats: true }, '', target);
+      pushed = true;
+    } catch {}
+    if (!pushed) {
+      try {
+        window.location.hash = STATS_HASH.slice(1);
+      } catch {}
+    }
+    statsOpenRef.current = true;
+    setStatsOpen(true);
+  }
+
+  function closeStats(): void {
+    if (!statsOpenRef.current) return;
+    const atStatsHash = window.location.hash === STATS_HASH;
+    const state = window.history.state as { cursordropStats?: boolean } | null;
+    const canGoBack = atStatsHash && Boolean(state && state.cursordropStats);
+    statsOpenRef.current = false;
+    setStatsOpen(false);
+    restoreStatsFocus();
+    if (canGoBack) {
+      try {
+        window.history.back();
+        return;
+      } catch {}
+    }
+    if (atStatsHash) {
+      try {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch {}
+    }
+  }
+
   function refreshHistory(): void {
     const virtual = virtualRef.current;
     const historyEl = historyRef.current;
@@ -602,6 +698,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     onHistoryClick,
     refreshHistory,
     reportControlError,
+    openStats,
     lastEvent: lastEventRef.current,
     settingsOpen,
     openSettings,
@@ -621,7 +718,11 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
 
   return (
     <AppContext.Provider value={value}>
-      <div className="contents" data-composer-zoom={composerZoomed ? 'true' : undefined}>
+      <div
+        className="contents"
+        data-composer-zoom={composerZoomed ? 'true' : undefined}
+        inert={statsOpen ? true : undefined}
+      >
         <Layout />
         <SettingsDialog />
         <QuickBarEditor />
@@ -678,6 +779,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
           </div>
         </Modal>
       </div>
+      <StatsPage open={statsOpen} onClose={closeStats} />
     </AppContext.Provider>
   );
 }

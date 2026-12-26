@@ -45,6 +45,8 @@ import type {
   SendResult,
   SendSuffix,
   SelectThemeResult,
+  StatsData,
+  StatsResult,
   ThemeInfo,
   ThemeListResult,
   WheelSide,
@@ -58,6 +60,7 @@ import {
   removeLocalMessage,
   replaceLocalMessage,
 } from './messages';
+import { STATS_RANGES, normalizeStats, rangeStartFor } from './stats';
 
 export * from './clientTypes';
 export type { ApiResult } from './clientHttp';
@@ -598,6 +601,29 @@ export function createClient(options: ClientOptions): Client {
     });
   }
 
+  function getStats(): Promise<StatsResult> {
+    if (state.phase !== 'authorized') {
+      return Promise.resolve({ ok: false, reason: 'unauthorized' });
+    }
+    const epoch = authEpoch;
+    const now = new Date();
+    const froms = STATS_RANGES.map((weeks) => rangeStartFor(now, weeks).getTime());
+    const tzMod = (((now.getTimezoneOffset() % 60) + 60) % 60) | 0;
+    const path = `/api/stats?from=${froms.join(',')}&tzMod=${tzMod}`;
+    return api(path, { auth: true }).then((res) => {
+      if (epoch !== authEpoch) return { ok: false, reason: 'stale' };
+      if (res.networkError) return { ok: false, reason: 'network' };
+      if (res.status === 401) {
+        handleUnauthorized(null, 'stats');
+        return { ok: false, reason: 'unauthorized' };
+      }
+      if (res.status !== 200) return { ok: false, reason: 'http' };
+      const stats: StatsData | null = normalizeStats(res.json);
+      if (!stats) return { ok: false, reason: 'http' };
+      return { ok: true, stats, fetchedAt: now.getTime() };
+    });
+  }
+
   function finishFailed(
     clientId: string,
     optimistic: Message,
@@ -1000,6 +1026,7 @@ export function createClient(options: ClientOptions): Client {
     reloadHistory,
     loadMore,
     deleteMessage,
+    getStats,
     loadThemes,
     selectTheme,
     setSound,

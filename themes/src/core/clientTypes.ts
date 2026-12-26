@@ -175,6 +175,34 @@ export interface SendResult {
   code?: string;
 }
 
+export type StatsHour = [number, number, number];
+
+export interface StatsRange {
+  weeks: number;
+  messages: number;
+  chars: number;
+  longestChars: number;
+  topDevice: string | null;
+}
+
+export interface StatsTotal {
+  messages: number;
+  chars: number;
+}
+
+export interface StatsData {
+  firstAt: number | null;
+  total: StatsTotal;
+  ranges: StatsRange[];
+  hours: StatsHour[];
+}
+
+export type StatsFailureReason = 'stale' | 'unauthorized' | 'network' | 'http';
+
+export type StatsResult =
+  | { ok: true; stats: StatsData; fetchedAt: number }
+  | { ok: false; reason: StatsFailureReason };
+
 export interface DeleteMessageResult {
   ok: boolean;
   reason?: string;
@@ -205,6 +233,7 @@ export interface Client {
   reloadHistory(): Promise<void>;
   loadMore(): Promise<void>;
   deleteMessage(id: string): Promise<DeleteMessageResult>;
+  getStats(): Promise<StatsResult>;
   loadThemes(): Promise<ThemeListResult>;
   selectTheme(themeId: string): Promise<SelectThemeResult>;
   setSound(patch: Partial<SoundSettings>): SoundSettings;

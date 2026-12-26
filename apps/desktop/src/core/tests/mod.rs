@@ -3,6 +3,7 @@ mod keys;
 mod messages;
 mod pairing;
 mod service;
+mod stats;
 mod themes;
 mod tls;
 

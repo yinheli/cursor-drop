@@ -1310,3 +1310,54 @@ body {
 .records .control-deck {
   padding-top: 10px;
 }
+
+:root {
+  --stats-page-bg: radial-gradient(900px 560px at 0% 0%, rgba(255, 255, 255, .36), transparent 62%), #f5df48;
+  --stats-panel-bg: #fcf8ed;
+  --stats-panel-border: 2px solid #101010;
+  --stats-panel-radius: 20px;
+  --stats-panel-shadow: 7px 7px 0 #101010;
+  --stats-mobile-panel-bg: #fcf8ed;
+  --stats-ink: #101010;
+  --stats-muted: #4f4b3b;
+  --stats-dim: #5a5545;
+  --stats-line: rgba(16, 16, 16, .18);
+  --stats-line-strong: rgba(16, 16, 16, .34);
+  --stats-accent: #1f3de0;
+  --stats-accent-strong: #142ab8;
+  --stats-accent-ink: #fffdf5;
+  --stats-accent-bg: rgba(31, 61, 224, .09);
+  --stats-surface: #fffdf5;
+  --stats-backdrop: rgba(16, 16, 16, .56);
+  --stats-share-body-bg: rgba(16, 16, 16, .07);
+  --stats-scroll-bg: radial-gradient(440px 240px at 100% 0%, rgba(31, 61, 224, .05), transparent 72%);
+  --stats-scroll-thumb: rgba(16, 16, 16, .25);
+  --stats-font-ui: var(--font-ui);
+  --stats-font-display: var(--font-display);
+  --stats-font-latin: var(--font-display);
+  --stats-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --stats-brand-size: 17px;
+  --stats-heat-0: rgba(16, 16, 16, .08);
+  --stats-heat-1: rgba(31, 61, 224, .20);
+  --stats-heat-2: rgba(31, 61, 224, .40);
+  --stats-heat-3: rgba(31, 61, 224, .65);
+  --stats-heat-4: #1f3de0;
+  --stats-heat-today: rgba(16, 16, 16, .62);
+  --stats-heat-today-ring: rgba(16, 16, 16, .5);
+  --stats-heat-future-fill: rgba(16, 16, 16, .02);
+  --stats-heat-future-stroke: rgba(16, 16, 16, .09);
+  --stats-sheen-faint: rgba(255, 255, 255, .12);
+  --stats-sheen: rgba(255, 255, 255, .40);
+  --stats-chart-bar: rgba(16, 16, 16, .22);
+  --stats-chart-zero: rgba(16, 16, 16, .09);
+  --stats-care-rule: rgba(242, 85, 44, .62);
+  --stats-range-bg: rgba(16, 16, 16, .07);
+  --stats-range-thumb-bg: linear-gradient(180deg, rgba(31, 61, 224, .20), rgba(31, 61, 224, .10));
+  --stats-range-thumb-line: rgba(31, 61, 224, .40);
+  --stats-share-bg: #fcf8ed;
+  --stats-share-glow-1: rgba(255, 255, 255, .70);
+  --stats-share-glow-2: rgba(31, 61, 224, .10);
+  --stats-share-frame: rgba(16, 16, 16, .18);
+  --stats-modal-radius: 16px;
+  --stats-button-radius: 10px;
+}

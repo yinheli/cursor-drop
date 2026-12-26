@@ -23,6 +23,14 @@
   border-bottom: 1px solid var(--ctrl-line, rgba(205, 231, 219, .13));
 }
 
+.hc-tabs-list {
+  flex: none;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: inherit;
+}
+
 .hc-tab {
   position: relative;
   flex: none;
@@ -597,4 +605,31 @@
     padding-top: 8px;
     padding-bottom: 8px;
   }
+}
+
+.hc-stats-entry {
+  margin-left: auto;
+  align-self: center;
+  flex: none;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  transition: color .16s ease;
+}
+
+.hc-dock .hc-stats-entry[data-stats-entry] {
+  padding-right: 0;
+}
+
+.hc-dock .hc-stats-entry:hover {
+  color: var(--ctrl-accent, var(--stats-accent, #9fe3bd));
+}
+
+.hc-stats-entry:active {
+  transform: translateY(1px);
+}
+
+.hc-stats-entry:focus-visible {
+  outline-offset: -3px;
+  border-radius: 8px;
 }
