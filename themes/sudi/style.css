@@ -1231,7 +1231,6 @@ body {
   --ctrl-accent-glow: rgba(31, 61, 224, .28);
   --ctrl-surface: var(--card);
   --ctrl-pad-surface: linear-gradient(180deg, #fffdf6, #fbf4e2);
-  --ctrl-click-surface: linear-gradient(180deg, var(--card), #f7eed9);
   --ctrl-shadow: 3px 3px 0 rgba(16, 16, 16, .88);
   --ctrl-active-border: var(--cobalt);
   --ctrl-active-border-soft: rgba(31, 61, 224, .55);
@@ -1270,7 +1269,6 @@ body {
   --ctrl-ripple: rgba(31, 61, 224, .45);
   --ctrl-ripple-fade: rgba(31, 61, 224, .18);
   --ctrl-arrow-hover: rgba(31, 61, 224, .07);
-  --ctrl-click-active-bg: rgba(31, 61, 224, .08);
 }
 
 .sudi-tabs {

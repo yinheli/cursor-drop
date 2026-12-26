@@ -357,11 +357,6 @@ export interface UiMessages {
     wheelDownAria: string;
     wheelLaneAria: string;
     padAria: string;
-    clickGroupAria: string;
-    leftClick: string;
-    rightClick: string;
-    leftClickAria: string;
-    rightClickAria: string;
     selectionGroupAria: string;
     copy: string;
     copyAria: string;
@@ -589,11 +584,6 @@ export const ui: Record<Language, UiMessages> = {
       wheelLaneAria: '滚轮区域，上下滑动',
       padAria:
         '触控板，用一根手指滑动移动电脑指针，轻点左键，两指轻点右键，长按后拖动可按住左键拖选',
-      clickGroupAria: '鼠标按键',
-      leftClick: '左键',
-      rightClick: '右键',
-      leftClickAria: '鼠标左键',
-      rightClickAria: '鼠标右键',
       selectionGroupAria: '选区操作',
       copy: '复制',
       copyAria: '复制到电脑剪贴板',
@@ -826,11 +816,6 @@ export const ui: Record<Language, UiMessages> = {
       wheelLaneAria: 'Wheel area, drag up or down',
       padAria:
         'Touchpad; drag with one finger to move the computer pointer, tap to left-click, two-finger tap to right-click, press and hold then drag to select with the left button held',
-      clickGroupAria: 'Mouse buttons',
-      leftClick: 'Left',
-      rightClick: 'Right',
-      leftClickAria: 'Left click',
-      rightClickAria: 'Right click',
       selectionGroupAria: 'Selection actions',
       copy: 'Copy',
       copyAria: 'Copy to computer clipboard',

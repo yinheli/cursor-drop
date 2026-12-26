@@ -1269,7 +1269,6 @@ body {
   --ctrl-accent-glow: rgba(255, 106, 61, .5);
   --ctrl-surface: #20231d;
   --ctrl-pad-surface: linear-gradient(180deg, #22251f, #141712);
-  --ctrl-click-surface: linear-gradient(180deg, #24231d, #171813);
   --ctrl-shadow: none;
   --ctrl-active-border: rgba(255, 106, 61, .65);
   --ctrl-active-border-soft: rgba(255, 106, 61, .45);
@@ -1310,7 +1309,6 @@ body {
   --ctrl-ripple: rgba(255, 106, 61, .45);
   --ctrl-ripple-fade: rgba(255, 106, 61, .16);
   --ctrl-arrow-hover: rgba(255, 106, 61, .08);
-  --ctrl-click-active-bg: rgba(255, 106, 61, .08);
 }
 
 .print-tabs {

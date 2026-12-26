@@ -1124,7 +1124,6 @@ body {
   --ctrl-accent-glow: rgba(30, 111, 103, .32);
   --ctrl-surface: rgba(255, 255, 255, .66);
   --ctrl-pad-surface: linear-gradient(180deg, rgba(255, 255, 255, .78), rgba(239, 248, 245, .74));
-  --ctrl-click-surface: rgba(255, 255, 255, .72);
   --ctrl-shadow: 0 12px 26px -22px rgba(15, 60, 55, .46);
   --ctrl-active-border: var(--teal);
   --ctrl-active-border-soft: rgba(30, 111, 103, .45);
@@ -1165,7 +1164,6 @@ body {
   --ctrl-ripple: rgba(30, 111, 103, .42);
   --ctrl-ripple-fade: rgba(30, 111, 103, .16);
   --ctrl-arrow-hover: rgba(30, 111, 103, .07);
-  --ctrl-click-active-bg: rgba(30, 111, 103, .08);
 }
 
 .stream-tabs {

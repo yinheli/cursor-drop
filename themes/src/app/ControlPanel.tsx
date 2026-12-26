@@ -144,14 +144,6 @@ export function ControlPanel({ active }: { active: boolean }) {
     padRef.current?.classList.toggle('is-selecting', next);
   }
 
-  function triggerClick(button: 'left' | 'right'): void {
-    if (selectionLockedRef.current) return;
-    channelRef.current?.sendScrollStop();
-    channelRef.current?.sendClick(button);
-    client.playTick(button === 'right' ? -1 : 1);
-    haptic();
-  }
-
   function triggerSelection(action: SelectionAction): void {
     if (action === 'paste' && selectionLockedRef.current) return;
     const channel = channelRef.current;
@@ -1263,30 +1255,6 @@ export function ControlPanel({ active }: { active: boolean }) {
             </button>
           </div>
         </section>
-        <div className="click-row" role="group" aria-label={t.control.clickGroupAria}>
-          <button
-            className="click-btn"
-            type="button"
-            data-click="left"
-            disabled={selectionLocked}
-            aria-label={t.control.leftClickAria}
-            title={t.control.leftClickAria}
-            onClick={() => triggerClick('left')}
-          >
-            {t.control.leftClick}
-          </button>
-          <button
-            className="click-btn"
-            type="button"
-            data-click="right"
-            disabled={selectionLocked}
-            aria-label={t.control.rightClickAria}
-            title={t.control.rightClickAria}
-            onClick={() => triggerClick('right')}
-          >
-            {t.control.rightClick}
-          </button>
-        </div>
       </div>
     </div>
   );
