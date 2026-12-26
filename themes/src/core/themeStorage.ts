@@ -1,21 +1,42 @@
-const THEME_DRAFT_KEY = 'cursordrop.themeDraft';
+const DRAFT_KEY = 'cursordrop.draft';
 const THEME_SWITCH_KEY = 'cursordrop.themeSwitch';
 
-export function readThemeDraft(): string | null {
+export const MAX_DRAFT_LENGTH = 512 * 1024;
+
+function storageGet(key: string): string | null {
   try {
-    const draft = window.sessionStorage.getItem(THEME_DRAFT_KEY);
-    window.sessionStorage.removeItem(THEME_DRAFT_KEY);
-    return draft;
+    return window.localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-export function saveThemeDraft(value: string): void {
+function storageSet(key: string, value: string): boolean {
   try {
-    if (value) window.sessionStorage.setItem(THEME_DRAFT_KEY, value);
-    else window.sessionStorage.removeItem(THEME_DRAFT_KEY);
+    window.localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storageRemove(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
   } catch {}
+}
+
+export function loadDraft(): string {
+  return storageGet(DRAFT_KEY) ?? '';
+}
+
+export function saveDraft(value: string): void {
+  if (!value || value.length > MAX_DRAFT_LENGTH) {
+    storageRemove(DRAFT_KEY);
+    return;
+  }
+  // Never leave an older shorter draft behind if the current one cannot be stored.
+  if (!storageSet(DRAFT_KEY, value)) storageRemove(DRAFT_KEY);
 }
 
 export function markThemeSwitch(): void {

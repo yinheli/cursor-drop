@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 
 import type { WheelSide } from '../core/client';
-import { markThemeSwitch, saveThemeDraft } from '../core/themeStorage';
+import { markThemeSwitch, saveDraft } from '../core/themeStorage';
 import type { Language } from '../i18n';
 
 import { Modal } from './Modal';
@@ -150,7 +150,7 @@ function SettingsPanel() {
                   closeSettings();
                   return;
                 }
-                saveThemeDraft(getDraft());
+                saveDraft(getDraft());
                 markThemeSwitch();
                 closeSettings();
                 window.location.reload();

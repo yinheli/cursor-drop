@@ -28,7 +28,7 @@ import {
   type VirtualList,
 } from '../core/virtualList';
 import { escapeHtml } from '../core/text';
-import { readThemeDraft } from '../core/themeStorage';
+import { loadDraft, saveDraft } from '../core/themeStorage';
 import { getLanguage, setLanguage, ui, type Language } from '../i18n';
 
 import { Modal } from './Modal';
@@ -43,6 +43,7 @@ import { resolveThemeCopy } from './themeCopy';
 import { defaultHistoryMode, type ThemeRuntime } from './types';
 
 const STATS_HASH = '#stats';
+const DRAFT_SAVE_DELAY_MS = 200;
 
 const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
   'sound',
@@ -65,8 +66,9 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
 
   const [lang, setLangState] = useState<Language>(() => getLanguage());
   const [version, setVersion] = useState(0);
-  const [draft, setDraftState] = useState(() => readThemeDraft() ?? '');
+  const [draft, setDraftState] = useState(() => loadDraft());
   const draftRef = useRef(draft);
+  const draftSaveTimerRef = useRef(0);
   const draftRetryIdRef = useRef<string | null>(null);
   const [composerZoomed, setComposerZoomedState] = useState(false);
   const composerZoomedRef = useRef(false);
@@ -102,9 +104,29 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     });
   }
 
+  function cancelDraftSave(): void {
+    if (draftSaveTimerRef.current) {
+      window.clearTimeout(draftSaveTimerRef.current);
+      draftSaveTimerRef.current = 0;
+    }
+  }
+
+  function scheduleDraftSave(value: string): void {
+    cancelDraftSave();
+    if (!value) {
+      saveDraft('');
+      return;
+    }
+    draftSaveTimerRef.current = window.setTimeout(() => {
+      draftSaveTimerRef.current = 0;
+      saveDraft(draftRef.current);
+    }, DRAFT_SAVE_DELAY_MS);
+  }
+
   function setDraftValue(value: string): void {
     draftRef.current = value;
     setDraftState(value);
+    scheduleDraftSave(value);
   }
 
   function restoreDraftText(text: string | null | undefined, retryClientId?: string | null): void {
@@ -376,6 +398,24 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   useEffect(() => {
     applyThemeDocument(theme.meta, lang);
   }, [theme, lang]);
+
+  useEffect(() => {
+    const flushDraftSave = () => {
+      if (!draftSaveTimerRef.current) return;
+      cancelDraftSave();
+      saveDraft(draftRef.current);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushDraftSave();
+    };
+    window.addEventListener('pagehide', flushDraftSave);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushDraftSave);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      flushDraftSave();
+    };
+  }, []);
 
   useEffect(() => {
     const onRouteChange = () => syncStatsRoute();
