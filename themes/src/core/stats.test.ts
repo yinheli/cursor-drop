@@ -430,6 +430,29 @@ describe('stats ranges and heatmap', () => {
     expect(rich.longestChars).toBe(214);
   });
 
+  test('heat levels stay relative and readable for heavy usage days', () => {
+    const heavy = buildStatsSummary(
+      data({
+        ranges: [range(13, { messages: 960, chars: 96000, longestChars: 1268, topDevice: 'Phone' })],
+        hours: [
+          hour(localMs(2026, 11, 20, 10), 20, 2000),
+          hour(localMs(2026, 11, 21, 10), 60, 6000),
+          hour(localMs(2026, 11, 22, 10), 180, 18000),
+          hour(localMs(2026, 11, 23, 10), 700, 70000),
+        ],
+      }),
+      now,
+      13,
+    );
+    const cells = buildHeatRange(heavy, 13, now, 'zh').columns.flat();
+    const dayOf = (d: number) =>
+      cells.find((cell) => cell.date?.getDate() === d && cell.date?.getMonth() === 11);
+    expect(dayOf(20)?.level).toBe(1);
+    expect(dayOf(21)?.level).toBe(2);
+    expect(dayOf(22)?.level).toBe(3);
+    expect(dayOf(23)?.level).toBe(4);
+  });
+
   test('current streak only counts runs ending today or yesterday', () => {
     const stale = summaryFor([
       [2026, 11, 10],

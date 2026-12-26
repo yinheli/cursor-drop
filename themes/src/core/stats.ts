@@ -342,11 +342,26 @@ export function peakPersona(hour: number): 'nightOwl' | 'earlyBird' | 'morning' 
   return 'casual';
 }
 
-export function heatLevelFor(count: number): HeatLevel {
+export type HeatThresholds = readonly [number, number, number];
+
+function heatThresholdsFor(counts: Iterable<number>): HeatThresholds | null {
+  const sorted = Array.from(counts)
+    .filter((count) => count > 0)
+    .sort((a, b) => a - b);
+  if (!sorted.length) return null;
+  const at = (p: number) => sorted[Math.floor((sorted.length - 1) * p)];
+  return [at(0.25), at(0.5), at(0.75)];
+}
+
+export function heatLevelFor(
+  count: number,
+  thresholds: HeatThresholds | null = null,
+): HeatLevel {
   if (count <= 0) return 0;
-  if (count <= 3) return 1;
-  if (count <= 6) return 2;
-  if (count <= 10) return 3;
+  const cuts = thresholds ?? [3, 6, 10];
+  if (count <= cuts[0]) return 1;
+  if (count <= cuts[1]) return 2;
+  if (count <= cuts[2]) return 3;
   return 4;
 }
 
@@ -364,6 +379,7 @@ export function buildHeatRange(
   const today = startOfLocalDay(now);
   const todayKey = localDateKey(today);
   const start = rangeStartFor(now, weeks);
+  const thresholds = heatThresholdsFor(Array.from(summary.days.values(), (day) => day.count));
 
   const columns: HeatCell[][] = [];
   const monthLabels: HeatMonthLabel[] = [];
@@ -403,7 +419,7 @@ export function buildHeatRange(
         date,
         count,
         chars: day ? day.chars : 0,
-        level: heatLevelFor(count),
+        level: heatLevelFor(count, thresholds),
         isToday: key === todayKey,
         isFuture: false,
       });
