@@ -60,6 +60,7 @@ Real drop testing pastes into the foreground application — do not trigger it c
   - Built-in themes share code in `themes/src/`; each theme's layout and copy live in `themes/<id>/theme.tsx`. Both Chinese and English UI copy must stay in sync.
   - Website copy lives in `apps/site/src/i18n/messages.ts`; update both languages and keep `apps/site/src/content/theme-prompt.md`, the schema, and notes aligned.
   - Changes to `apps/site/`, `themes/`, or `schemas/` on `main` deploy the website via GitHub Pages.
+  - Google Analytics is injected only into production site builds when the `GA_MEASUREMENT_ID` GitHub Actions repository variable (`G-XXXXXXXXXX`) is set; local dev, preview, and builds without it stay analytics-free.
 - **Do not commit**: `local/`, local agent tooling (`.agents/`, `.claude/`, `.taste-skill/`), `target/`, `themes/.build/`, `apps/site/dist/`, `node_modules/`, keys/certificates, or logs/screenshots containing tokens, clipboard contents, or message text.
 - **Behavior and security**: participation is subject to the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md); do not open public issues for them.
 

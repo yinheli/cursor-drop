@@ -36,6 +36,8 @@ jobs:
       - name: Install site dependencies
         run: bun install --cwd apps/site --frozen-lockfile
       - name: Validate and build the official site
+        env:
+          VITE_GA_MEASUREMENT_ID: ${{ vars.GA_MEASUREMENT_ID }}
         run: |
           bun run --cwd apps/site check
           bun run --cwd apps/site build
