@@ -12,9 +12,9 @@ import {
   WHEEL_STEP_PX,
   ZOOM_DELTA_SCALE,
   clamp,
+  createTwoFingerGestureClassifier,
   decayVelocity,
   momentumFriction,
-  classifyTwoFingerGesture,
   flingVelocity,
   panPhaseForEpoch,
   scalePointerDelta,
@@ -142,15 +142,45 @@ describe('control input math', () => {
   });
 
   it('classifies two-finger gestures without letting pinch and pan fight', () => {
-    expect(classifyTwoFingerGesture(0, 0)).toBeNull();
-    expect(classifyTwoFingerGesture(3, 7)).toBeNull();
-    expect(classifyTwoFingerGesture(PINCH_START_PX, 2)).toBe('zoom');
-    expect(classifyTwoFingerGesture(2, PAN_START_PX)).toBe('pan');
-    expect(classifyTwoFingerGesture(PINCH_START_PX, PAN_START_PX)).toBe('zoom');
-    expect(classifyTwoFingerGesture(PAN_START_PX, PINCH_START_PX)).toBe('zoom');
-    expect(classifyTwoFingerGesture(4, 9)).toBe('pan');
-    expect(classifyTwoFingerGesture(Number.NaN, PAN_START_PX)).toBe('pan');
-    expect(classifyTwoFingerGesture(4, Number.NaN)).toBeNull();
+    const classifier = createTwoFingerGestureClassifier();
+    expect(classifier.update(0, 0)).toBeNull();
+    expect(classifier.hasPendingZoom()).toBe(false);
+    expect(classifier.update(3, 7)).toBeNull();
+    expect(classifier.update(PINCH_START_PX, 2)).toBeNull();
+    expect(classifier.hasPendingZoom()).toBe(true);
+    expect(classifier.update(14, 2)).toBe('zoom');
+    expect(classifier.hasPendingZoom()).toBe(false);
+    expect(classifier.update(2, PAN_START_PX)).toBe('pan');
+    const equal = createTwoFingerGestureClassifier();
+    expect(equal.update(PINCH_START_PX, PAN_START_PX)).toBeNull();
+    expect(equal.update(PINCH_START_PX, PAN_START_PX)).toBe('zoom');
+    const nan = createTwoFingerGestureClassifier();
+    expect(nan.update(4, Number.NaN)).toBeNull();
+    expect(nan.hasPendingZoom()).toBe(false);
+  });
+
+  it('does not let a transient single-pointer distance change steal a fast pan', () => {
+    const classifier = createTwoFingerGestureClassifier();
+    expect(classifier.update(12, 6)).toBeNull();
+    expect(classifier.hasPendingZoom()).toBe(true);
+    expect(classifier.update(0, 12)).toBe('pan');
+    expect(classifier.hasPendingZoom()).toBe(false);
+    expect(classifier.update(PINCH_START_PX, 0)).toBeNull();
+    expect(classifier.hasPendingZoom()).toBe(true);
+  });
+
+  it('confirms a real pinch across consecutive frames and resets when it fades', () => {
+    const classifier = createTwoFingerGestureClassifier();
+    expect(classifier.update(8, 2)).toBeNull();
+    expect(classifier.hasPendingZoom()).toBe(true);
+    expect(classifier.update(9, 2)).toBe('zoom');
+
+    const fading = createTwoFingerGestureClassifier();
+    expect(fading.update(8, 2)).toBeNull();
+    expect(fading.update(3, 3)).toBeNull();
+    expect(fading.hasPendingZoom()).toBe(false);
+    expect(fading.update(8, 2)).toBeNull();
+    expect(fading.hasPendingZoom()).toBe(true);
   });
 
   it('restarts the pan phase after a channel reconnect instead of sending change', () => {

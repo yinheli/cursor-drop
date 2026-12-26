@@ -64,15 +64,36 @@ export function scrollPixelsForPanDelta(dx: number, dy: number): { x: number; y:
 
 export type TwoFingerGesture = 'pan' | 'zoom' | null;
 
-export function classifyTwoFingerGesture(
-  pinchDelta: number,
-  panDelta: number,
-): TwoFingerGesture {
-  const pinch = Number.isFinite(pinchDelta) ? Math.abs(pinchDelta) : 0;
-  const pan = Number.isFinite(panDelta) ? Math.abs(panDelta) : 0;
-  if (pinch >= PINCH_START_PX && pinch >= pan) return 'zoom';
-  if (pan >= PAN_START_PX && pan > pinch) return 'pan';
-  return null;
+export interface TwoFingerGestureClassifier {
+  update(pinchDelta: number, panDelta: number): TwoFingerGesture;
+  hasPendingZoom(): boolean;
+}
+
+export function createTwoFingerGestureClassifier(): TwoFingerGestureClassifier {
+  let zoomPending = false;
+  return {
+    update(pinchDelta: number, panDelta: number): TwoFingerGesture {
+      const pinch = Number.isFinite(pinchDelta) ? Math.abs(pinchDelta) : 0;
+      const pan = Number.isFinite(panDelta) ? Math.abs(panDelta) : 0;
+      if (pan >= PAN_START_PX && pan > pinch) {
+        zoomPending = false;
+        return 'pan';
+      }
+      if (pinch >= PINCH_START_PX && pinch >= pan) {
+        if (zoomPending) {
+          zoomPending = false;
+          return 'zoom';
+        }
+        zoomPending = true;
+        return null;
+      }
+      zoomPending = false;
+      return null;
+    },
+    hasPendingZoom() {
+      return zoomPending;
+    },
+  };
 }
 
 export function panPhaseForEpoch(

@@ -3,7 +3,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import type { InputChannel, InputChannelState, SelectionAction } from '../core/client';
 import {
   clamp,
-  classifyTwoFingerGesture,
+  createTwoFingerGestureClassifier,
   decayVelocity,
   flingVelocity,
   panPhaseForEpoch,
@@ -506,7 +506,16 @@ export function ControlPanel({ active }: { active: boolean }) {
     let panPendingY = 0;
     let panFrame = 0;
     let lastPanSend = 0;
+    let twoFingerFrame = 0;
+    let twoFingerClassifier = createTwoFingerGestureClassifier();
     let longPressTimer = 0;
+
+    const cancelTwoFingerFrame = () => {
+      if (twoFingerFrame) {
+        window.cancelAnimationFrame(twoFingerFrame);
+        twoFingerFrame = 0;
+      }
+    };
 
     const clearLongPress = () => {
       if (longPressTimer) {
@@ -594,6 +603,28 @@ export function ControlPanel({ active }: { active: boolean }) {
       channelRef.current?.sendZoom(0, 'end');
     };
 
+    const startPadZoom = (gesture: PadGesture, distance: number): void => {
+      gesture.pinchAttempt = true;
+      gesture.zoomed = true;
+      setPadZoomVisual(gesture, distance);
+      const channel = channelRef.current;
+      if (!channel || channel.getState().status !== 'ready' || distance <= 0) return;
+      const base =
+        gesture.pinchLastDistance > 0
+          ? gesture.pinchLastDistance
+          : gesture.pinchStartDistance;
+      const delta = zoomDeltaForPinch(base, distance);
+      if (delta === 0) return;
+      if (channel.sendZoom(delta, 'begin')) {
+        gesture.zooming = true;
+        gesture.pinchLastDistance = distance;
+        gesture.zoomEpoch = channelEpochRef.current;
+        clearLongPress();
+        pad.classList.remove('is-arming');
+        haptic();
+      }
+    };
+
     const flushPan = (gesture: PadGesture): void => {
       if (panFrame) {
         window.cancelAnimationFrame(panFrame);
@@ -634,6 +665,69 @@ export function ControlPanel({ active }: { active: boolean }) {
         panFrame = 0;
         if (padGesture && padGesture.panning) flushPan(padGesture);
       });
+    };
+
+    const startPadPan = (gesture: PadGesture, centroid: { x: number; y: number }): void => {
+      const now = performance.now();
+      gesture.panning = true;
+      gesture.zoomed = true;
+      gesture.panLastX = centroid.x;
+      gesture.panLastY = centroid.y;
+      gesture.panOffsetX = centroid.x - gesture.panStartX;
+      gesture.panOffsetY = centroid.y - gesture.panStartY;
+      gesture.panSamples = [
+        { t: now, x: 0, y: 0 },
+        { t: now, x: gesture.panOffsetX, y: gesture.panOffsetY },
+      ];
+      panPendingX = 0;
+      panPendingY = 0;
+      lastPanSend = 0;
+      const scaled = scrollPixelsForPanDelta(gesture.panOffsetX, gesture.panOffsetY);
+      panPendingX += scaled.x;
+      panPendingY += scaled.y;
+      pad.classList.add('is-panning');
+      setPadPanVisual(gesture);
+      queuePanFlush(gesture);
+      haptic();
+    };
+
+    const evaluateTwoFinger = () => {
+      twoFingerFrame = 0;
+      const gesture = padGesture;
+      if (!gesture || padPointers.size !== 2 || gesture.pointers !== 2) return;
+      if (gesture.continuing || selectionLockedRef.current || gesture.dragging) return;
+      if (gesture.panning || gesture.zooming || gesture.pinchAttempt) return;
+      const distance = twoPointerDistance(padPointers);
+      const centroid = twoPointerCentroid(padPointers);
+      if (distance === null || centroid === null || distance <= 0) return;
+      if (gesture.pinchStartDistance <= 0) {
+        gesture.pinchStartDistance = distance;
+        gesture.pinchLastDistance = distance;
+        return;
+      }
+      const pinchDelta = Math.abs(distance - gesture.pinchStartDistance);
+      const panDelta = Math.hypot(
+        centroid.x - gesture.panStartX,
+        centroid.y - gesture.panStartY,
+      );
+      const mode = twoFingerClassifier.update(pinchDelta, panDelta);
+      if (mode === 'pan') {
+        startPadPan(gesture, centroid);
+        return;
+      }
+      if (mode === 'zoom') {
+        startPadZoom(gesture, distance);
+        return;
+      }
+      if (twoFingerClassifier.hasPendingZoom()) {
+        gesture.zoomed = true;
+        twoFingerFrame = window.requestAnimationFrame(evaluateTwoFinger);
+      }
+    };
+
+    const scheduleTwoFingerEvaluation = () => {
+      if (twoFingerFrame) return;
+      twoFingerFrame = window.requestAnimationFrame(evaluateTwoFinger);
     };
 
     const endPadPan = (gesture: PadGesture | null, allowMomentum: boolean): void => {
@@ -719,6 +813,8 @@ export function ControlPanel({ active }: { active: boolean }) {
         pendingY = 0;
         panPendingX = 0;
         panPendingY = 0;
+        cancelTwoFingerFrame();
+        twoFingerClassifier = createTwoFingerGestureClassifier();
         if (padFrame) {
           window.cancelAnimationFrame(padFrame);
           padFrame = 0;
@@ -747,6 +843,7 @@ export function ControlPanel({ active }: { active: boolean }) {
         disarmLongPress();
         padGesture.pointers = Math.max(padGesture.pointers, padPointers.size);
         if (padGesture.pointers > 2) {
+          cancelTwoFingerFrame();
           endPadZoom(padGesture);
           endPadPan(padGesture, false);
         }
@@ -757,6 +854,8 @@ export function ControlPanel({ active }: { active: boolean }) {
           !selectionLockedRef.current &&
           !padGesture.dragging
         ) {
+          cancelTwoFingerFrame();
+          twoFingerClassifier = createTwoFingerGestureClassifier();
           const distance = twoPointerDistance(padPointers);
           if (distance !== null) {
             padGesture.pinchStartDistance = distance;
@@ -864,60 +963,10 @@ export function ControlPanel({ active }: { active: boolean }) {
         }
         if (distance <= 0) return;
         if (!padGesture.pinchAttempt) {
-          const pinchDelta = Math.abs(distance - padGesture.pinchStartDistance);
-          const panDelta = Math.hypot(
-            centroid.x - padGesture.panStartX,
-            centroid.y - padGesture.panStartY,
-          );
-          const mode = classifyTwoFingerGesture(pinchDelta, panDelta);
-          if (mode === null) return;
-          if (mode === 'pan') {
-            const now = performance.now();
-            padGesture.panning = true;
-            padGesture.zoomed = true;
-            padGesture.panLastX = centroid.x;
-            padGesture.panLastY = centroid.y;
-            padGesture.panOffsetX = centroid.x - padGesture.panStartX;
-            padGesture.panOffsetY = centroid.y - padGesture.panStartY;
-            padGesture.panSamples = [
-              { t: now, x: 0, y: 0 },
-              { t: now, x: padGesture.panOffsetX, y: padGesture.panOffsetY },
-            ];
-            panPendingX = 0;
-            panPendingY = 0;
-            lastPanSend = 0;
-            const scaled = scrollPixelsForPanDelta(
-              padGesture.panOffsetX,
-              padGesture.panOffsetY,
-            );
-            panPendingX += scaled.x;
-            panPendingY += scaled.y;
-            pad.classList.add('is-panning');
-            setPadPanVisual(padGesture);
-            queuePanFlush(padGesture);
-            haptic();
-            return;
-          }
-          padGesture.pinchAttempt = true;
-          padGesture.zoomed = true;
+          scheduleTwoFingerEvaluation();
+          return;
         }
-        setPadZoomVisual(padGesture, distance);
-        const channel = channelRef.current;
-        if (!channel || channel.getState().status !== 'ready') return;
-        const base =
-          padGesture.pinchLastDistance > 0
-            ? padGesture.pinchLastDistance
-            : padGesture.pinchStartDistance;
-        const delta = zoomDeltaForPinch(base, distance);
-        if (delta === 0) return;
-        if (channel.sendZoom(delta, 'begin')) {
-          padGesture.zooming = true;
-          padGesture.pinchLastDistance = distance;
-          padGesture.zoomEpoch = channelEpochRef.current;
-          clearLongPress();
-          pad.classList.remove('is-arming');
-          haptic();
-        }
+        startPadZoom(padGesture, distance);
         return;
       }
       if (padPointers.size !== 1 || padGesture.pointers !== 1) return;
@@ -974,6 +1023,7 @@ export function ControlPanel({ active }: { active: boolean }) {
         if (padGesture) padGesture.invalid = true;
         padPointers.clear();
       }
+      if (padPointers.size < 2) cancelTwoFingerFrame();
       if (padGesture?.panning && padPointers.size < 2) {
         endPadPan(padGesture, true);
       }
@@ -987,6 +1037,7 @@ export function ControlPanel({ active }: { active: boolean }) {
         endPadZoom(gesture);
       }
       padGesture = null;
+      cancelTwoFingerFrame();
       clearLongPress();
       pad.classList.remove('is-active', 'is-arming', 'is-panning');
       setPadVisual(0, 0);
@@ -1049,6 +1100,7 @@ export function ControlPanel({ active }: { active: boolean }) {
     const releaseActiveOnHide = () => {
       const wasZooming = Boolean(padGesture?.zooming || padGesture?.pinchAttempt);
       const wasPanning = Boolean(padGesture?.panning);
+      cancelTwoFingerFrame();
       endPadPan(padGesture, false);
       endPadZoom(padGesture);
       if (wasZooming || wasPanning) setPadVisual(0, 0);
@@ -1065,6 +1117,7 @@ export function ControlPanel({ active }: { active: boolean }) {
 
     return () => {
       clearLongPress();
+      cancelTwoFingerFrame();
       endPadPan(padGesture, false);
       endPadZoom(padGesture);
       if (selectionLockedRef.current) {
