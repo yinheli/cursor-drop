@@ -53,6 +53,11 @@ import type {
 } from './clientTypes';
 import { openInputChannel as createInputChannel } from './inputChannel';
 import {
+  LATENCY_SAMPLE_COUNT,
+  runWebSocketLatencyProbe,
+  type LatencyProbeResult,
+} from './latencyTest';
+import {
   mergeInitialHistory,
   mergeOlderHistory,
   normalizeMessage,
@@ -891,6 +896,66 @@ export function createClient(options: ClientOptions): Client {
     });
   }
 
+  // Latency probes for the settings dialog: only established data round-trips are timed.
+  function pingNow(): number {
+    return typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+
+  async function testHttpLatency(
+    onProgress?: (completed: number, total: number) => void,
+  ): Promise<LatencyProbeResult> {
+    if (state.phase !== 'authorized' || !deviceToken) {
+      return { ok: false, reason: 'unauthorized' };
+    }
+    const epoch = authEpoch;
+    const request = () => api('/api/ping', { auth: true, timeout: 5000 });
+    const classify = (res: Awaited<ReturnType<typeof request>>): LatencyProbeResult | null => {
+      if (epoch !== authEpoch) return { ok: false, reason: 'unauthorized' };
+      if (res.networkError) return { ok: false, reason: 'network' };
+      if (res.status === 401) {
+        handleUnauthorized(null, 'latency');
+        return { ok: false, reason: 'unauthorized' };
+      }
+      if (res.status !== 200 || !res.json || res.json.ok !== true) {
+        return { ok: false, reason: 'server' };
+      }
+      return null;
+    };
+    const warmupFailure = classify(await request());
+    if (warmupFailure) return warmupFailure;
+    const samples: number[] = [];
+    for (let index = 0; index < LATENCY_SAMPLE_COUNT; index++) {
+      const started = pingNow();
+      const res = await request();
+      const elapsed = pingNow() - started;
+      const failure = classify(res);
+      if (failure) return failure;
+      samples.push(Number.isFinite(elapsed) && elapsed > 0 ? elapsed : 0);
+      onProgress?.(index + 1, LATENCY_SAMPLE_COUNT);
+    }
+    return { ok: true, samples };
+  }
+
+  async function testWebSocketLatency(
+    onProgress?: (completed: number, total: number) => void,
+  ): Promise<LatencyProbeResult> {
+    if (state.phase !== 'authorized' || !deviceToken) {
+      return { ok: false, reason: 'unauthorized' };
+    }
+    const epoch = authEpoch;
+    const result = await runWebSocketLatencyProbe({
+      url: 'wss://' + window.location.host + '/api/input',
+      token: deviceToken,
+      samples: LATENCY_SAMPLE_COUNT,
+      onProgress,
+    });
+    if (epoch !== authEpoch) return { ok: false, reason: 'unauthorized' };
+    if (!result.ok && result.reason === 'unauthorized') {
+      handleUnauthorized(null, 'latency');
+    }
+    return result;
+  }
+
   // Theme list and switching.
   function loadThemes(): Promise<ThemeListResult> {
     if (state.phase !== 'authorized' || !deviceToken) {
@@ -1027,6 +1092,8 @@ export function createClient(options: ClientOptions): Client {
     loadMore,
     deleteMessage,
     getStats,
+    testHttpLatency,
+    testWebSocketLatency,
     loadThemes,
     selectTheme,
     setSound,

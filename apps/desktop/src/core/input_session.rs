@@ -504,6 +504,12 @@ async fn input_session(
                 }
 
                 let action = match input::parse_client_message(text.as_str()) {
+                    Ok(input::ClientInput::Ping { id }) => {
+                        if !send_ws_text(&mut socket, input::pong_json(id)).await {
+                            break;
+                        }
+                        continue;
+                    }
                     Ok(input::ClientInput::Move { dx, dy }) => InputAction::Move { dx, dy },
                     Ok(input::ClientInput::ScrollSteps { steps }) => {
                         InputAction::ScrollSteps { steps }

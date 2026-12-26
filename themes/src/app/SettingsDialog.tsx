@@ -4,6 +4,7 @@ import type { WheelSide } from '../core/client';
 import { markThemeSwitch, saveDraft } from '../core/themeStorage';
 import type { Language } from '../i18n';
 
+import { LatencyTestSection } from './LatencyTestSection';
 import { Modal } from './Modal';
 import { themeName, useApp } from './context';
 import { BUILTIN_THEMES, isBuiltinThemeId } from './themeRegistry';
@@ -353,6 +354,8 @@ function SettingsPanel() {
           </p>
           <p className="modal-foot">{t.themeDialog.foot}</p>
         </section>
+
+        <LatencyTestSection />
       </div>
   );
 }

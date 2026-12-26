@@ -798,3 +798,28 @@ fn input_websocket_close_sends_tls_close_notify() {
         "expected clean TLS close_notify EOF, got {read:?}"
     );
 }
+
+#[test]
+fn input_websocket_ping_echoes_without_actions_or_history() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let token = pair_and_approve(&env, "device-input-ping", "Ping Phone");
+    let mut client = ws_authenticated(env.port, &token);
+
+    client.send_text(r#"{"type":"ping","id":7}"#);
+    let pong = client.next_json().expect("expected pong frame");
+    assert_eq!(pong, json!({"type": "pong", "id": 7}));
+
+    client.send_text(r#"{"type":"ping","id":1000001}"#);
+    let error = client.next_json().expect("expected invalid_request frame");
+    assert_eq!(error["type"], "error");
+    assert_eq!(error["code"], "invalid_request");
+    assert!(client.next_json().is_none());
+
+    assert_eq!(env.actions.calls.load(Ordering::SeqCst), 0);
+    assert!(env.actions.mouse_moves.lock().unwrap().is_empty());
+    assert!(env.actions.scrolls.lock().unwrap().is_empty());
+    assert!(env.actions.key_chords.lock().unwrap().is_empty());
+    let history = get_messages(env.port, &token, "/api/messages?limit=30");
+    assert_eq!(history.json()["messages"].as_array().unwrap().len(), 0);
+}

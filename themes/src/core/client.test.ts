@@ -566,3 +566,38 @@ describe('client sending and history', () => {
     expect(deleteCall.init.method).toBe('DELETE');
   });
 });
+
+describe('client latency test', () => {
+  it('warms up the HTTP connection and returns fifty measured data round trips', async () => {
+    const { client } = await bootAuthorized();
+    const before = fetchMock.calls.length;
+    for (let i = 0; i < 51; i++) {
+      fetchMock.enqueue(200, { ok: true, serverTimeMs: 1700000000000 + i });
+    }
+    const progress: number[] = [];
+    const result = await client.testHttpLatency((completed) => progress.push(completed));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.samples).toHaveLength(50);
+    expect(progress).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    for (const sample of result.samples) {
+      expect(Number.isFinite(sample)).toBe(true);
+      expect(sample).toBeGreaterThanOrEqual(0);
+    }
+    const calls = fetchMock.calls.slice(before);
+    expect(calls).toHaveLength(51);
+    expect(calls.every((call) => call.path === '/api/ping')).toBe(true);
+    expect(calls.every((call) => authOf(call) === 'Bearer dt_existing')).toBe(true);
+  });
+
+  it('reports HTTP latency failures honestly and clears auth on 401', async () => {
+    const { client } = await bootAuthorized();
+    fetchMock.enqueueNetworkError();
+    expect(await client.testHttpLatency()).toEqual({ ok: false, reason: 'network' });
+
+    fetchMock.enqueue(401, { error: { code: 'unauthorized' } });
+    expect(await client.testHttpLatency()).toEqual({ ok: false, reason: 'unauthorized' });
+    expect(client.getState().phase).toBe('gate');
+    expect(storage.getItem('cursordrop.deviceToken')).toBeNull();
+  });
+});

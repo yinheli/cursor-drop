@@ -38,6 +38,7 @@ pub(crate) const MOMENTUM_MIN_VELOCITY: f64 = 70.0;
 pub(crate) const MOMENTUM_STOP_VELOCITY: f64 = 44.0;
 pub(crate) const MOMENTUM_MAX_VELOCITY: f64 = 5000.0;
 const MAX_TOKEN_BYTES: usize = 512;
+pub(crate) const MAX_PING_ID: i64 = 1_000_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MouseButton {
@@ -102,6 +103,9 @@ pub(crate) struct ScrollDelta {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum ClientInput {
     Auth(String),
+    Ping {
+        id: i64,
+    },
     Move {
         dx: i32,
         dy: i32,
@@ -175,6 +179,7 @@ pub(crate) fn parse_client_message(text: &str) -> Result<ClientInput, &'static s
     };
     match kind.as_str() {
         "auth" => parse_auth(&map),
+        "ping" => parse_ping(&map),
         "move" => parse_move(&map),
         "scroll" => parse_scroll(&map),
         "scroll_stop" => {
@@ -189,7 +194,9 @@ pub(crate) fn parse_client_message(text: &str) -> Result<ClientInput, &'static s
         "click" => parse_click(&map),
         "drag" => parse_drag(&map),
         "selection" => parse_selection(&map),
-        _ => Err("type must be auth, move, scroll, scroll_stop, zoom, click, drag or selection"),
+        _ => Err(
+            "type must be auth, ping, move, scroll, scroll_stop, zoom, click, drag or selection",
+        ),
     }
 }
 
@@ -218,6 +225,19 @@ fn parse_auth(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
         return Err("token must be a non-empty token without control characters");
     }
     Ok(ClientInput::Auth(token.to_string()))
+}
+
+fn parse_ping(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
+    reject_unknown_fields(
+        map,
+        &["type", "id"],
+        "unknown field; only type and id are accepted for ping",
+    )?;
+    let id = integer_field(map, "id", "id must be an integer")?;
+    if !(0..=MAX_PING_ID).contains(&id) {
+        return Err("id must be between 0 and 1000000");
+    }
+    Ok(ClientInput::Ping { id })
 }
 
 fn parse_move(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
@@ -447,6 +467,14 @@ pub(crate) fn ready_json() -> String {
 
 pub(crate) fn ok_json() -> &'static str {
     r#"{"type":"ok"}"#
+}
+
+pub(crate) fn pong_json(id: i64) -> String {
+    json!({
+        "type": "pong",
+        "id": id,
+    })
+    .to_string()
 }
 
 pub(crate) fn error_json(code: &str, error: &str, detail: Option<&str>) -> String {
@@ -1350,6 +1378,10 @@ mod tests {
             Ok(ClientInput::Auth("dt_abc".into()))
         );
         assert_eq!(
+            parse_client_message(r#"{"type":"ping","id":7}"#),
+            Ok(ClientInput::Ping { id: 7 })
+        );
+        assert_eq!(
             parse_client_message(r#"{"type":"move","dx":-12,"dy":34}"#),
             Ok(ClientInput::Move { dx: -12, dy: 34 })
         );
@@ -1892,6 +1924,11 @@ mod tests {
             "[]",
             "null",
             r#"{"type":"ping"}"#,
+            r#"{"type":"ping","id":-1}"#,
+            r#"{"type":"ping","id":1000001}"#,
+            r#"{"type":"ping","id":1.5}"#,
+            r#"{"type":"ping","id":"1"}"#,
+            r#"{"type":"ping","id":1,"extra":true}"#,
             r#"{"type":1}"#,
             r#"{"type":"auth"}"#,
             r#"{"type":"auth","token":""}"#,

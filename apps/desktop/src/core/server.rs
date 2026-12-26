@@ -316,6 +316,7 @@ fn build_router(inner: Arc<Inner>) -> Router {
         .route("/api/messages", get(list_messages).post(send_message))
         .route("/api/messages/{id}", delete(delete_message))
         .route("/api/stats", get(stats_handler))
+        .route("/api/ping", get(ping_handler))
         .route("/api/keys", post(send_key_chord))
         .route("/api/input", get(input_session::input_socket))
         .route("/api/themes", get(list_themes))
@@ -514,6 +515,17 @@ async fn pair_status(State(inner): State<Arc<Inner>>, uri: Uri) -> Response {
     };
 
     (StatusCode::OK, Json(body)).into_response()
+}
+
+async fn ping_handler(State(inner): State<Arc<Inner>>, headers: HeaderMap) -> Response {
+    if let Err(response) = authorize_api_device(&inner, &headers) {
+        return response;
+    }
+    (
+        StatusCode::OK,
+        Json(json!({ "ok": true, "serverTimeMs": config::now_epoch_ms() })),
+    )
+        .into_response()
 }
 
 async fn session_handler(State(inner): State<Arc<Inner>>, headers: HeaderMap) -> Response {

@@ -22,7 +22,7 @@ Cursor Drop turns a phone browser into a pocket input device for a computer. The
 
 It is built for late-night writing where speaking aloud would wake someone, typing in the dark is slow, and a desk Mac mini has no microphone. Your phone is already within reach, and its input method already handles dictation and tidying; Cursor Drop only handles the last small step — delivering the tidied text to your computer's focused cursor over the local network.
 
-It is not a remote desktop: it does not mirror the screen or switch windows. All five built-in themes include the optional Control tab, which can move the pointer, scroll with momentum, pinch-zoom, left/right click, hold the left button to drag-select text or regions, and synthesize copy/cancel/paste shortcuts (clipboard contents stay on the computer); a gear button opens Settings for language, wheel side (left by default or right for right-handed use), sound, and theme. It is useful when standing beside the computer or a big screen, operating with one hand without sitting back down at the keyboard, or scrolling/selecting output after sending a prompt to a terminal Agent. Otherwise Cursor Drop only delivers text to the focused cursor. It is not a cloud clipboard: there is no account, cloud dependency, public relay, or telemetry. Messages and history stay on this computer.
+It is not a remote desktop: it does not mirror the screen or switch windows. All five built-in themes include the optional Control tab, which can move the pointer, scroll with momentum, pinch-zoom, left/right click, hold the left button to drag-select text or regions, and synthesize copy/cancel/paste shortcuts (clipboard contents stay on the computer); a gear button opens Settings for language, wheel side (left by default or right for right-handed use), sound, theme, and a latency test. It is useful when standing beside the computer or a big screen, operating with one hand without sitting back down at the keyboard, or scrolling/selecting output after sending a prompt to a terminal Agent. Otherwise Cursor Drop only delivers text to the focused cursor. It is not a cloud clipboard: there is no account, cloud dependency, public relay, or telemetry. Messages and history stay on this computer.
 
 ## Core capabilities
 
@@ -54,7 +54,7 @@ Built-in themes share pairing, API, history, sending, sound, theme switching, se
 - **Courier (速递)**: A saturated dispatch ticket: every send, stamp, and return feels like a proper errand.
 - **Type Deck (落字台)**: Warm gray deck, dark readout, signal-orange send key, and paper-strip receipts.
 
-All five themes support Simplified Chinese and English: header language toggle and gear Settings button (full language selector, control wheel side, sound, theme), input/send buttons, history items/states/actions, relative time and dates, errors/notifications, aria-labels/titles, page title, and `<html lang>`.
+All five themes support Simplified Chinese and English: header language toggle and gear Settings button (full language selector, control wheel side, sound, theme, latency test), input/send buttons, history items/states/actions, relative time and dates, errors/notifications, aria-labels/titles, page title, and `<html lang>`.
 
 ## Custom themes and AI prompt
 

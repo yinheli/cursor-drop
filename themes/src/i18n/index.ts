@@ -348,6 +348,19 @@ export interface UiMessages {
     groupAria: string;
     quickSwitch: string;
   };
+  latencyTest: {
+    title: string;
+    start: string;
+    running: string;
+    retest: string;
+    http: string;
+    websocket: string;
+    average: string;
+    best: string;
+    worst: string;
+    stdDev: string;
+    error(reason: string): string;
+  };
   control: {
     tabsAria: string;
     historyTab: string;
@@ -578,6 +591,25 @@ export const ui: Record<Language, UiMessages> = {
       hint: '保存在这台设备上',
       groupAria: '界面语言',
       quickSwitch: '切换到英文',
+    },
+    latencyTest: {
+      title: '延迟测试',
+      start: '开始测试',
+      running: '正在测试…',
+      retest: '重新测试',
+      http: '请求通道',
+      websocket: '控制通道',
+      average: '平均',
+      best: '最好',
+      worst: '最坏',
+      stdDev: '标准差',
+      error: (reason) => {
+        if (reason === 'unauthorized') return '授权已失效，请重新配对后再试';
+        if (reason === 'network') return '连接中断，请确认手机和电脑在同一 Wi-Fi';
+        if (reason === 'timeout') return '等待电脑响应超时，请重试';
+        if (reason === 'server') return '电脑返回了异常响应，请重试';
+        return '测速失败，请重试';
+      },
     },
     control: {
       tabsAria: '历史消息与控制',
@@ -815,6 +847,25 @@ export const ui: Record<Language, UiMessages> = {
       hint: 'Saved on this device',
       groupAria: 'Interface language',
       quickSwitch: 'Switch to Chinese',
+    },
+    latencyTest: {
+      title: 'Latency test',
+      start: 'Start test',
+      running: 'Testing…',
+      retest: 'Retest',
+      http: 'Request channel',
+      websocket: 'Control channel',
+      average: 'Average',
+      best: 'Best',
+      worst: 'Worst',
+      stdDev: 'Std dev',
+      error: (reason) => {
+        if (reason === 'unauthorized') return 'Authorization expired. Pair again and retry.';
+        if (reason === 'network') return 'Connection lost. Check that the phone and computer share the same Wi-Fi.';
+        if (reason === 'timeout') return 'Timed out waiting for the computer. Please try again.';
+        if (reason === 'server') return 'The computer returned an unexpected response. Please try again.';
+        return 'Latency test failed. Please try again.';
+      },
     },
     control: {
       tabsAria: 'History and control',

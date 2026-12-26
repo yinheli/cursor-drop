@@ -1,4 +1,5 @@
 import type { ZoomPhase } from './controlInput';
+import type { LatencyProbeResult } from './latencyTest';
 import type { SoundKind, SoundProfile, SoundSettings } from './sounds';
 
 export type { ZoomPhase } from './controlInput';
@@ -234,6 +235,12 @@ export interface Client {
   loadMore(): Promise<void>;
   deleteMessage(id: string): Promise<DeleteMessageResult>;
   getStats(): Promise<StatsResult>;
+  testHttpLatency(
+    onProgress?: (completed: number, total: number) => void,
+  ): Promise<LatencyProbeResult>;
+  testWebSocketLatency(
+    onProgress?: (completed: number, total: number) => void,
+  ): Promise<LatencyProbeResult>;
   loadThemes(): Promise<ThemeListResult>;
   selectTheme(themeId: string): Promise<SelectThemeResult>;
   setSound(patch: Partial<SoundSettings>): SoundSettings;

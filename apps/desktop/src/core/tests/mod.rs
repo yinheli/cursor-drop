@@ -2,6 +2,7 @@ mod input_ws;
 mod keys;
 mod messages;
 mod pairing;
+mod ping;
 mod service;
 mod stats;
 mod themes;
