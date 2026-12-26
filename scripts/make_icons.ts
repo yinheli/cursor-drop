@@ -6,6 +6,8 @@
  *   assets/icon.png (1024), assets/icons/icon_<size>.png
  *   assets/icon.icns (when `iconutil` is available on macOS)
  *   assets/icon.ico
+ *   apps/site/public/{apple-touch-icon,favicon-32,icon-192,icon-512}.png,
+ *     favicon.ico (full-bleed opaque tiles so iOS/Android mask them themselves)
  *
  * The mark is the shared Cursor Drop "landed cursor": a text insertion beam in
  * warm paper with a signal-green dot at its baseline, on a deep ink rounded tile.
@@ -21,6 +23,7 @@ import { deflateSync } from 'node:zlib';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ASSETS = path.join(ROOT, 'assets');
 const ICONS = path.join(ASSETS, 'icons');
+const SITE_PUBLIC = path.join(ROOT, 'apps/site/public');
 
 const PAPER = [0xf6, 0xf3, 0xea] as const;
 const MINT = [0xb8, 0xf5, 0x6a] as const;
@@ -106,15 +109,16 @@ function dotAlpha(px: number, py: number, ox: number, oy: number, scale: number)
   return smooth((Math.hypot(ux - DOT_X, uy - DOT_Y) - DOT_R) * scale);
 }
 
-function render(size: number): Uint8Array {
+function render(size: number, bleed = false): Uint8Array {
   const supersample = size >= 512 ? 1 : 2;
   const inv = 1 / (supersample * supersample);
 
-  const margin = size * 0.085;
+  const margin = bleed ? 0 : size * 0.085;
   const tile = size - margin * 2;
-  const radius = tile * 0.225;
+  const radius = bleed ? 0 : tile * 0.225;
   // The 32-unit mark occupies the central 80% of the tile, matching the site header.
-  const markSpan = tile * 0.8;
+  // Full-bleed icons keep the same mark scale on an unmasked square canvas.
+  const markSpan = bleed ? size * (1 - 2 * 0.085) * 0.8 : tile * 0.8;
   const markScale = markSpan / 32;
   const ox = margin + (tile - markSpan) / 2;
   const oy = margin + (tile - markSpan) / 2;
@@ -270,6 +274,22 @@ function main(): number {
 
   const ico = icoBytes([16, 32, 48, 64, 128, 256].map((s) => [s, rendered.get(s)!]));
   fs.writeFileSync(path.join(ASSETS, 'icon.ico'), ico);
+
+  const siteIcons: Array<[string, number]> = [
+    ['apple-touch-icon.png', 180],
+    ['favicon-32.png', 32],
+    ['icon-192.png', 192],
+    ['icon-512.png', 512],
+  ];
+  for (const [name, size] of siteIcons) {
+    fs.writeFileSync(path.join(SITE_PUBLIC, name), pngBytes(size, render(size, true)));
+    console.log(`rendered site ${name} (${size}x${size})`);
+  }
+  const siteIco = icoBytes(
+    [16, 32, 48].map((size) => [size, pngBytes(size, render(size, true))]),
+  );
+  fs.writeFileSync(path.join(SITE_PUBLIC, 'favicon.ico'), siteIco);
+  console.log('rendered site favicon.ico (16/32/48)');
 
   const iconset = path.join(ASSETS, 'icon.iconset');
   fs.rmSync(iconset, { recursive: true, force: true });

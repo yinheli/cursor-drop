@@ -40,7 +40,10 @@ function injectPage(
   html = html.replace('<div id="root">', '<div id="root" data-prerendered="true">');
   if (lang === 'en') {
     html = html.replace(/(src|href)="\.\/(assets\/[^"]+)"/g, '$1="../$2"');
-    html = html.replace(/(src|href)="\.\/(apple-touch-icon\.png)"/g, '$1="../$2"');
+    html = html.replace(
+      /(src|href)="\.\/(apple-touch-icon\.png|favicon-32\.png|favicon\.ico|icon-192\.png|icon-512\.png|site\.webmanifest)"/g,
+      '$1="../$2"',
+    );
   }
   return html;
 }
