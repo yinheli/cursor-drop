@@ -259,6 +259,12 @@ export interface UiMessages {
     zoomIn: string;
     zoomOut: string;
   };
+  target: {
+    aria: string;
+    openAria: string;
+    closeAria: string;
+    unknown: string;
+  };
   quickbar: {
     toolbarAria: string;
     edit: string;
@@ -524,6 +530,12 @@ export const ui: Record<Language, UiMessages> = {
       zoomGroupAria: '编辑区大小',
       zoomIn: '放大编辑',
       zoomOut: '收起编辑',
+    },
+    target: {
+      aria: '发送目标',
+      openAria: '展开目标详情',
+      closeAria: '收起目标详情',
+      unknown: '目标未知',
     },
     quickbar: {
       toolbarAria: '快捷条：按键会直接发到电脑，模板会填入输入框',
@@ -812,6 +824,12 @@ export const ui: Record<Language, UiMessages> = {
       zoomGroupAria: 'Editor size',
       zoomIn: 'Expand editor',
       zoomOut: 'Collapse editor',
+    },
+    target: {
+      aria: 'Send target',
+      openAria: 'Show target details',
+      closeAria: 'Hide target details',
+      unknown: 'Target unknown',
     },
     quickbar: {
       toolbarAria: 'Quick bar: keys go straight to the computer, templates fill the input',

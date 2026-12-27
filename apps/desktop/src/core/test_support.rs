@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::core::action::{ActionError, ActionFailure};
 use crate::core::actuator::DesktopActions;
+use crate::core::focus::{RawSnapshot, TargetPublisher, TargetWatchHandle, TargetWatcher};
 use crate::core::input::{MouseButton, ScrollDelta, ScrollPhase, ZoomPhase};
 use crate::core::keys::KeyChord;
 use crate::core::paste::PasteSuffix;
@@ -313,6 +314,62 @@ impl Autostart for FakeAutostart {
     }
 }
 
+pub(crate) struct FakeTargetWatcher {
+    current: Mutex<RawSnapshot>,
+    publisher: Mutex<Option<TargetPublisher>>,
+    pub(crate) starts: AtomicUsize,
+    pub(crate) reads: AtomicUsize,
+    stops: Arc<AtomicUsize>,
+}
+
+impl FakeTargetWatcher {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            current: Mutex::new(RawSnapshot::Unknown),
+            publisher: Mutex::new(None),
+            starts: AtomicUsize::new(0),
+            reads: AtomicUsize::new(0),
+            stops: Arc::new(AtomicUsize::new(0)),
+        })
+    }
+
+    pub(crate) fn emit(&self, raw: RawSnapshot) {
+        *self.current.lock().unwrap() = raw.clone();
+        if let Some(publish) = self.publisher.lock().unwrap().clone() {
+            publish(raw);
+        }
+    }
+
+    pub(crate) fn stops(&self) -> usize {
+        self.stops.load(Ordering::SeqCst)
+    }
+}
+
+struct FakeTargetHandle {
+    stops: Arc<AtomicUsize>,
+}
+
+impl TargetWatchHandle for FakeTargetHandle {
+    fn stop(self: Box<Self>) {
+        self.stops.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+impl TargetWatcher for FakeTargetWatcher {
+    fn read(&self) -> RawSnapshot {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.current.lock().unwrap().clone()
+    }
+
+    fn watch(&self, publish: TargetPublisher) -> Box<dyn TargetWatchHandle> {
+        self.starts.fetch_add(1, Ordering::SeqCst);
+        *self.publisher.lock().unwrap() = Some(publish);
+        Box::new(FakeTargetHandle {
+            stops: Arc::clone(&self.stops),
+        })
+    }
+}
+
 pub(crate) struct TestEnv {
     pub(crate) backend: Backend,
     pub(crate) port: u16,
@@ -320,6 +377,7 @@ pub(crate) struct TestEnv {
     pub(crate) autostart: Arc<FakeAutostart>,
     pub(crate) status: Arc<Mutex<PasteStatus>>,
     pub(crate) wake_count: Arc<AtomicUsize>,
+    pub(crate) target_watcher: Arc<FakeTargetWatcher>,
 }
 
 impl TestEnv {
@@ -365,11 +423,13 @@ impl TestEnv {
         let status_for_provider = status.clone();
         let provider: Arc<dyn Fn() -> PasteStatus + Send + Sync> =
             Arc::new(move || *status_for_provider.lock().unwrap());
+        let target_watcher = FakeTargetWatcher::new();
         let backend = Backend::create_for_test(
             data_dir.to_path_buf(),
             actions.clone(),
             autostart.clone(),
             provider,
+            target_watcher.clone(),
             ttl,
         )
         .expect("create backend");
@@ -388,6 +448,7 @@ impl TestEnv {
             autostart,
             status,
             wake_count,
+            target_watcher,
         }
     }
 
@@ -917,4 +978,177 @@ pub(crate) fn first_stylesheet_path(html: &str) -> String {
     let after = &rest[href_index + 6..];
     let end = after.find('"').expect("stylesheet href should be quoted");
     after[..end].trim_start_matches("./").to_string()
+}
+
+pub(crate) struct SseClient {
+    stream: TestTlsStream,
+    raw: Vec<u8>,
+    body: Vec<u8>,
+    chunked: bool,
+    eof: bool,
+}
+
+impl SseClient {
+    pub(crate) fn open(port: u16, path: &str, headers: &[(&str, &str)]) -> Self {
+        use std::io::{Read, Write};
+        let mut stream = connect_tls(port);
+        let mut raw =
+            format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n");
+        for (name, value) in headers {
+            raw.push_str(&format!("{name}: {value}\r\n"));
+        }
+        raw.push_str("\r\n");
+        stream.write_all(raw.as_bytes()).unwrap();
+        stream.flush().unwrap();
+
+        let mut buffer = Vec::new();
+        let mut chunk = [0u8; 1024];
+        let header_end = loop {
+            if let Some(index) = find_bytes(&buffer, b"\r\n\r\n") {
+                break index;
+            }
+            let read = stream.read(&mut chunk).unwrap();
+            assert!(read > 0, "connection closed before SSE headers");
+            buffer.extend_from_slice(&chunk[..read]);
+        };
+        let header_text = String::from_utf8_lossy(&buffer[..header_end]).to_string();
+        let mut lines = header_text.split("\r\n");
+        let status_line = lines.next().unwrap_or("");
+        let status = status_line
+            .split_whitespace()
+            .nth(1)
+            .and_then(|value| value.parse::<u16>().ok())
+            .unwrap_or_else(|| panic!("bad status line: {status_line:?}"));
+        assert_eq!(status, 200, "SSE headers: {header_text}");
+        let chunked = lines.any(|line| {
+            line.split_once(':').is_some_and(|(name, value)| {
+                name.eq_ignore_ascii_case("transfer-encoding") && value.contains("chunked")
+            })
+        });
+        let rest = buffer[header_end + 4..].to_vec();
+        let mut client = Self {
+            stream,
+            raw: Vec::new(),
+            body: Vec::new(),
+            chunked,
+            eof: false,
+        };
+        if chunked {
+            client.raw = rest;
+            client.decode_chunks();
+        } else {
+            client.body = rest;
+        }
+        client
+    }
+
+    fn decode_chunks(&mut self) {
+        loop {
+            let Some(line_end) = find_bytes(&self.raw, b"\r\n") else {
+                return;
+            };
+            let size_text = String::from_utf8_lossy(&self.raw[..line_end]);
+            let size = usize::from_str_radix(size_text.trim(), 16).unwrap_or(0);
+            if size == 0 {
+                self.eof = true;
+                return;
+            }
+            let data_start = line_end + 2;
+            let data_end = data_start + size;
+            if self.raw.len() < data_end + 2 {
+                return;
+            }
+            self.body.extend_from_slice(&self.raw[data_start..data_end]);
+            self.raw.drain(..data_end + 2);
+        }
+    }
+
+    fn pump(&mut self, timeout: Duration) -> bool {
+        use std::io::Read;
+        let deadline = Instant::now() + timeout;
+        loop {
+            if self.chunked {
+                self.decode_chunks();
+            }
+            if self.body.windows(2).any(|window| window == b"\n\n") {
+                return true;
+            }
+            if self.eof {
+                return false;
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return false;
+            }
+            let _ = self
+                .stream
+                .get_ref()
+                .set_read_timeout(Some(remaining.min(Duration::from_millis(100))));
+            let mut chunk = [0u8; 1024];
+            match self.stream.read(&mut chunk) {
+                Ok(0) => {
+                    self.eof = true;
+                    return false;
+                }
+                Ok(read) => {
+                    if self.chunked {
+                        self.raw.extend_from_slice(&chunk[..read]);
+                        self.decode_chunks();
+                    } else {
+                        self.body.extend_from_slice(&chunk[..read]);
+                    }
+                }
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
+                    if Instant::now() >= deadline {
+                        return false;
+                    }
+                }
+                Err(_) => return false,
+            }
+        }
+    }
+
+    pub(crate) fn next_event(&mut self, timeout: Duration) -> Option<(String, String)> {
+        let deadline = Instant::now() + timeout;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if !self.pump(remaining) {
+                if self.eof && self.body.windows(2).all(|w| w != b"\n\n") {
+                    return None;
+                }
+                if Instant::now() >= deadline {
+                    return None;
+                }
+                continue;
+            }
+            let end = self
+                .body
+                .windows(2)
+                .position(|window| window == b"\n\n")
+                .expect("event delimiter");
+            let frame: Vec<u8> = self.body.drain(..end + 2).collect();
+            let text = String::from_utf8_lossy(&frame);
+            let mut event = "message".to_string();
+            let mut data = String::new();
+            for line in text.lines() {
+                if let Some(rest) = line.strip_prefix("event:") {
+                    event = rest.trim().to_string();
+                } else if let Some(rest) = line.strip_prefix("data:") {
+                    if !data.is_empty() {
+                        data.push('\n');
+                    }
+                    data.push_str(rest.trim_start());
+                }
+            }
+            if data.is_empty() && event == "message" {
+                continue;
+            }
+            return Some((event, data));
+        }
+    }
 }

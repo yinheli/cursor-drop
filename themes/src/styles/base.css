@@ -1961,3 +1961,165 @@ button[data-lang-toggle] {
     transform: scale(1);
   }
 }
+
+.target-strip {
+  min-height: 20px;
+  margin: 0;
+  border-radius: 8px;
+}
+
+.target-strip + #composer,
+.target-strip + label + #composer {
+  padding-top: 2px;
+}
+
+.contents[data-composer-zoom="true"] .target-strip {
+  display: none;
+}
+
+.target-strip-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: calc(100% + 8px);
+  min-height: 20px;
+  margin: 0 -4px;
+  padding: 1px 4px;
+  border-radius: 7px;
+  text-align: left;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--muted, var(--ink-soft, var(--ink-faint, currentColor)));
+}
+
+.target-strip-toggle {
+  cursor: pointer;
+  transition: background-color .14s ease;
+}
+
+.target-strip-toggle:hover {
+  background: rgba(128, 128, 128, .08);
+}
+
+.target-strip-arrow {
+  flex: none;
+  font-family: var(--mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  font-size: 10px;
+  color: var(--focus, var(--ink, currentColor));
+  opacity: .85;
+}
+
+.target-strip-app {
+  flex: 0 0 auto;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink, currentColor);
+  font-weight: 500;
+  letter-spacing: .01em;
+}
+
+.target-strip-context {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: .88;
+}
+
+.target-strip-anchor {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--focus, var(--ink, currentColor));
+}
+
+.target-strip-sep {
+  flex: none;
+  opacity: .75;
+}
+
+.target-strip-chev {
+  flex: none;
+  margin-left: auto;
+  color: currentColor;
+  opacity: .75;
+  transition: transform .16s ease;
+}
+
+.target-strip[data-open="true"] .target-strip-chev {
+  transform: rotate(180deg);
+}
+
+.target-strip[data-state="none"] .target-strip-line,
+.target-strip[data-state="unknown"] .target-strip-line {
+  cursor: default;
+  color: var(--dim, var(--muted, var(--ink-faint, currentColor)));
+}
+
+.target-strip[data-state="none"] .target-strip-app,
+.target-strip[data-state="unknown"] .target-strip-app {
+  color: inherit;
+  font-weight: 400;
+}
+
+.target-strip[data-state="none"] .target-strip-arrow,
+.target-strip[data-state="unknown"] .target-strip-arrow {
+  color: inherit;
+  opacity: .7;
+}
+
+.target-strip.is-flash {
+  animation: target-strip-flash .65s ease-out both;
+}
+
+@keyframes target-strip-flash {
+  0% {
+    background-color: transparent;
+  }
+  15% {
+    background-color: color-mix(in srgb, var(--focus, currentColor) 5%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.target-strip-details {
+  margin: 2px 0 5px;
+  padding: 6px 8px 7px;
+  border: 1px solid var(--line, rgba(0, 0, 0, .14));
+  border-radius: 8px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 10px;
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.target-strip-details .target-strip-row {
+  display: contents;
+}
+
+.target-strip-details dt {
+  color: var(--dim, var(--muted, var(--ink-faint, currentColor)));
+  white-space: nowrap;
+}
+
+.target-strip-details dd {
+  margin: 0;
+  color: var(--muted, var(--ink-soft, var(--ink-faint, currentColor)));
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .target-strip,
+  .target-strip-chev {
+    animation: none !important;
+    transition: none !important;
+  }
+}

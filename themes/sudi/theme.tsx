@@ -8,6 +8,7 @@ import { Gate } from '../src/app/Gate';
 import { HistoryControlDock } from '../src/app/HistoryControlDock';
 import { HistoryList } from '../src/app/HistoryList';
 import { QuickBar } from '../src/app/QuickBar';
+import { TargetStrip } from '../src/app/TargetStrip';
 import { SendButton } from '../src/app/SendButton';
 import { SkipToInput } from '../src/app/SkipToInput';
 import { ThemeNotice } from '../src/app/ThemeNotice';
@@ -148,6 +149,7 @@ function Layout() {
                   <span className="ticket-label">{L.ticketLabel}</span>
                 </header>
                 <QuickBar />
+                <TargetStrip />
                 <label className="sr-only" htmlFor="composer">
                   {L.composerLabel}
                 </label>

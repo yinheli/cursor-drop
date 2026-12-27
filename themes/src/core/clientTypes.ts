@@ -2,8 +2,15 @@ import type { SwipeDirection, ZoomPhase } from './controlInput';
 import type { LatencyProbeResult } from './latencyTest';
 import type { QuickActionProfile } from './quickActions';
 import type { SoundKind, SoundProfile, SoundSettings } from './sounds';
+import type { TargetSnapshot } from './targetStream';
 
 export type { SwipeDirection, ZoomPhase } from './controlInput';
+export type {
+  TargetDetail,
+  TargetLine,
+  TargetSnapshot,
+  TargetState,
+} from './targetStream';
 
 export type MessageStatus = 'pending' | 'delivered' | 'failed';
 
@@ -124,6 +131,7 @@ export interface ClientState {
   themeError: string;
   selectedTheme: string;
   themeSwitchingId: string | null;
+  target: TargetSnapshot | null;
 }
 
 export type ClientEventReason =
@@ -145,7 +153,8 @@ export type ClientEventReason =
   | 'suffix'
   | 'layout'
   | 'themes'
-  | 'theme';
+  | 'theme'
+  | 'target';
 
 export interface ClientEventPayload {
   after?: string;
@@ -264,6 +273,7 @@ export interface Client {
   setWheelSide(side: WheelSide): WheelSide;
   sendKey(chord: KeyChordPayload): Promise<SendKeyResult>;
   openInputChannel(): InputChannel;
+  reconnectTarget(): void;
   play(kind: SoundKind): void;
   playTick(direction: 1 | -1): void;
   playWheelTick(direction: 1 | -1): void;

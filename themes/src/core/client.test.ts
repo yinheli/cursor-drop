@@ -76,6 +76,7 @@ interface FakeResponse {
   status: number;
   ok: boolean;
   text(): Promise<string>;
+  body?: ReadableStream<Uint8Array> | null;
 }
 
 interface FetchCall {
@@ -83,9 +84,20 @@ interface FetchCall {
   init: RequestInit;
 }
 
+function sseBody(chunks: string[]): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+    },
+  });
+}
+
 class FetchMock {
   calls: FetchCall[] = [];
+  eventCalls: FetchCall[] = [];
   private queue: Array<() => Promise<FakeResponse>> = [];
+  private eventQueue: Array<() => Promise<FakeResponse>> = [];
 
   enqueue(status: number, body: unknown): void {
     const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
@@ -102,9 +114,37 @@ class FetchMock {
     this.queue.push(() => Promise.reject(new Error('offline')));
   }
 
+  enqueueEvent(status: number, body: unknown): void {
+    const text = body === undefined ? '' : JSON.stringify(body);
+    this.eventQueue.push(() =>
+      Promise.resolve({
+        status,
+        ok: status >= 200 && status < 300,
+        text: () => Promise.resolve(text),
+      }),
+    );
+  }
+
+  enqueueEventStream(chunks: string[]): void {
+    this.eventQueue.push(() =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        text: () => Promise.resolve(''),
+        body: sseBody(chunks),
+      }),
+    );
+  }
+
   fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<FakeResponse> => {
     const path = String(input);
     const requestInit = init ?? {};
+    if (path.startsWith('/api/events')) {
+      this.eventCalls.push({ path, init: requestInit });
+      const eventHandler = this.eventQueue.shift();
+      if (!eventHandler) return new Promise<FakeResponse>(() => {});
+      return eventHandler();
+    }
     this.calls.push({ path, init: requestInit });
     const handler = this.queue.shift();
     if (!handler) return Promise.reject(new Error('unexpected fetch ' + path));
@@ -689,5 +729,75 @@ describe('client latency test', () => {
     expect(await client.testHttpLatency()).toEqual({ ok: false, reason: 'unauthorized' });
     expect(client.getState().phase).toBe('gate');
     expect(storage.getItem('cursordrop.deviceToken')).toBeNull();
+  });
+});
+
+describe('send target events stream', () => {
+  it('uses the Authorization header and keeps the token out of the URL', async () => {
+    storage.setItem('cursordrop.deviceToken', 'dt_existing');
+    enqueueSessionAuthorized();
+    enqueueHistory([]);
+    const { client } = startClient();
+    client.start();
+    await flush();
+
+    expect(fetchMock.eventCalls).toHaveLength(1);
+    expect(fetchMock.eventCalls[0].path).toMatch(/^\/api\/events\?lang=(zh|en)$/);
+    expect(fetchMock.eventCalls[0].path).not.toContain('dt_existing');
+    expect(authOf(fetchMock.eventCalls[0])).toBe('Bearer dt_existing');
+  });
+
+  it('parses target snapshots from the SSE stream', async () => {
+    storage.setItem('cursordrop.deviceToken', 'dt_existing');
+    enqueueSessionAuthorized();
+    enqueueHistory([]);
+    fetchMock.enqueueEventStream([
+      'event: target\ndata: {"state":"target","line":{"app":"Herdr","context":"resume › 1","anchor":"pi · Working"},"details":[{"label":"窗口","value":"Herdr"}]}\n\n',
+    ]);
+    const { client } = startClient();
+    client.start();
+    await flush(50);
+
+    const target = client.getState().target;
+    expect(target?.state).toBe('target');
+    expect(target?.line.app).toBe('Herdr');
+    expect(target?.line.context).toBe('resume › 1');
+    expect(target?.line.anchor).toBe('pi · Working');
+    expect(target?.details).toEqual([{ label: '窗口', value: 'Herdr' }]);
+  });
+
+  it('routes a 401 on /api/events through the auth-lost gate', async () => {
+    storage.setItem('cursordrop.deviceToken', 'dt_existing');
+    enqueueSessionAuthorized();
+    enqueueHistory([]);
+    fetchMock.enqueueEvent(401, { error: { code: 'unauthorized' } });
+    const { client } = startClient();
+    client.start();
+    await flush(50);
+
+    expect(storage.getItem('cursordrop.deviceToken')).toBeNull();
+    expect(client.getState().phase).toBe('gate');
+    expect(client.getState().gateReason).toBe('reapproval');
+  });
+
+  it('aborts the stream and clears the target while hidden, then reconnects', async () => {
+    storage.setItem('cursordrop.deviceToken', 'dt_existing');
+    enqueueSessionAuthorized();
+    enqueueHistory([]);
+    const { client } = startClient();
+    client.start();
+    await flush();
+    const firstSignal = fetchMock.eventCalls[0].init.signal as AbortSignal;
+    expect(firstSignal.aborted).toBe(false);
+
+    (document as unknown as { hidden: boolean }).hidden = true;
+    documentEvents.dispatch('visibilitychange');
+    expect(firstSignal.aborted).toBe(true);
+    expect(client.getState().target).toBeNull();
+
+    (document as unknown as { hidden: boolean }).hidden = false;
+    documentEvents.dispatch('visibilitychange');
+    await flush();
+    expect(fetchMock.eventCalls).toHaveLength(2);
   });
 });

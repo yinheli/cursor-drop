@@ -1030,6 +1030,7 @@ dependencies = [
  "directories",
  "enigo",
  "fast_qr",
+ "futures-util",
  "if-addrs",
  "mime_guess",
  "objc2 0.6.5",

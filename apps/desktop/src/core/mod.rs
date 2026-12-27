@@ -12,6 +12,7 @@ mod actuator;
 mod assets;
 mod config;
 mod devices;
+mod focus;
 mod history;
 mod history_migrations;
 mod http;
@@ -306,6 +307,7 @@ pub(crate) struct Inner {
     pub(crate) wake: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) history: history::History,
     pub(crate) actions: Arc<dyn actuator::DesktopActions>,
+    pub(crate) targets: Arc<focus::TargetService>,
     pub(crate) autostart: Arc<dyn system::Autostart>,
     pub(crate) paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
     pub(crate) tls: tls::TlsIdentity,
@@ -315,6 +317,7 @@ pub(crate) struct Inner {
     pub(crate) send_gate: Arc<tokio::sync::Semaphore>,
     pub(crate) input_slots: Arc<tokio::sync::Semaphore>,
     pub(crate) input_handshakes: Arc<tokio::sync::Semaphore>,
+    pub(crate) event_slots: Arc<tokio::sync::Semaphore>,
     pub(crate) server_task: Mutex<Option<server::ServerHandle>>,
     pub(crate) port_lock: Mutex<()>,
     pub(crate) pending_stop: Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -562,6 +565,7 @@ impl Backend {
             Arc::new(actuator::SystemActions::system()),
             Arc::new(system::SystemAutostart),
             status_provider,
+            Arc::new(focus::SystemTargetWatcher::new()),
             Duration::from_secs(120),
         )?;
         updater::spawn(backend.inner.clone());
@@ -573,6 +577,7 @@ impl Backend {
         actions: Arc<dyn actuator::DesktopActions>,
         autostart: Arc<dyn system::Autostart>,
         paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
+        target_watcher: Arc<dyn focus::TargetWatcher>,
         resolved_ttl: Duration,
     ) -> Result<Self, CoreError> {
         std::fs::create_dir_all(&data_dir).map_err(CoreError::Io)?;
@@ -680,6 +685,7 @@ impl Backend {
             wake: Mutex::new(None),
             history,
             actions,
+            targets: focus::TargetService::new(target_watcher),
             autostart,
             paste_status_provider,
             tls: tls_identity,
@@ -689,6 +695,7 @@ impl Backend {
             send_gate: Arc::new(tokio::sync::Semaphore::new(1)),
             input_slots: Arc::new(tokio::sync::Semaphore::new(input::MAX_INPUT_CONNECTIONS)),
             input_handshakes: Arc::new(tokio::sync::Semaphore::new(input::MAX_INPUT_HANDSHAKES)),
+            event_slots: Arc::new(tokio::sync::Semaphore::new(focus::MAX_EVENT_CONNECTIONS)),
             server_task: Mutex::new(None),
             port_lock: Mutex::new(()),
             pending_stop: Mutex::new(None),
@@ -731,6 +738,7 @@ impl Backend {
         actions: Arc<dyn actuator::DesktopActions>,
         autostart: Arc<dyn system::Autostart>,
         paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
+        target_watcher: Arc<dyn focus::TargetWatcher>,
         resolved_ttl: Duration,
     ) -> Result<Self, CoreError> {
         Self::create(
@@ -738,6 +746,7 @@ impl Backend {
             actions,
             autostart,
             paste_status_provider,
+            target_watcher,
             resolved_ttl,
         )
     }

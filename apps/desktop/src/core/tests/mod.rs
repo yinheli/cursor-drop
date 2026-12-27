@@ -6,6 +6,7 @@ mod ping;
 mod quick_actions;
 mod service;
 mod stats;
+mod target_events;
 mod themes;
 mod tls;
 

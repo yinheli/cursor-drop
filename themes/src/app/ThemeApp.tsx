@@ -71,6 +71,7 @@ const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
   'theme',
   'suffix',
   'layout',
+  'target',
 ]);
 
 export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
@@ -142,6 +143,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   function changeLanguage(next: Language): void {
     setLanguage(next);
     setLangState(next);
+    client.reconnectTarget();
     window.requestAnimationFrame(() => {
       if (document.querySelector('dialog[open]')) return;
       composerRef.current?.focus({ preventScroll: true });

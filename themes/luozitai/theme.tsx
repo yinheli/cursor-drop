@@ -8,6 +8,7 @@ import { Gate } from '../src/app/Gate';
 import { HistoryControlDock } from '../src/app/HistoryControlDock';
 import { HistoryList } from '../src/app/HistoryList';
 import { QuickBar } from '../src/app/QuickBar';
+import { TargetStrip } from '../src/app/TargetStrip';
 import { SendButton } from '../src/app/SendButton';
 import { SkipToInput } from '../src/app/SkipToInput';
 import { ThemeNotice } from '../src/app/ThemeNotice';
@@ -149,6 +150,7 @@ function Layout() {
                   {L.inputLabel}
                 </label>
                 <QuickBar />
+                <TargetStrip />
                 <ComposerTextarea rows={3} placeholder={L.placeholder} />
               </section>
 

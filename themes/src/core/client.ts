@@ -68,6 +68,7 @@ import {
 } from './messages';
 import { parseQuickProfiles, type QuickActionProfile } from './quickActions';
 import { STATS_RANGES, normalizeStats, rangeStartFor } from './stats';
+import { createSseParser, normalizeTargetSnapshot } from './targetStream';
 
 export * from './clientTypes';
 export type { ApiResult } from './clientHttp';
@@ -107,6 +108,7 @@ export function createClient(options: ClientOptions): Client {
     themeError: '',
     selectedTheme: '',
     themeSwitchingId: null,
+    target: null,
   };
 
   let deviceToken = loadDeviceToken();
@@ -131,6 +133,10 @@ export function createClient(options: ClientOptions): Client {
   let pollFailures = 0;
   let deletingMessageId = '';
   let themesInFlight: Promise<ThemeListResult> | null = null;
+  let targetGen = 0;
+  let targetAbort: AbortController | null = null;
+  let targetTimer = 0;
+  let targetWake: (() => void) | null = null;
 
   // Local state notifications and persisted preferences.
   function notify(reason: ClientEventReason, extra?: ClientEventPayload): void {
@@ -194,6 +200,104 @@ export function createClient(options: ClientOptions): Client {
 
   const api = createApi(() => deviceToken);
 
+  function clearTargetState(notifyListeners: boolean): void {
+    if (state.target === null) return;
+    state.target = null;
+    if (notifyListeners) notify('target', { state: 'unknown' });
+  }
+
+  function stopTargetStream(): void {
+    targetGen++;
+    if (targetAbort) {
+      const controller = targetAbort;
+      targetAbort = null;
+      controller.abort();
+    }
+    if (targetTimer) {
+      window.clearTimeout(targetTimer);
+      targetTimer = 0;
+    }
+    if (targetWake) {
+      const wake = targetWake;
+      targetWake = null;
+      wake();
+    }
+  }
+
+  function startTargetStream(): void {
+    stopTargetStream();
+    if (state.phase !== 'authorized' || !deviceToken) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const gen = targetGen;
+    const epoch = authEpoch;
+    void runTargetStream(gen, epoch);
+  }
+
+  async function runTargetStream(gen: number, epoch: number): Promise<void> {
+    let attempt = 0;
+    while (gen === targetGen && epoch === authEpoch && state.phase === 'authorized') {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const controller = new AbortController();
+      targetAbort = controller;
+      let connected = false;
+      try {
+        const response = await window.fetch('/api/events?lang=' + encodeURIComponent(getLanguage()), {
+          method: 'GET',
+          headers: {
+            Authorization: 'Bearer ' + deviceToken,
+            Accept: 'text/event-stream',
+          },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (gen !== targetGen || epoch !== authEpoch) return;
+        if (response.status === 401) {
+          handleUnauthorized(null, 'target');
+          return;
+        }
+        if (response.ok && response.body) {
+          connected = true;
+          attempt = 0;
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          const parser = createSseParser((eventName, data) => {
+            if (eventName !== 'target' || gen !== targetGen || epoch !== authEpoch) return;
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(data);
+            } catch {
+              return;
+            }
+            const snapshot = normalizeTargetSnapshot(parsed);
+            if (!snapshot) return;
+            state.target = snapshot;
+            notify('target', { state: snapshot.state });
+          });
+          while (gen === targetGen && epoch === authEpoch) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) parser.push(decoder.decode(value, { stream: true }));
+          }
+        }
+      } catch {}
+      if (controller.signal.aborted || gen !== targetGen || epoch !== authEpoch) return;
+      if (targetAbort === controller) targetAbort = null;
+      if (!connected || state.target !== null) {
+        clearTargetState(true);
+      }
+      const delay = Math.min(10000, 1000 * 2 ** attempt) + Math.floor(Math.random() * 200);
+      attempt = Math.min(attempt + 1, 4);
+      await new Promise<void>((resolve) => {
+        targetWake = resolve;
+        targetTimer = window.setTimeout(() => {
+          targetTimer = 0;
+          targetWake = null;
+          resolve();
+        }, delay);
+      });
+    }
+  }
+
   // Pairing, session validation, and the single auth-loss path.
   function consumePairHash(): string {
     let hash = window.location.hash || '';
@@ -229,6 +333,8 @@ export function createClient(options: ClientOptions): Client {
     const token = consumePairHash();
     if (!token) return;
     if (token === previous) clearPairRequestId();
+    stopTargetStream();
+    clearTargetState(true);
     clearDeviceToken();
     deviceToken = '';
     authorizedToken = '';
@@ -257,6 +363,8 @@ export function createClient(options: ClientOptions): Client {
   }
 
   function showGate(sessionError: 'offline' | 'http' | null): void {
+    stopTargetStream();
+    state.target = null;
     invalidateFlow();
     state.phase = 'gate';
     state.pairing = null;
@@ -516,11 +624,14 @@ export function createClient(options: ClientOptions): Client {
     state.selectedTheme = '';
     state.themeSwitchingId = null;
     themesInFlight = null;
+    state.target = null;
     notify('authorized', { via });
     void loadHistory('initial');
+    startTargetStream();
   }
 
   function handleUnauthorized(draftText: string | null, after: string): void {
+    stopTargetStream();
     authEpoch++;
     clearDeviceToken();
     deviceToken = '';
@@ -539,6 +650,7 @@ export function createClient(options: ClientOptions): Client {
     state.selectedTheme = '';
     state.themeSwitchingId = null;
     themesInFlight = null;
+    state.target = null;
     state.gateReason = 'reapproval';
     notify('authLost', { text: draftText == null ? null : draftText, after: after || 'send' });
     stopPoll();
@@ -1126,6 +1238,8 @@ export function createClient(options: ClientOptions): Client {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         clearTimer();
+        stopTargetStream();
+        clearTargetState(true);
         return;
       }
       if (
@@ -1136,6 +1250,16 @@ export function createClient(options: ClientOptions): Client {
         flowGen
       ) {
         schedulePoll(flowGen, pollRequestId, 0);
+      }
+      if (state.phase === 'authorized') startTargetStream();
+    });
+    window.addEventListener('pagehide', () => {
+      stopTargetStream();
+      clearTargetState(true);
+    });
+    window.addEventListener('pageshow', () => {
+      if (state.phase === 'authorized' && !(typeof document !== 'undefined' && document.hidden)) {
+        startTargetStream();
       }
     });
     window.addEventListener('hashchange', handleHashChange);
@@ -1163,6 +1287,11 @@ export function createClient(options: ClientOptions): Client {
     setWheelSide,
     sendKey,
     openInputChannel,
+    reconnectTarget: () => {
+      if (state.phase !== 'authorized') return;
+      clearTargetState(true);
+      startTargetStream();
+    },
     play,
     playTick,
     playWheelTick,

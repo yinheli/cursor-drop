@@ -308,7 +308,7 @@ mod tests {
 
     use serde_json::Value;
 
-    use crate::core::test_support::{FakeActions, FakeAutostart, temp_dir};
+    use crate::core::test_support::{FakeActions, FakeAutostart, FakeTargetWatcher, temp_dir};
     use crate::core::{APP_VERSION, Backend, Lang, PasteStatus};
 
     #[test]
@@ -325,6 +325,7 @@ mod tests {
                 accessibility_granted: true,
                 secure_input: false,
             }),
+            FakeTargetWatcher::new(),
             Duration::from_secs(120),
         )
         .expect("backend starts with repaired config");

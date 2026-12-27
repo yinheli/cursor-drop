@@ -320,6 +320,7 @@ fn build_router(inner: Arc<Inner>) -> Router {
         .route("/api/ping", get(ping_handler))
         .route("/api/keys", post(send_key_chord))
         .route("/api/input", get(input_session::input_socket))
+        .route("/api/events", get(super::focus::events_handler))
         .route("/api/themes", get(list_themes))
         .route("/api/theme", post(select_theme))
         .route(
@@ -337,7 +338,7 @@ fn decode_query_component(raw: &str) -> Option<String> {
     assets::percent_decode(&replaced)
 }
 
-fn query_param(uri: &Uri, key: &str) -> Option<String> {
+pub(crate) fn query_param(uri: &Uri, key: &str) -> Option<String> {
     let query = uri.query()?;
     for pair in query.split('&') {
         if pair.is_empty() {
@@ -354,7 +355,7 @@ fn query_param(uri: &Uri, key: &str) -> Option<String> {
     None
 }
 
-fn bearer_token(headers: &HeaderMap) -> Option<&str> {
+pub(crate) fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     let raw = headers.get(header::AUTHORIZATION)?.to_str().ok()?.trim();
     let (scheme, rest) = raw.split_once(' ')?;
     if !scheme.eq_ignore_ascii_case("bearer") {
