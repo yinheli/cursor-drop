@@ -40,7 +40,7 @@ export const zh = {
       '配合手机语音输入法听写，电脑端不需要麦克风，落字不录音',
       '局域网直连，把文字粘贴到 macOS 与 Windows 当前聚焦光标',
       '五套内置主题都带控制页：同一 Wi-Fi 下把手机当随身触控板，移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选与复制/取消/粘贴，滚轮可在设置中放左侧或右侧，剪贴板内容不离开电脑',
-      '粘贴成功后可附加回车或 Option/Alt+Enter，也可用快捷条一键发送组合键或把常用语句填入输入框，失败时如实报告原因并可重试',
+      '粘贴成功后可附加回车或 Option/Alt+Enter，也可用快捷条一键发送组合键或把常用语句填入输入框；快捷条支持多组按钮，保存在电脑上并可在快捷条编辑里切换，失败时如实报告原因并可重试',
       '五套内置中英双语主题，支持纯静态自定义主题',
       '本地消息历史，支持编辑、重发、重试与单条删除',
       '本地优先：无账号、无云端、无公网中继、无遥测',
@@ -342,7 +342,7 @@ export const zh = {
       },
       {
         title: '耳语，整理，发送',
-        text: '用手机语音输入法听写或直接打字，点发送；字落进此刻焦点所在的光标。发送时可附加回车或 Option+回车（Windows 为 Alt+回车）；输入框上方的快捷条还能一键发送组合键，或把常用语句填入输入框。历史里留着每条消息，点一下就能重发。',
+        text: '用手机语音输入法听写或直接打字，点发送；字落进此刻焦点所在的光标。发送时可附加回车或 Option+回车（Windows 为 Alt+回车）；输入框上方的快捷条还能一键发送组合键，或把常用语句填入输入框，多组按钮保存在电脑上并可在快捷条编辑里切换。历史里留着每条消息，点一下就能重发。',
       },
     ],
     footStrong: '它不是远程桌面。',
@@ -436,7 +436,7 @@ export const zh = {
       },
       {
         q: '可以在手机上按回车或组合键吗？',
-        a: '可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序，只保存在这台手机的浏览器里。',
+        a: '可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序并分成多组，保存在电脑上，重新扫码或换浏览器也不会丢失，可在快捷条编辑里切换。',
       },
     ],
   },
@@ -533,7 +533,7 @@ export const en: Messages = {
       'Dictate with your phone voice input; no microphone needed on the computer, and Cursor Drop never records audio',
       'Direct LAN connection pastes text at the focused cursor on macOS and Windows',
       'Every built-in theme includes a remote trackpad control page: move the pointer, scroll with momentum, pinch-zoom, left/right click, long-press to drag-select, and copy/cancel/paste over the same LAN, with the wheel on either side in Settings — clipboard contents stay on the computer',
-      'Optionally follow a successful paste with Enter or Option/Alt+Enter, or use the quick bar to send key combos or fill the input with saved phrases; failures are reported honestly and can be retried',
+      'Optionally follow a successful paste with Enter or Option/Alt+Enter, or use the quick bar to send key combos or fill the input with saved phrases; multiple quick-bar groups are saved on the computer and can be switched in the quick bar editor, and failures are reported honestly and can be retried',
       'Five built-in bilingual themes plus static custom themes',
       'Local message history with edit, resend, retry, and single-message delete',
       'Local-first: no account, cloud, public relay, or telemetry',
@@ -837,7 +837,7 @@ export const en: Messages = {
       },
       {
         title: 'Whisper, tidy, send',
-        text: 'Dictate with phone voice input or just type, then hit send. Text lands at whichever cursor is focused; optionally append Enter or Option+Enter (Alt+Enter on Windows) to each send. The quick bar above the input sends key combos with one tap or fills the input with a saved snippet. Every message stays in history for one-tap resending.',
+        text: 'Dictate with phone voice input or just type, then hit send. Text lands at whichever cursor is focused; optionally append Enter or Option+Enter (Alt+Enter on Windows) to each send. The quick bar above the input sends key combos with one tap or fills the input with a saved snippet; multiple quick-bar groups are saved on the computer and can be switched in the quick bar editor. Every message stays in history for one-tap resending.',
       },
     ],
     footStrong: 'It isn’t remote desktop.',
@@ -935,7 +935,7 @@ export const en: Messages = {
       },
       {
         q: 'Can I press Enter or shortcuts from the phone?',
-        a: 'Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar is edited and stored only in this phone’s browser.',
+        a: 'Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar can be edited, reordered, and split into multiple groups in the phone; the groups are stored on the computer, survive re-scanning or switching browsers, and can be switched in the quick bar editor.',
       },
     ],
   },

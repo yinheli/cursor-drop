@@ -24,7 +24,7 @@
 - **配合手机语音输入法**：豆包、微信等输入法负责听写、加标点、整理口癖；落字不抢麦克风，也不录音。
 - **文字落进当前光标**：粘贴到 macOS 或 Windows 当前聚焦的输入框，支持终端 Agent、文档和聊天框。
 - **随身触控板与鼠标**：五套内置主题都带控制页。站起身或站在大屏旁时，单手移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选并复制/取消/粘贴；给 Claude Code 这类终端 Agent 发完需求后，也能顺手滚动输出、选中复制、点击确认；滚轮位置可在设置里切换，照顾左右手习惯。复制粘贴只在电脑上触发快捷键，不读取或传输剪贴板内容。
-- **发送后缀与快捷条**：每次粘贴后可选择不附加、回车或 Option/Alt+回车，粘贴失败时不会误按附加键；输入框上方可一键发送组合键（回车、Option+回车、Esc、Tab、⌘N、F1–F12 等），也可把常用语句填入输入框（不会自动发送）；常用按钮可在手机上编辑、排序并保存在本机浏览器。
+- **发送后缀与快捷条**：每次粘贴后可选择不附加、回车或 Option/Alt+回车，粘贴失败时不会误按附加键；输入框上方可一键发送组合键（回车、Option+回车、Esc、Tab、⌘N、F1–F12 等），也可把常用语句填入输入框（不会自动发送）；常用按钮可在手机上编辑、排序并分成多组，保存在电脑上，重新扫码或换浏览器也不会丢失，并可在快捷条编辑里切换。
 - **如实回执**：粘贴失败会说明原因（例如缺少辅助功能权限或安全输入开启），消息保留在历史里，可立即重发，不会假装成功。
 - **本地消息历史**：保存在电脑本地 SQLite 数据库；支持编辑、重发、重试、单条删除，以及按 6 个月或 1 年清理。
 - **五套内置主题，中英双语**：夜航（默认）、流线、笺、速递、落字台；支持自定义静态主题。
@@ -35,7 +35,7 @@
 1. 在电脑菜单栏/托盘打开落字，面板显示同一局域网内的二维码与访问地址。
 2. 手机扫码，浏览器直接进入输入页，无需安装 App 或注册账号。
 3. 新设备首次连接会发来请求：电脑通知并询问允许或拒绝；允许过的设备可以记住，也能随时移除。
-4. 在手机语音输入法里听写或直接打字，修改后点发送；文字落进此刻焦点所在的光标。发送时可附加回车或 Option/Alt+回车，输入框上方快捷条可一键发送组合键或填入常用语句；历史里保留每条消息，点一下就能重发。
+4. 在手机语音输入法里听写或直接打字，修改后点发送；文字落进此刻焦点所在的光标。发送时可附加回车或 Option/Alt+回车，输入框上方快捷条可一键发送组合键或填入常用语句；快捷条分组保存在电脑上并可在手机上随时切换。历史里保留每条消息，点一下就能重发。
 5. 发送后如果切了窗口，文字会落在新的前台焦点，发送前请确认光标位置。粘贴完成后原剪贴板会恢复（仅在未被其他应用改动时）。
 
 ## 五套内置主题
@@ -89,7 +89,7 @@
 
 ### 可以在手机上按回车或组合键吗？
 
-可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序，只保存在这台手机的浏览器里。
+可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序并分成多组，保存在电脑上，重新扫码或换浏览器也不会丢失，可在快捷条编辑里切换。
 
 ## Custom themes
 
@@ -123,7 +123,7 @@ It is not a remote desktop: it does not mirror the screen or switch windows. On 
 
 - **Phone in, text at your cursor**: use the phone keyboard or voice dictation; send and it pastes into the app you are using on your computer.
 - **Works with phone voice input**: voice input such as Doubao or WeChat handles dictation, punctuation, and tidying; Cursor Drop never grabs the mic or records audio.
-- **Send suffix & quick bar**: follow each paste with nothing, Enter, or Option/Alt+Enter (never after a failed paste); above the input, one-tap key combos (Enter, Option+Enter, Esc, Tab, ⌘N, F1–F12, …) send keys directly and editable text snippets fill the input without sending; both can be reordered and kept in local browser storage.
+- **Send suffix & quick bar**: follow each paste with nothing, Enter, or Option/Alt+Enter (never after a failed paste); above the input, one-tap key combos (Enter, Option+Enter, Esc, Tab, ⌘N, F1–F12, …) send keys directly and editable text snippets fill the input without sending; actions can be reordered and split into multiple groups stored on the computer, surviving re-scanning or switching browsers, and switched in the quick bar editor.
 - **Honest receipts**: if a paste fails, the phone says why (for example, missing Accessibility permission or Secure Input enabled), keeps the message in history, and lets you resend — it never pretends a paste succeeded.
 - **Local message history**: stored in a local SQLite database on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year.
 - **Five built-in bilingual themes**: Nightflight (default), Streamline, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
@@ -135,7 +135,7 @@ It is not a remote desktop: it does not mirror the screen or switch windows. On 
 1. Open Cursor Drop from the menu bar/tray. The panel shows a QR code and local-network address.
 2. Scan the QR code with your phone browser. The input page opens directly — no app install and no account.
 3. A new phone's first connection sends a request: the computer notifies you and the panel asks Allow or Deny. Allowed devices can be remembered and removed at any time.
-4. Dictate with phone voice input or type, edit if needed, then tap send. Text lands at whichever cursor is focused; optionally append Enter or Option/Alt+Enter, or use the quick bar above the input to send key combos or fill a saved snippet. Every message stays in history for one-tap resending.
+4. Dictate with phone voice input or type, edit if needed, then tap send. Text lands at whichever cursor is focused; optionally append Enter or Option/Alt+Enter, or use the quick bar above the input to send key combos or fill a saved snippet; quick-bar groups are saved on the computer and can be switched in the quick bar editor. Every message stays in history for one-tap resending.
 5. If you switch windows after sending, text lands at the new foreground focus — check the cursor before sending. After pasting, the previous clipboard is restored (only if another app has not changed it).
 
 ## Built-in themes
@@ -192,4 +192,4 @@ Yes. Five built-in bilingual themes are included; you can drop a static custom t
 Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, pinch-zoom, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.
 
 **Can I press Enter or shortcuts from the phone?**
-Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar is edited and stored only in this phone’s browser.
+Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar can be edited, reordered, and split into multiple groups in the phone; the groups are stored on the computer, survive re-scanning or switching browsers, and can be switched in the quick bar editor.

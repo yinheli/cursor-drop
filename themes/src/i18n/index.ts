@@ -266,12 +266,26 @@ export interface UiMessages {
     keyTitle(combo: string): string;
     keySent(combo: string): string;
     storageError: string;
+    loadError: string;
   };
   quickEditor: {
     kicker: string;
     title: string;
     closeAria: string;
     desc: string;
+    loading: string;
+    secProfiles: string;
+    newProfile: string;
+    renameProfile: string;
+    deleteProfile: string;
+    switchProfileAria(name: string): string;
+    renameProfileTitle: string;
+    profileNameField: string;
+    profileNamePh: string;
+    profileLimitReached: string;
+    lastProfileHint: string;
+    deleteProfileConfirmTitle: string;
+    deleteProfileConfirmDesc(name: string): string;
     secKeys: string;
     secKeysHint: string;
     secTemplates: string;
@@ -499,13 +513,27 @@ export const ui: Record<Language, UiMessages> = {
       editTitle: '编辑快捷条',
       keyTitle: (combo) => '直接向电脑发送 ' + combo,
       keySent: (combo) => '已向电脑发送 ' + combo,
-      storageError: '无法写入本机存储，快捷条修改可能在刷新后丢失',
+      storageError: '无法保存快捷条到电脑，请重试',
+      loadError: '无法从电脑读取快捷条，请检查连接后重试',
     },
     quickEditor: {
       kicker: '快捷条',
       title: '编辑快捷条',
       closeAria: '关闭快捷条编辑',
       desc: '组合键点了直接发给电脑，模板点了填入输入框。点一项编辑，拖住前面的把手调整顺序。',
+      loading: '正在读取快捷条…',
+      secProfiles: '分组',
+      newProfile: '＋ 新建分组',
+      renameProfile: '重命名',
+      deleteProfile: '删除分组',
+      switchProfileAria: (name) => '切换到分组 ' + name,
+      renameProfileTitle: '重命名分组',
+      profileNameField: '分组名称',
+      profileNamePh: '例如 编程 / 日常',
+      profileLimitReached: '最多 20 个分组',
+      lastProfileHint: '至少保留一个分组',
+      deleteProfileConfirmTitle: '删除这个分组？',
+      deleteProfileConfirmDesc: (name) => '「' + name + '」及其中的快捷按钮会被删除，无法恢复。',
       secKeys: '组合键',
       secKeysHint: '点了直接发给电脑',
       secTemplates: '模板',
@@ -514,14 +542,14 @@ export const ui: Record<Language, UiMessages> = {
       emptyTemplates: '还没有模板。',
       addKey: '＋ 新建组合键',
       addTemplate: '＋ 新建模板',
-      reset: '恢复默认快捷条',
+      reset: '恢复当前分组为默认快捷条',
       dragHandleAria: (label) => '拖拽排序：' + label + '，也可按上下方向键',
       editRowAria: (label) => '编辑 ' + label,
       deleteRowAria: (label) => '删除 ' + label,
       deleteConfirmTitle: '删除这个快捷按钮？',
       deleteConfirmDesc: (label) => '「' + label + '」删除后无法恢复。',
-      resetConfirmTitle: '恢复默认快捷条？',
-      resetConfirmDesc: '自定义的组合键和模板会被清空，无法恢复。',
+      resetConfirmTitle: '恢复当前分组的默认快捷条？',
+      resetConfirmDesc: '当前分组自定义的组合键和模板会被清空，无法恢复。',
       resetConfirmConfirm: '恢复默认',
       limitReached: '最多 100 个快捷按钮',
       newKeyTitle: '新建组合键',
@@ -755,13 +783,27 @@ export const ui: Record<Language, UiMessages> = {
       editTitle: 'Edit quick bar',
       keyTitle: (combo) => 'Send ' + combo + ' to the computer',
       keySent: (combo) => 'Sent ' + combo + ' to the computer',
-      storageError: 'Could not save to this device — quick-bar edits may be lost after refresh',
+      storageError: 'Could not save the quick bar to the computer. Please try again.',
+      loadError: 'Could not load the quick bar from the computer. Check the connection and try again.',
     },
     quickEditor: {
       kicker: 'Quick bar',
       title: 'Edit quick bar',
       closeAria: 'Close quick bar editor',
       desc: 'Key combos go straight to the computer; templates fill the input. Tap an item to edit, drag the handle to reorder.',
+      loading: 'Loading quick bar…',
+      secProfiles: 'Groups',
+      newProfile: '＋ New group',
+      renameProfile: 'Rename',
+      deleteProfile: 'Delete group',
+      switchProfileAria: (name) => 'Switch to group ' + name,
+      renameProfileTitle: 'Rename group',
+      profileNameField: 'Group name',
+      profileNamePh: 'e.g. Coding / Daily',
+      profileLimitReached: 'Up to 20 groups',
+      lastProfileHint: 'At least one group is required',
+      deleteProfileConfirmTitle: 'Delete this group?',
+      deleteProfileConfirmDesc: (name) => '“' + name + '” and its quick actions will be removed permanently.',
       secKeys: 'Key combos',
       secKeysHint: 'Tap to send to the computer',
       secTemplates: 'Templates',
@@ -770,14 +812,14 @@ export const ui: Record<Language, UiMessages> = {
       emptyTemplates: 'No templates yet.',
       addKey: '＋ New key combo',
       addTemplate: '＋ New template',
-      reset: 'Reset to defaults',
+      reset: 'Reset this group to defaults',
       dragHandleAria: (label) => 'Reorder ' + label + '; drag or press Up/Down arrows',
       editRowAria: (label) => 'Edit ' + label,
       deleteRowAria: (label) => 'Delete ' + label,
       deleteConfirmTitle: 'Delete this quick action?',
       deleteConfirmDesc: (label) => '“' + label + '” will be permanently removed.',
-      resetConfirmTitle: 'Reset quick bar to defaults?',
-      resetConfirmDesc: 'Your custom key combos and templates will be removed permanently.',
+      resetConfirmTitle: 'Reset this group to defaults?',
+      resetConfirmDesc: 'Custom key combos and templates in this group will be removed permanently.',
       resetConfirmConfirm: 'Reset',
       limitReached: 'Up to 100 quick actions',
       newKeyTitle: 'New key combo',

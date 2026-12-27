@@ -8,6 +8,7 @@ use rand::Rng as _;
 use serde::{Deserialize, Serialize};
 
 use super::history::MessageRecord;
+use super::quick_actions::QuickActionsState;
 use super::{APP_ID, DEFAULT_PORT, Lang};
 
 pub(crate) fn default_selected_theme() -> String {
@@ -48,6 +49,7 @@ pub(crate) struct Config {
     pub(crate) selected_theme: String,
     pub(crate) selected_interface: String,
     pub(crate) devices: Vec<StoredDevice>,
+    pub(crate) quick_actions: QuickActionsState,
     #[serde(rename = "messages", default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) legacy_messages: Vec<MessageRecord>,
 }
@@ -65,6 +67,7 @@ impl Default for Config {
             selected_theme: default_selected_theme(),
             selected_interface: String::new(),
             devices: Vec::new(),
+            quick_actions: QuickActionsState::default(),
             legacy_messages: Vec::new(),
         }
     }
@@ -154,6 +157,13 @@ pub(crate) fn sanitize(mut config: Config) -> (Config, bool) {
         .devices
         .retain(|device| !device.id.is_empty() && !device.token.is_empty());
     if config.devices.len() != devices_before {
+        changed = true;
+    }
+
+    let quick_actions = std::mem::take(&mut config.quick_actions);
+    let (quick_actions, quick_changed) = super::quick_actions::sanitize(quick_actions);
+    config.quick_actions = quick_actions;
+    if quick_changed {
         changed = true;
     }
 

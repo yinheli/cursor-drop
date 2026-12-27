@@ -38,6 +38,7 @@ export function SendSuffixControl({ className = '' }: SendSuffixControlProps) {
           aria-label={option.label + ' ' + option.title}
           title={option.title}
           data-suffix={option.id}
+          lang={option.id === 'none' ? undefined : 'en'}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             if (client.getState().sendSuffix === option.id) {

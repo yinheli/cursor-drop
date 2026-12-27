@@ -1,56 +1,32 @@
 /// <reference types="bun" />
-import { beforeEach, describe, expect, it } from 'bun:test';
+import { describe, expect, it } from 'bun:test';
 
 import {
-  QUICK_ACTIONS_KEY,
   QUICK_ACTIONS_MAX,
   QUICK_CONTENT_MAX,
+  QUICK_PROFILES_MAX,
+  activeQuickProfile,
+  addQuickProfile,
   appendTemplateText,
-  clearQuickActions,
+  cloneQuickActions,
   comboGlyph,
+  createDefaultQuickProfile,
   defaultQuickActions,
+  deleteQuickProfileById,
   insertTemplateText,
-  loadQuickActions,
+  isValidQuickProfileName,
   modifierOptions,
+  newQuickProfileId,
+  nextQuickProfileName,
   normalizeModifiersForPlatform,
   normalizeQuickActionOrder,
-  persistQuickActions,
+  parseQuickProfiles,
+  renameQuickProfileById,
   resolveQuickText,
+  selectQuickProfile,
   type QuickAction,
+  type QuickActionProfile,
 } from './quickActions';
-
-class MemoryStorage {
-  private map = new Map<string, string>();
-  failWrites = false;
-  getItem(key: string): string | null {
-    return this.map.has(key) ? this.map.get(key)! : null;
-  }
-  setItem(key: string, value: string): void {
-    if (this.failWrites) throw new Error('QuotaExceededError');
-    this.map.set(key, String(value));
-  }
-  removeItem(key: string): void {
-    this.map.delete(key);
-  }
-  clear(): void {
-    this.map.clear();
-  }
-}
-
-let storage = new MemoryStorage();
-(globalThis as unknown as { window: { localStorage: MemoryStorage } }).window = {
-  localStorage: storage,
-};
-
-beforeEach(() => {
-  storage = new MemoryStorage();
-  (globalThis as unknown as { window: { localStorage: MemoryStorage } }).window.localStorage =
-    storage;
-});
-
-function stored(payload: unknown): void {
-  storage.setItem(QUICK_ACTIONS_KEY, JSON.stringify(payload));
-}
 
 describe('quick action defaults', () => {
   it('starts with five key combos then two bilingual templates', () => {
@@ -62,6 +38,13 @@ describe('quick action defaults', () => {
       'default-tab',
       'default-new-thread',
     ]);
+    const newThread = actions[4];
+    expect(newThread.kind).toBe('key');
+    if (newThread.kind === 'key') {
+      expect(newThread.key).toBe('n');
+      expect(newThread.modifiers).toEqual(['primary']);
+      expect(newThread.label).toBeUndefined();
+    }
     expect(actions.filter((a) => a.kind === 'template').map((a) => a.id)).toEqual([
       'default-continue',
       'default-explain',
@@ -176,100 +159,180 @@ describe('quick action text and glyphs', () => {
   });
 });
 
-describe('quick action storage', () => {
-  it('returns defaults when nothing is stored', () => {
-    const loaded = loadQuickActions();
-    expect(loaded.stored).toBe(false);
-    expect(loaded.actions).toEqual(defaultQuickActions());
+describe('quick action profiles', () => {
+  function sampleProfile(overrides: Partial<QuickActionProfile> = {}): QuickActionProfile {
+    return {
+      id: 'p-one',
+      name: '默认',
+      active: true,
+      actions: defaultQuickActions(),
+      ...overrides,
+    };
+  }
+
+  it('seeds a bilingual default profile with a unique id', () => {
+    const zh = createDefaultQuickProfile('zh');
+    const en = createDefaultQuickProfile('en');
+    expect(zh.name).toBe('默认');
+    expect(en.name).toBe('Default');
+    expect(zh.active).toBe(true);
+    expect(zh.actions).toEqual(defaultQuickActions());
+    expect(zh.id).toMatch(/^[A-Za-z0-9._-]{1,64}$/);
+    expect(newQuickProfileId()).not.toBe(zh.id);
   });
 
-  it('persists, round-trips, and keeps key combos before templates', () => {
-    const actions: QuickAction[] = [
-      { id: 't-1', kind: 'template', label: '继续', content: '继续' },
-      {
-        id: 'k-1',
-        kind: 'key',
-        key: 'p',
-        modifiers: ['primary', 'shift'],
-        label: '命令面板',
-      },
-    ];
-    expect(persistQuickActions(actions)).toBe(true);
-    const loaded = loadQuickActions();
-    expect(loaded.stored).toBe(true);
-    expect(loaded.actions.map((a) => a.id)).toEqual(['k-1', 't-1']);
-    clearQuickActions();
-    expect(loadQuickActions().stored).toBe(false);
-  });
-
-  it('treats an explicitly stored empty list as empty instead of re-seeding defaults', () => {
-    stored({ version: 1, actions: [] });
-    expect(loadQuickActions()).toEqual({ actions: [], stored: true });
-  });
-
-  it('drops corrupt or duplicate entries without discarding valid ones', () => {
-    stored({
-      version: 1,
-      actions: [
-        { id: 'good', kind: 'key', key: 'f5', modifiers: ['control', 'alt'] },
-        { id: 'bad-key', kind: 'key', key: 'nope', modifiers: [] },
-        { id: 'bad-mods', kind: 'key', key: 'enter', modifiers: ['shift', 'shift'] },
-        { id: 'bad-template', kind: 'template', label: 'x', content: '' },
-        { id: 'good', kind: 'key', key: 'enter', modifiers: [] },
-        {
-          id: 'long-label',
-          kind: 'template',
-          label: 'x'.repeat(25),
-          content: 'payload',
-        },
-        {
-          id: 'good-template',
-          kind: 'template',
-          label: '继续',
-          content: '这是一段内容',
-        },
+  it('parses server profile payloads and finds the active profile', () => {
+    const payload = {
+      profiles: [
+        sampleProfile({ id: 'p-one', active: false }),
+        sampleProfile({ id: 'p-two', active: true, name: 'Coding' }),
       ],
-    });
-    const loaded = loadQuickActions();
-    expect(loaded.stored).toBe(true);
-    expect(loaded.actions.map((a) => a.id)).toEqual(['good', 'good-template']);
-    if (loaded.actions[0].kind === 'key') {
-      expect(loaded.actions[0].key).toBe('f5');
-      expect(loaded.actions[0].modifiers).toEqual(['control', 'alt']);
-    }
+    };
+    const profiles = parseQuickProfiles(payload);
+    expect(profiles).not.toBeNull();
+    expect(activeQuickProfile(profiles || [])?.id).toBe('p-two');
+    expect(parseQuickProfiles({ profiles: [] })).toEqual([]);
   });
 
-  it('recovers defaults when every stored entry is invalid or the shape is wrong', () => {
-    stored({ version: 1, actions: [{ id: 'bad', kind: 'key', key: 42 }] });
-    expect(loadQuickActions().stored).toBe(false);
-    stored({ version: 2, actions: [] });
-    expect(loadQuickActions().stored).toBe(false);
-    storage.setItem(QUICK_ACTIONS_KEY, '{not json');
-    expect(loadQuickActions().stored).toBe(false);
-  });
-
-  it('clamps persisted lists to the action cap and reports storage failures', () => {
-    const many: QuickAction[] = [];
-    for (let i = 0; i < QUICK_ACTIONS_MAX + 5; i++) {
-      many.push({ id: 'k-' + i, kind: 'key', key: 'enter', modifiers: [] });
-    }
-    persistQuickActions(many);
-    expect(loadQuickActions().actions.length).toBe(QUICK_ACTIONS_MAX);
-
-    storage.failWrites = true;
-    expect(persistQuickActions(normalizeQuickActionOrder(many.slice(0, 2)))).toBe(false);
+  it('rejects malformed profile payloads instead of guessing', () => {
+    expect(parseQuickProfiles(null)).toBeNull();
+    expect(parseQuickProfiles({})).toBeNull();
+    expect(parseQuickProfiles({ profiles: [], extra: true })).toBeNull();
+    expect(parseQuickProfiles({ profiles: [sampleProfile({ id: 'bad id' })] })).toBeNull();
+    expect(parseQuickProfiles({ profiles: [sampleProfile({ name: '   ' })] })).toBeNull();
+    expect(parseQuickProfiles({ profiles: [sampleProfile({ active: false })] })).toBeNull();
+    expect(
+      parseQuickProfiles({
+        profiles: [sampleProfile({ id: 'p-one' }), sampleProfile({ id: 'p-one' })],
+      }),
+    ).toBeNull();
+    expect(
+      parseQuickProfiles({
+        profiles: [sampleProfile({ actions: [{ id: 'bad', kind: 'key', key: 'nope', modifiers: [] } as unknown as QuickAction] })],
+      }),
+    ).toBeNull();
+    expect(
+      parseQuickProfiles({
+        profiles: [
+          sampleProfile({
+            actions: [
+              { id: 'dup', kind: 'key', key: 'enter', modifiers: [] },
+              { id: 'dup', kind: 'key', key: 'tab', modifiers: [] },
+            ],
+          }),
+        ],
+      }),
+    ).toBeNull();
+    expect(
+      parseQuickProfiles({
+        profiles: [
+          sampleProfile({
+            actions: [
+              {
+                id: 'extra',
+                kind: 'key',
+                key: 'enter',
+                modifiers: [],
+                extra: true,
+              } as unknown as QuickAction,
+            ],
+          }),
+        ],
+      }),
+    ).toBeNull();
+    expect(parseQuickProfiles({ profiles: [sampleProfile({ name: 'bad\u0007' })] })).toBeNull();
+    expect(parseQuickProfiles({ profiles: [sampleProfile({ name: '\ufeff' })] })).toBeNull();
+    expect(isValidQuickProfileName('Coding')).toBe(true);
+    expect(isValidQuickProfileName('Coding\u0007')).toBe(false);
+    expect(isValidQuickProfileName('   ')).toBe(false);
+    expect(isValidQuickProfileName('字'.repeat(41))).toBe(false);
+    const tooMany = Array.from({ length: QUICK_PROFILES_MAX + 1 }, (_, index) =>
+      sampleProfile({ id: 'p-' + index, active: index === 0 }),
+    );
+    expect(parseQuickProfiles({ profiles: tooMany })).toBeNull();
   });
 
   it('accepts template content up to the documented limit', () => {
     const content = 'a'.repeat(QUICK_CONTENT_MAX);
-    stored({
-      version: 1,
-      actions: [{ id: 'max', kind: 'template', label: '最大', content }],
+    const profiles = parseQuickProfiles({
+      profiles: [
+        sampleProfile({
+          actions: [{ id: 'max', kind: 'template', label: '最大', content }],
+        }),
+      ],
     });
-    const loaded = loadQuickActions();
-    expect(loaded.actions.length).toBe(1);
-    if (loaded.actions[0].kind === 'template') {
-      expect(resolveQuickText(loaded.actions[0].content, 'zh')).toBe(content);
+    expect(profiles).not.toBeNull();
+    const action = profiles?.[0].actions[0];
+    expect(action && action.kind === 'template' ? resolveQuickText(action.content, 'zh') : '').toBe(
+      content,
+    );
+  });
+
+  it('clones actions deeply and generates unique group names', () => {
+    const actions: QuickAction[] = [
+      { id: 't-1', kind: 'template', label: { zh: '继续', en: 'Continue' }, content: '继续' },
+      { id: 'k-1', kind: 'key', key: 'p', modifiers: ['primary', 'shift'], label: '命令面板' },
+    ];
+    const cloned = cloneQuickActions(actions);
+    expect(cloned).toEqual(actions);
+    expect(cloned).not.toBe(actions);
+    expect(cloned[0]).not.toBe(actions[0]);
+    expect(cloned[1]).not.toBe(actions[1]);
+    if (cloned[1].kind === 'key') cloned[1].modifiers.push('alt');
+    if (actions[1].kind === 'key') expect(actions[1].modifiers).toEqual(['primary', 'shift']);
+
+    expect(nextQuickProfileName([], 'zh')).toBe('新分组');
+    expect(nextQuickProfileName([], 'en')).toBe('New group');
+    expect(nextQuickProfileName([sampleProfile({ name: '新分组' })], 'zh')).toBe('新分组 2');
+    expect(nextQuickProfileName([sampleProfile({ name: '新分组' })], 'en')).toBe('New group');
+  });
+
+  it('maintains profile invariants through add, select, rename and delete helpers', () => {
+    const first = sampleProfile({ id: 'p-one', name: 'One' });
+    const second = sampleProfile({ id: 'p-two', name: 'Two', active: false });
+    const profiles = [first, second];
+
+    const selected = selectQuickProfile(profiles, 'p-two');
+    expect(selected?.map((p) => [p.id, p.active])).toEqual([
+      ['p-one', false],
+      ['p-two', true],
+    ]);
+    expect(selectQuickProfile(profiles, 'missing')).toBeNull();
+
+    const added = addQuickProfile(profiles, 'p-three', 'en');
+    expect(added?.map((p) => [p.id, p.name, p.active])).toEqual([
+      ['p-one', 'One', false],
+      ['p-two', 'Two', false],
+      ['p-three', 'New group', true],
+    ]);
+    expect(added?.[2].actions).toEqual(first.actions);
+    expect(added?.[2].actions).not.toBe(first.actions);
+    expect(addQuickProfile(profiles, 'p-one', 'en')).toBeNull();
+
+    const renamed = renameQuickProfileById(profiles, 'p-two', '  Coding  ');
+    expect(renamed?.find((p) => p.id === 'p-two')?.name).toBe('Coding');
+    expect(renameQuickProfileById(profiles, 'p-two', 'Bad\u0007')).toBeNull();
+    expect(renameQuickProfileById(profiles, 'missing', 'Name')).toBeNull();
+
+    const deletedInactive = deleteQuickProfileById(profiles, 'p-two');
+    expect(deletedInactive?.map((p) => [p.id, p.active])).toEqual([['p-one', true]]);
+    const deletedActive = deleteQuickProfileById(profiles, 'p-one');
+    expect(deletedActive?.map((p) => [p.id, p.active])).toEqual([['p-two', true]]);
+    expect(deleteQuickProfileById([first], 'p-one')).toBeNull();
+
+    const full = Array.from({ length: QUICK_PROFILES_MAX }, (_, index) =>
+      sampleProfile({ id: 'p-' + index, active: index === 0 }),
+    );
+    expect(addQuickProfile(full, 'p-extra', 'en')).toBeNull();
+  });
+
+  it('caps actions per profile and accepts an empty profile list', () => {
+    const actions: QuickAction[] = [];
+    for (let i = 0; i <= QUICK_ACTIONS_MAX; i++) {
+      actions.push({ id: 'k-' + i, kind: 'key', key: 'enter', modifiers: [] });
     }
+    expect(parseQuickProfiles({ profiles: [sampleProfile({ actions })] })).toBeNull();
+    expect(parseQuickProfiles({ profiles: [sampleProfile({ actions: actions.slice(0, QUICK_ACTIONS_MAX) })] })).not.toBeNull();
+    expect(normalizeQuickActionOrder(actions.slice(0, 2)).length).toBe(2);
   });
 });

@@ -40,6 +40,7 @@ import type {
   InputChannel,
   KeyChordPayload,
   Message,
+  QuickActionsResult,
   SendKeyResult,
   SendOptions,
   SendResult,
@@ -65,6 +66,7 @@ import {
   removeLocalMessage,
   replaceLocalMessage,
 } from './messages';
+import { parseQuickProfiles, type QuickActionProfile } from './quickActions';
 import { STATS_RANGES, normalizeStats, rangeStartFor } from './stats';
 
 export * from './clientTypes';
@@ -1064,6 +1066,54 @@ export function createClient(options: ClientOptions): Client {
     });
   }
 
+  // Quick action profiles are stored on the desktop; the client only fetches and saves them.
+  function loadQuickActions(): Promise<QuickActionsResult> {
+    if (state.phase !== 'authorized' || !deviceToken) {
+      return Promise.resolve({ ok: false, reason: 'unauthorized' });
+    }
+    const epoch = authEpoch;
+    return api('/api/quick-actions', { auth: true }).then((res) => {
+      if (epoch !== authEpoch) return { ok: false, reason: 'stale' };
+      if (res.networkError) return { ok: false, reason: 'network' };
+      if (res.status === 401) {
+        handleUnauthorized(null, 'quickActions');
+        return { ok: false, reason: 'unauthorized' };
+      }
+      if (res.status !== 200) {
+        return { ok: false, reason: res.status >= 500 ? 'server' : 'http' };
+      }
+      const profiles = parseQuickProfiles(res.json);
+      if (!profiles) return { ok: false, reason: 'http' };
+      return { ok: true, profiles };
+    });
+  }
+
+  function saveQuickActions(profiles: QuickActionProfile[]): Promise<QuickActionsResult> {
+    if (state.phase !== 'authorized' || !deviceToken) {
+      return Promise.resolve({ ok: false, reason: 'unauthorized' });
+    }
+    const epoch = authEpoch;
+    return api('/api/quick-actions', {
+      method: 'PUT',
+      body: JSON.stringify({ profiles }),
+      auth: true,
+    }).then((res) => {
+      if (epoch !== authEpoch) return { ok: false, reason: 'stale' };
+      if (res.networkError) return { ok: false, reason: 'network' };
+      if (res.status === 401) {
+        handleUnauthorized(null, 'quickActions');
+        return { ok: false, reason: 'unauthorized' };
+      }
+      if (res.status === 200) {
+        const saved = parseQuickProfiles(res.json);
+        if (!saved) return { ok: false, reason: 'http' };
+        return { ok: true, profiles: saved };
+      }
+      if (res.status === 400) return { ok: false, reason: 'invalid_request' };
+      return { ok: false, reason: res.status >= 500 ? 'server' : 'http' };
+    });
+  }
+
   // Client lifecycle.
   function start(): void {
     if (started) return;
@@ -1101,6 +1151,8 @@ export function createClient(options: ClientOptions): Client {
     testWebSocketLatency,
     loadThemes,
     selectTheme,
+    loadQuickActions,
+    saveQuickActions,
     setSound,
     setSendSuffix,
     setWheelSide,

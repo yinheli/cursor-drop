@@ -11,14 +11,21 @@ import {
   type SendOptions,
 } from '../core/client';
 import {
-  clearQuickActions,
+  QUICK_ACTIONS_MAX,
+  QUICK_PROFILES_MAX,
+  activeQuickProfile,
+  addQuickProfile,
+  createDefaultQuickProfile,
   defaultQuickActions,
+  deleteQuickProfileById,
   insertTemplateText,
-  loadQuickActions,
+  newQuickProfileId,
   normalizeQuickActionOrder,
-  persistQuickActions,
+  renameQuickProfileById,
   resolveQuickText,
+  selectQuickProfile,
   type QuickAction,
+  type QuickActionProfile,
   type TemplateQuickAction,
 } from '../core/quickActions';
 import {
@@ -104,7 +111,18 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const [statsOpen, setStatsOpen] = useState(false);
   const statsOpenRef = useRef(false);
   const statsOpenerRef = useRef<HTMLElement | null>(null);
-  const [quickActions, setQuickActions] = useState<QuickAction[]>(() => loadQuickActions().actions);
+  const [quickProfiles, setQuickProfiles] = useState<QuickActionProfile[]>([]);
+  const [quickLoading, setQuickLoading] = useState(false);
+  const [quickError, setQuickError] = useState<'load' | 'save' | null>(null);
+  const quickProfilesRef = useRef<QuickActionProfile[]>([]);
+  const quickConfirmedRef = useRef<QuickActionProfile[]>([]);
+  const quickReloadInFlightRef = useRef<Promise<void> | null>(null);
+  const quickReloadSeqRef = useRef(0);
+  const quickStateSeqRef = useRef(0);
+  const quickMutationSeqRef = useRef(0);
+  const quickWriteSeqRef = useRef(0);
+  const quickSessionGenRef = useRef(0);
+  const quickSyncChainRef = useRef<Promise<void>>(Promise.resolve());
   const [quickEditorOpen, setQuickEditorOpen] = useState(false);
   const quickKeySeqRef = useRef(0);
   const animatedEventSeqRef = useRef(0);
@@ -117,6 +135,9 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const copy = resolveThemeCopy(definition.copy[lang], lang);
   const t = ui[lang];
   const state = client.getState();
+  const activeQuickGroup = activeQuickProfile(quickProfiles);
+  const activeQuickProfileId = activeQuickGroup ? activeQuickGroup.id : '';
+  const quickActions = activeQuickGroup ? activeQuickGroup.actions : [];
 
   function changeLanguage(next: Language): void {
     setLanguage(next);
@@ -586,6 +607,19 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
         }
         setDeleteId(null);
         setQuickEditorOpen(false);
+        quickReloadSeqRef.current += 1;
+        quickSessionGenRef.current += 1;
+        quickMutationSeqRef.current += 1;
+        quickWriteSeqRef.current += 1;
+        quickReloadInFlightRef.current = null;
+        quickSyncChainRef.current = Promise.resolve();
+        quickConfirmedRef.current = [];
+        setQuickLoading(false);
+        setQuickError(null);
+        if (quickProfilesRef.current.length > 0) {
+          quickProfilesRef.current = [];
+          setQuickProfiles([]);
+        }
         if (viewerIdRef.current) {
           viewerIdRef.current = null;
           viewerOriginRef.current = null;
@@ -596,6 +630,8 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
           setViewerId(null);
         }
         quickKeySeqRef.current += 1;
+      } else if (reason === 'authorized') {
+        void reloadQuickProfiles();
       }
       setVersion((value) => value + 1);
       syncStatsRoute();
@@ -803,24 +839,167 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     if (id) void client.deleteMessage(id);
   }
 
+  function applyQuickProfiles(next: QuickActionProfile[]): void {
+    quickStateSeqRef.current += 1;
+    quickProfilesRef.current = next;
+    setQuickProfiles(next);
+  }
+
+  function setConfirmedQuickProfiles(next: QuickActionProfile[]): void {
+    quickConfirmedRef.current = next;
+    applyQuickProfiles(next);
+  }
+
+  function showQuickError(kind: 'load' | 'save'): void {
+    setQuickError(kind);
+    setNoticeSource({ kind: kind === 'load' ? 'quickLoadError' : 'quickStorageError' });
+  }
+
+  function clearQuickNotice(): void {
+    setQuickError(null);
+    setNoticeSource((current) =>
+      current && (current.kind === 'quickStorageError' || current.kind === 'quickLoadError')
+        ? null
+        : current,
+    );
+  }
+
+  function enqueueQuickSync<T>(task: () => Promise<T>): Promise<T> {
+    const next = quickSyncChainRef.current.then(task, task);
+    quickSyncChainRef.current = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  }
+
+  function reloadQuickProfiles(): Promise<void> {
+    if (client.getState().phase !== 'authorized') return Promise.resolve();
+    if (quickReloadInFlightRef.current) return quickReloadInFlightRef.current;
+    setQuickLoading(true);
+    const loadSeq = ++quickReloadSeqRef.current;
+    const gen = quickSessionGenRef.current;
+    let promise: Promise<void>;
+    promise = enqueueQuickSync(async () => {
+      try {
+        if (gen !== quickSessionGenRef.current || loadSeq !== quickReloadSeqRef.current) return;
+        const stateSeq = quickStateSeqRef.current;
+        const result = await client.loadQuickActions();
+        if (gen !== quickSessionGenRef.current || loadSeq !== quickReloadSeqRef.current) return;
+        if (!result.ok) {
+          if (result.reason === 'stale' || result.reason === 'unauthorized') return;
+          if (stateSeq === quickStateSeqRef.current) showQuickError('load');
+          return;
+        }
+        if (stateSeq !== quickStateSeqRef.current) return;
+        let profiles = result.profiles;
+        if (profiles.length === 0) {
+          const seed = createDefaultQuickProfile(getLanguage());
+          const seeded = await client.saveQuickActions([seed]);
+          if (gen !== quickSessionGenRef.current || loadSeq !== quickReloadSeqRef.current) return;
+          if (!seeded.ok) {
+            if (seeded.reason !== 'stale' && seeded.reason !== 'unauthorized') {
+              if (stateSeq === quickStateSeqRef.current) showQuickError('save');
+            }
+            return;
+          }
+          if (stateSeq !== quickStateSeqRef.current) return;
+          profiles = seeded.profiles;
+        }
+        setConfirmedQuickProfiles(profiles);
+        clearQuickNotice();
+      } finally {
+        if (loadSeq === quickReloadSeqRef.current) setQuickLoading(false);
+      }
+    }).finally(() => {
+      if (quickReloadInFlightRef.current === promise) quickReloadInFlightRef.current = null;
+    });
+    quickReloadInFlightRef.current = promise;
+    return promise;
+  }
+
+  function persistQuickProfiles(next: QuickActionProfile[]): Promise<boolean> {
+    const optimistic = next.slice(0, QUICK_PROFILES_MAX).map((profile) => ({
+      ...profile,
+      actions: normalizeQuickActionOrder(profile.actions).slice(0, QUICK_ACTIONS_MAX),
+    }));
+    quickMutationSeqRef.current += 1;
+    const mutationSeq = quickMutationSeqRef.current;
+    applyQuickProfiles(optimistic);
+    const writeSeq = ++quickWriteSeqRef.current;
+    const gen = quickSessionGenRef.current;
+    return enqueueQuickSync(async () => {
+      if (gen !== quickSessionGenRef.current) return false;
+      const result = await client.saveQuickActions(optimistic);
+      if (gen !== quickSessionGenRef.current) return false;
+      if (!result.ok) {
+        if (result.reason === 'stale' || result.reason === 'unauthorized') return false;
+        if (writeSeq === quickWriteSeqRef.current) {
+          applyQuickProfiles(quickConfirmedRef.current);
+          showQuickError('save');
+        }
+        return false;
+      }
+      quickConfirmedRef.current = result.profiles;
+      if (writeSeq === quickWriteSeqRef.current && mutationSeq === quickMutationSeqRef.current) {
+        applyQuickProfiles(result.profiles);
+      }
+      if (writeSeq === quickWriteSeqRef.current) clearQuickNotice();
+      return true;
+    });
+  }
+
   function storeQuickActions(next: QuickAction[]): void {
-    const normalized = normalizeQuickActionOrder(next);
-    const saved = persistQuickActions(normalized);
-    setQuickActions(normalized);
-    if (saved) {
-      setNoticeSource((current) => (current && current.kind === 'quickStorageError' ? null : current));
-    } else {
-      setNoticeSource({ kind: 'quickStorageError' });
-    }
+    const profiles = quickProfilesRef.current;
+    const active = activeQuickProfile(profiles);
+    if (!active) return;
+    const normalized = normalizeQuickActionOrder(next).slice(0, QUICK_ACTIONS_MAX);
+    void persistQuickProfiles(
+      profiles.map((profile) =>
+        profile.id === active.id ? { ...profile, actions: normalized } : profile,
+      ),
+    );
   }
 
   function resetQuickActions(): void {
-    clearQuickActions();
-    setQuickActions(defaultQuickActions());
+    if (!activeQuickProfile(quickProfilesRef.current)) return;
+    storeQuickActions(defaultQuickActions());
+  }
+
+  function switchQuickProfile(id: string): void {
+    const profiles = quickProfilesRef.current;
+    if (activeQuickProfile(profiles)?.id === id) return;
+    const next = selectQuickProfile(profiles, id);
+    if (!next) return;
+    client.play('tap');
+    void persistQuickProfiles(next);
+  }
+
+  function createQuickProfile(): void {
+    const next = addQuickProfile(
+      quickProfilesRef.current,
+      newQuickProfileId(),
+      getLanguage(),
+    );
+    if (!next) return;
+    void persistQuickProfiles(next);
+  }
+
+  function renameQuickProfile(id: string, name: string): void {
+    const next = renameQuickProfileById(quickProfilesRef.current, id, name);
+    if (!next) return;
+    void persistQuickProfiles(next);
+  }
+
+  function deleteQuickProfile(id: string): void {
+    const next = deleteQuickProfileById(quickProfilesRef.current, id);
+    if (!next) return;
+    void persistQuickProfiles(next);
   }
 
   function openQuickEditor(): void {
     setQuickEditorOpen(true);
+    void reloadQuickProfiles();
   }
 
   function closeQuickEditor(): void {
@@ -1002,12 +1181,20 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     openSettings,
     closeSettings,
     platform: state.platform,
+    quickProfiles,
+    activeQuickProfileId,
     quickActions,
+    quickLoading,
+    quickActionsError: quickError,
     quickEditorOpen,
     openQuickEditor,
     closeQuickEditor,
     saveQuickActions: storeQuickActions,
     resetQuickActions,
+    switchQuickProfile,
+    createQuickProfile,
+    renameQuickProfile,
+    deleteQuickProfile,
     sendQuickAction,
     insertTemplate,
   };

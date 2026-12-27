@@ -48,7 +48,7 @@ It is not a remote desktop: it does not mirror the screen or switch windows. All
 - **Works with phone voice input**: voice input such as Doubao or WeChat handles dictation, punctuation, and tidying; Cursor Drop never grabs the mic or records audio.
 - **Text lands at the focused cursor**: pastes into the focused input on macOS or Windows — including terminal agents like Claude Code, documents, and chat boxes.
 - **Pocket trackpad & mouse**: all five built-in themes add a Control tab for pointer movement, momentum scrolling, left/right clicks, long-press drag-selection, and copy/cancel/paste, with theme-specific visual styling. Stand up and control the big screen one-handed, or scroll/select/copy Agent output right after sending; Settings lets the wheel sit left or right, and clipboard contents stay on the computer.
-- **Send suffix & quick bar**: follow each paste with nothing, Enter, or Option/Alt+Enter (never after a failed paste); above the input, one-tap key combos (Enter, Option+Enter, Esc, Tab, ⌘N, F1–F12, letters with modifiers) send keys directly and editable text snippets fill the input without sending; both live in local browser storage. The desktop validates and simulates key chords via `POST /api/keys` (no clipboard or history).
+- **Send suffix & quick bar**: follow each paste with nothing, Enter, or Option/Alt+Enter (never after a failed paste); above the input, one-tap key combos (Enter, Option+Enter, Esc, Tab, ⌘N, F1–F12, letters with modifiers) send keys directly and editable text snippets fill the input without sending. Multiple quick-action groups (profiles) are edited on the phone, stored on the desktop in `config.json` via `GET`/`PUT /api/quick-actions`, and switched in the quick bar editor. The desktop validates and simulates key chords via `POST /api/keys` (no clipboard or history).
 - **Honest receipts**: if a paste fails, the phone says why (for example, missing Accessibility permission or Secure Input enabled), keeps the message in history, and lets you resend — it never pretends a paste succeeded.
 - **Local message history**: stored in a local SQLite database on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year. Kept forever by default with no count or length limit.
 - **Five built-in bilingual themes**: Nightflight (default), Streamline, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
@@ -115,7 +115,7 @@ Yes. Every built-in theme includes a Control tab for pointer movement, momentum 
 
 ### Can I press Enter or shortcuts from the phone?
 
-Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar is edited and stored only in this phone’s browser.
+Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar can be edited, reordered, and split into multiple groups in the phone; the groups are stored on the computer, survive re-scanning or switching browsers, and can be switched in the quick bar editor.
 
 ## Guidance for AI Assistants
 

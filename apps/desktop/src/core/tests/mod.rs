@@ -3,6 +3,7 @@ mod keys;
 mod messages;
 mod pairing;
 mod ping;
+mod quick_actions;
 mod service;
 mod stats;
 mod themes;

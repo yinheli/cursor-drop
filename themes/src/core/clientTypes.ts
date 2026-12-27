@@ -1,5 +1,6 @@
 import type { SwipeDirection, ZoomPhase } from './controlInput';
 import type { LatencyProbeResult } from './latencyTest';
+import type { QuickActionProfile } from './quickActions';
 import type { SoundKind, SoundProfile, SoundSettings } from './sounds';
 
 export type { SwipeDirection, ZoomPhase } from './controlInput';
@@ -226,6 +227,18 @@ export interface SelectThemeResult {
   unchanged?: boolean;
 }
 
+export type QuickActionsFailureReason =
+  | 'stale'
+  | 'unauthorized'
+  | 'network'
+  | 'http'
+  | 'invalid_request'
+  | 'server';
+
+export type QuickActionsResult =
+  | { ok: true; profiles: QuickActionProfile[] }
+  | { ok: false; reason: QuickActionsFailureReason };
+
 export interface Client {
   getState(): ClientState;
   subscribe(listener: ClientListener): () => void;
@@ -244,6 +257,8 @@ export interface Client {
   ): Promise<LatencyProbeResult>;
   loadThemes(): Promise<ThemeListResult>;
   selectTheme(themeId: string): Promise<SelectThemeResult>;
+  loadQuickActions(): Promise<QuickActionsResult>;
+  saveQuickActions(profiles: QuickActionProfile[]): Promise<QuickActionsResult>;
   setSound(patch: Partial<SoundSettings>): SoundSettings;
   setSendSuffix(suffix: SendSuffix): SendSuffix;
   setWheelSide(side: WheelSide): WheelSide;

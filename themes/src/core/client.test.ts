@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { createClient } from './client';
 import type { ClientEventPayload, ClientEventReason, ClientState, Message } from './clientTypes';
+import type { QuickActionProfile } from './quickActions';
 
 class MemoryStorage {
   private map = new Map<string, string>();
@@ -580,6 +581,79 @@ describe('client sending and history', () => {
     const deleteCall = fetchMock.calls[fetchMock.calls.length - 1];
     expect(deleteCall.path).toBe('/api/messages/m0');
     expect(deleteCall.init.method).toBe('DELETE');
+  });
+});
+
+describe('client quick actions', () => {
+  const sample: { profiles: QuickActionProfile[] } = {
+    profiles: [
+      {
+        id: 'p-one',
+        name: '默认',
+        active: true,
+        actions: [{ id: 'a-1', kind: 'key', key: 'enter', modifiers: [] }],
+      },
+    ],
+  };
+
+  it('loads profile state from the server and rejects malformed responses', async () => {
+    const { client } = await bootAuthorized();
+    fetchMock.enqueue(200, sample);
+    const loaded = await client.loadQuickActions();
+    expect(loaded).toEqual({ ok: true, profiles: sample.profiles });
+    const getCall = fetchMock.calls[fetchMock.calls.length - 1];
+    expect(getCall.path).toBe('/api/quick-actions');
+    expect(getCall.init.method).toBe('GET');
+    expect(authOf(getCall)).toBe('Bearer dt_existing');
+
+    fetchMock.enqueue(200, { profiles: [{ id: 'bad' }] });
+    expect(await client.loadQuickActions()).toEqual({ ok: false, reason: 'http' });
+    fetchMock.enqueueNetworkError();
+    expect(await client.loadQuickActions()).toEqual({ ok: false, reason: 'network' });
+    fetchMock.enqueue(500, { error: { code: 'internal' } });
+    expect(await client.loadQuickActions()).toEqual({ ok: false, reason: 'server' });
+    fetchMock.enqueue(400, { error: { code: 'invalid_request' } });
+    expect(await client.loadQuickActions()).toEqual({ ok: false, reason: 'http' });
+  });
+
+  it('saves profiles with PUT and surfaces validation or auth failures', async () => {
+    const { client } = await bootAuthorized();
+    fetchMock.enqueue(200, sample);
+    const saved = await client.saveQuickActions(sample.profiles);
+    expect(saved).toEqual({ ok: true, profiles: sample.profiles });
+    const putCall = fetchMock.calls[fetchMock.calls.length - 1];
+    expect(putCall.path).toBe('/api/quick-actions');
+    expect(putCall.init.method).toBe('PUT');
+    expect(bodyOf(putCall)).toEqual(sample);
+    expect(authOf(putCall)).toBe('Bearer dt_existing');
+
+    fetchMock.enqueue(400, { error: { code: 'invalid_request' } });
+    expect(await client.saveQuickActions(sample.profiles)).toEqual({
+      ok: false,
+      reason: 'invalid_request',
+    });
+    fetchMock.enqueueNetworkError();
+    expect(await client.saveQuickActions(sample.profiles)).toEqual({
+      ok: false,
+      reason: 'network',
+    });
+    fetchMock.enqueue(200, { profiles: [{ id: 'bad' }] });
+    expect(await client.saveQuickActions(sample.profiles)).toEqual({
+      ok: false,
+      reason: 'http',
+    });
+    fetchMock.enqueue(500, { error: { code: 'internal' } });
+    expect(await client.saveQuickActions(sample.profiles)).toEqual({
+      ok: false,
+      reason: 'server',
+    });
+    fetchMock.enqueue(401, { error: { code: 'unauthorized' } });
+    expect(await client.saveQuickActions(sample.profiles)).toEqual({
+      ok: false,
+      reason: 'unauthorized',
+    });
+    expect(client.getState().phase).toBe('gate');
+    expect(storage.getItem('cursordrop.deviceToken')).toBeNull();
   });
 });
 

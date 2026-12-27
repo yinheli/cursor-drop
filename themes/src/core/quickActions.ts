@@ -1,11 +1,11 @@
 import type { Language } from '../i18n';
 import type { HostPlatform } from './client';
 
-export const QUICK_ACTIONS_KEY = 'cursordrop.quickActions';
-const STORE_VERSION = 1;
 export const QUICK_LABEL_MAX = 24;
 export const QUICK_CONTENT_MAX = 2000;
 export const QUICK_ACTIONS_MAX = 100;
+export const QUICK_PROFILES_MAX = 20;
+export const QUICK_PROFILE_NAME_MAX = 40;
 
 export type Modifier = 'primary' | 'control' | 'alt' | 'shift';
 export const MODIFIER_ORDER: Modifier[] = ['primary', 'control', 'alt', 'shift'];
@@ -101,6 +101,13 @@ export interface TemplateQuickAction {
 
 export type QuickAction = KeyQuickAction | TemplateQuickAction;
 
+export interface QuickActionProfile {
+  id: string;
+  name: string;
+  active: boolean;
+  actions: QuickAction[];
+}
+
 export function isKeyName(value: unknown): value is KeyName {
   return typeof value === 'string' && KEY_NAME_SET[value] === true;
 }
@@ -136,8 +143,16 @@ function parseAction(raw: unknown): QuickAction | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const value = raw as Record<string, unknown>;
   if (typeof value.id !== 'string' || !/^[A-Za-z0-9._-]{1,64}$/.test(value.id)) return null;
+  const keys = Object.keys(value);
 
   if (value.kind === 'key') {
+    if (
+      keys.some(
+        (key) => !['id', 'kind', 'key', 'modifiers', 'label'].includes(key),
+      )
+    ) {
+      return null;
+    }
     if (!isKeyName(value.key)) return null;
     if (!Array.isArray(value.modifiers)) return null;
     const modifiers: Modifier[] = [];
@@ -152,7 +167,8 @@ function parseAction(raw: unknown): QuickAction | null {
       modifiers.push(item as Modifier);
     }
     let label: LocalizedText | undefined;
-    if (value.label !== undefined && value.label !== null) {
+    if (Object.prototype.hasOwnProperty.call(value, 'label')) {
+      if (value.label === null || value.label === undefined) return null;
       if (!isLocalizedText(value.label, QUICK_LABEL_MAX, false)) return null;
       label = typeof value.label === 'string' ? value.label.trim() : value.label;
     }
@@ -167,6 +183,15 @@ function parseAction(raw: unknown): QuickAction | null {
   }
 
   if (value.kind === 'template') {
+    if (
+      keys.length !== 4 ||
+      !keys.includes('id') ||
+      !keys.includes('kind') ||
+      !keys.includes('label') ||
+      !keys.includes('content')
+    ) {
+      return null;
+    }
     if (!isLocalizedText(value.label, QUICK_LABEL_MAX, false)) return null;
     if (!isLocalizedText(value.content, QUICK_CONTENT_MAX, false)) return null;
     const label =
@@ -192,7 +217,6 @@ export function defaultQuickActions(): QuickAction[] {
       kind: 'key',
       key: 'n',
       modifiers: ['primary'],
-      label: { zh: '新建', en: 'New' },
     },
     {
       id: 'default-continue',
@@ -215,75 +239,196 @@ export function normalizeQuickActionOrder(actions: QuickAction[]): QuickAction[]
   return keys.concat(templates);
 }
 
-export function loadQuickActions(): { actions: QuickAction[]; stored: boolean } {
-  let raw: string | null = null;
-  try {
-    raw = window.localStorage.getItem(QUICK_ACTIONS_KEY);
-  } catch {
-    raw = null;
-  }
-  if (raw) {
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object') {
-        const data = parsed as Record<string, unknown>;
-        if (data.version === STORE_VERSION && Array.isArray(data.actions)) {
-          const list = data.actions as unknown[];
-          const actions: QuickAction[] = [];
-          const seen = new Set<string>();
-          for (const entry of list) {
-            const action = parseAction(entry);
-            if (!action || seen.has(action.id)) continue;
-            seen.add(action.id);
-            actions.push(action);
-          }
-          if (actions.length > 0 || list.length === 0) {
-            return {
-              actions: normalizeQuickActionOrder(actions).slice(0, QUICK_ACTIONS_MAX),
-              stored: true,
-            };
-          }
-        }
-      }
-    } catch {
+function validProfileId(value: unknown): value is string {
+  return typeof value === 'string' && /^[A-Za-z0-9._-]{1,64}$/.test(value);
+}
+
+export function isValidQuickProfileName(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const length = charLen(value);
+  return (
+    length >= 1 &&
+    length <= QUICK_PROFILE_NAME_MAX &&
+    value.trim().length > 0 &&
+    !/\p{Cc}/u.test(value)
+  );
+}
+
+export function activeQuickProfile(
+  profiles: QuickActionProfile[],
+): QuickActionProfile | null {
+  if (profiles.length === 0) return null;
+  return profiles.find((profile) => profile.active) || profiles[0];
+}
+
+export function parseQuickProfiles(raw: unknown): QuickActionProfile[] | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const record = raw as Record<string, unknown>;
+  const keys = Object.keys(record);
+  if (keys.length !== 1 || !keys.includes('profiles')) return null;
+  if (!Array.isArray(record.profiles)) return null;
+  const list = record.profiles as unknown[];
+  if (list.length > QUICK_PROFILES_MAX) return null;
+  const profiles: QuickActionProfile[] = [];
+  const profileIds = new Set<string>();
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    const value = entry as Record<string, unknown>;
+    const entryKeys = Object.keys(value);
+    if (
+      entryKeys.length !== 4 ||
+      !entryKeys.includes('id') ||
+      !entryKeys.includes('name') ||
+      !entryKeys.includes('active') ||
+      !entryKeys.includes('actions')
+    ) {
+      return null;
     }
+    if (!validProfileId(value.id) || !isValidQuickProfileName(value.name)) return null;
+    if (profileIds.has(value.id)) return null;
+    profileIds.add(value.id);
+    if (typeof value.active !== 'boolean') return null;
+    if (!Array.isArray(value.actions) || value.actions.length > QUICK_ACTIONS_MAX) return null;
+    const actions: QuickAction[] = [];
+    const actionIds = new Set<string>();
+    for (const rawAction of value.actions as unknown[]) {
+      const action = parseAction(rawAction);
+      if (!action || actionIds.has(action.id)) return null;
+      actionIds.add(action.id);
+      actions.push(action);
+    }
+    profiles.push({
+      id: value.id,
+      name: value.name,
+      active: value.active,
+      actions,
+    });
   }
-  return { actions: defaultQuickActions(), stored: false };
+  if (profiles.length > 0 && profiles.filter((profile) => profile.active).length !== 1) {
+    return null;
+  }
+  return profiles;
 }
 
-export function persistQuickActions(actions: QuickAction[]): boolean {
-  const payload = JSON.stringify({
-    version: STORE_VERSION,
-    actions: normalizeQuickActionOrder(actions).slice(0, QUICK_ACTIONS_MAX),
+function cloneLocalizedText(value: LocalizedText): LocalizedText {
+  return typeof value === 'string' ? value : { zh: value.zh, en: value.en };
+}
+
+export function cloneQuickActions(actions: QuickAction[]): QuickAction[] {
+  return actions.map((action) => {
+    if (action.kind === 'key') {
+      const clone: KeyQuickAction = {
+        id: action.id,
+        kind: 'key',
+        key: action.key,
+        modifiers: action.modifiers.slice(),
+      };
+      if (action.label !== undefined) clone.label = cloneLocalizedText(action.label);
+      return clone;
+    }
+    return {
+      id: action.id,
+      kind: 'template',
+      label: cloneLocalizedText(action.label),
+      content: cloneLocalizedText(action.content),
+    };
   });
-  try {
-    window.localStorage.setItem(QUICK_ACTIONS_KEY, payload);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
-export function clearQuickActions(): void {
-  try {
-    window.localStorage.removeItem(QUICK_ACTIONS_KEY);
-  } catch {
+export function createDefaultQuickProfile(lang: Language): QuickActionProfile {
+  return {
+    id: newQuickProfileId(),
+    name: lang === 'zh' ? '默认' : 'Default',
+    active: true,
+    actions: defaultQuickActions(),
+  };
+}
+
+export function nextQuickProfileName(
+  profiles: QuickActionProfile[],
+  lang: Language,
+): string {
+  const base = lang === 'zh' ? '新分组' : 'New group';
+  const names = new Set(profiles.map((profile) => profile.name));
+  if (!names.has(base)) return base;
+  for (let index = 2; index < 1000; index += 1) {
+    const candidate = base + ' ' + index;
+    if (!names.has(candidate)) return candidate;
   }
+  return base;
+}
+
+export function selectQuickProfile(
+  profiles: QuickActionProfile[],
+  id: string,
+): QuickActionProfile[] | null {
+  if (!profiles.some((profile) => profile.id === id)) return null;
+  return profiles.map((profile) => ({ ...profile, active: profile.id === id }));
+}
+
+export function addQuickProfile(
+  profiles: QuickActionProfile[],
+  id: string,
+  lang: Language,
+): QuickActionProfile[] | null {
+  if (profiles.length >= QUICK_PROFILES_MAX) return null;
+  if (!validProfileId(id) || profiles.some((profile) => profile.id === id)) return null;
+  const current = activeQuickProfile(profiles);
+  const next = profiles.map((profile) => ({ ...profile, active: false }));
+  next.push({
+    id,
+    name: nextQuickProfileName(profiles, lang),
+    active: true,
+    actions: current ? cloneQuickActions(current.actions) : defaultQuickActions(),
+  });
+  return next;
+}
+
+export function renameQuickProfileById(
+  profiles: QuickActionProfile[],
+  id: string,
+  name: string,
+): QuickActionProfile[] | null {
+  if (!isValidQuickProfileName(name)) return null;
+  if (!profiles.some((profile) => profile.id === id)) return null;
+  const trimmed = name.trim();
+  return profiles.map((profile) =>
+    profile.id === id ? { ...profile, name: trimmed } : profile,
+  );
+}
+
+export function deleteQuickProfileById(
+  profiles: QuickActionProfile[],
+  id: string,
+): QuickActionProfile[] | null {
+  if (profiles.length <= 1) return null;
+  if (!profiles.some((profile) => profile.id === id)) return null;
+  const remaining = profiles.filter((profile) => profile.id !== id);
+  if (!remaining.some((profile) => profile.active)) {
+    return remaining.map((profile, index) => ({ ...profile, active: index === 0 }));
+  }
+  return remaining;
 }
 
 let fallbackId = 0;
 
-export function newQuickActionId(): string {
-  let random = '';
+function newRandomHex(bytesLength: number): string {
   try {
-    const bytes = new Uint8Array(4);
+    const bytes = new Uint8Array(bytesLength);
     window.crypto.getRandomValues(bytes);
-    random = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
   } catch {
     fallbackId += 1;
-    random = Date.now().toString(16) + fallbackId.toString(16);
+    return Date.now().toString(16) + fallbackId.toString(16);
   }
-  return 'qa-' + Date.now().toString(36) + '-' + random;
+}
+
+export function newQuickActionId(): string {
+  return 'qa-' + Date.now().toString(36) + '-' + newRandomHex(4);
+}
+
+export function newQuickProfileId(): string {
+  return 'qp-' + Date.now().toString(36) + '-' + newRandomHex(4);
 }
 
 export function resolveQuickText(value: LocalizedText | undefined, lang: Language): string {

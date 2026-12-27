@@ -12,6 +12,7 @@ export type NoticeSource =
   | { kind: 'emptySend' }
   | { kind: 'quickKey'; ok: boolean; glyph: string; code?: string }
   | { kind: 'quickStorageError' }
+  | { kind: 'quickLoadError' }
   | { kind: 'control'; code: string; detail?: string | null }
   | null;
 
@@ -99,6 +100,9 @@ export function resolveNotice(
   }
   if (source.kind === 'quickStorageError') {
     return { text: ui[language].quickbar.storageError, tone: 'fail' };
+  }
+  if (source.kind === 'quickLoadError') {
+    return { text: ui[language].quickbar.loadError, tone: 'fail' };
   }
   if (source.kind === 'control') {
     return { text: describeError(source.code, source.detail ?? null, language), tone: 'fail' };

@@ -750,9 +750,16 @@ button[data-lang-toggle] {
 }
 
 .q-glyph {
-  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1em;
+  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace), "Apple Symbols", "Segoe UI Symbol";
   font-size: 12px;
+  line-height: 1;
   letter-spacing: .01em;
+  font-variant-ligatures: none;
+  font-synthesis: none;
 }
 
 .q-key-label {
@@ -862,6 +869,13 @@ button[data-lang-toggle] {
   background: var(--qb-accent-bg-active, rgba(128, 128, 128, .16));
   color: var(--qb-accent, currentColor);
   font-weight: 600;
+}
+
+.suffix-opt[data-suffix="enter"],
+.suffix-opt[data-suffix="alt_enter"] {
+  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace), "Apple Symbols", "Segoe UI Symbol";
+  font-variant-ligatures: none;
+  font-synthesis: none;
 }
 
 @media (max-width: 360px) {
@@ -1014,6 +1028,117 @@ button[data-lang-toggle] {
   transform: none;
 }
 
+.quick-alert {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--qb-danger-border, rgba(176, 42, 32, .28));
+  border-radius: 9px;
+  background: var(--qb-danger-bg, rgba(176, 42, 32, .08));
+  color: var(--qb-danger, #b02a20);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.quick-loading {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--qb-muted, inherit);
+}
+
+.quick-profiles {
+  margin: 6px 0 4px;
+}
+
+.quick-profiles .quick-sec {
+  margin-top: 8px;
+}
+
+.quick-profile-tabs {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 1px 1px 3px;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.quick-profile-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.quick-profile-tab {
+  flex: none;
+  max-width: 168px;
+  min-height: 32px;
+  padding: 0 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 1px solid var(--qb-line, rgba(128, 128, 128, .18));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--qb-muted, inherit);
+  font-size: 12px;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
+}
+
+.quick-profile-tab:hover {
+  color: var(--qb-ink, inherit);
+}
+
+.quick-profile-tab[aria-pressed="true"] {
+  border-color: var(--qb-accent-border, rgba(128, 128, 128, .3));
+  background: var(--qb-accent-bg-active, rgba(128, 128, 128, .14));
+  color: var(--qb-accent, currentColor);
+  font-weight: 600;
+}
+
+.quick-profile-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 7px;
+}
+
+.quick-profile-add,
+.quick-profile-tool {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--qb-line, rgba(128, 128, 128, .18));
+  border-radius: 8px;
+  background: transparent;
+  color: var(--qb-muted, inherit);
+  font-size: 11.5px;
+  transition: background-color .16s ease, color .16s ease, opacity .16s ease;
+}
+
+.quick-profile-add {
+  border-color: var(--qb-line-strong, rgba(128, 128, 128, .3));
+  color: var(--qb-accent, currentColor);
+}
+
+.quick-profile-add:hover,
+.quick-profile-tool:hover {
+  background: var(--qb-hover-bg, rgba(128, 128, 128, .08));
+  color: var(--qb-ink, inherit);
+}
+
+.quick-profile-tool.danger {
+  color: var(--qb-danger, #b02a20);
+}
+
+.quick-profile-tool.danger:hover {
+  color: var(--qb-danger, #b02a20);
+  background: var(--qb-danger-bg, transparent);
+}
+
+.quick-profile-add:disabled,
+.quick-profile-tool:disabled {
+  opacity: .4;
+  cursor: default;
+  transform: none;
+}
+
 .quick-sec {
   display: flex;
   align-items: baseline;
@@ -1118,7 +1243,7 @@ button[data-lang-toggle] {
 }
 
 .quick-preview.is-key {
-  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace), "Apple Symbols", "Segoe UI Symbol";
   letter-spacing: .02em;
 }
 
@@ -1298,7 +1423,7 @@ button[data-lang-toggle] {
 .quick-key {
   min-width: 38px;
   padding: 0 7px;
-  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace), "Apple Symbols", "Segoe UI Symbol";
   font-size: 12.5px;
 }
 
@@ -1324,7 +1449,7 @@ button[data-lang-toggle] {
 }
 
 .quick-preview-box strong {
-  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+  font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace), "Apple Symbols", "Segoe UI Symbol";
   font-size: 15px;
   font-weight: 600;
   letter-spacing: .04em;

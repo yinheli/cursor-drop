@@ -10,7 +10,7 @@ import type {
   KeyChordPayload,
   Message,
 } from '../core/client';
-import type { QuickAction, TemplateQuickAction } from '../core/quickActions';
+import type { QuickAction, QuickActionProfile, TemplateQuickAction } from '../core/quickActions';
 import type { Language, UiMessages } from '../i18n';
 import type { ResolvedThemeCopy } from './types';
 import type { RectOrigin } from './motion';
@@ -59,12 +59,20 @@ export interface AppContextValue {
   openSettings(): void;
   closeSettings(): void;
   platform: HostPlatform;
+  quickProfiles: QuickActionProfile[];
+  activeQuickProfileId: string;
   quickActions: QuickAction[];
+  quickLoading: boolean;
+  quickActionsError: 'load' | 'save' | null;
   quickEditorOpen: boolean;
   openQuickEditor(): void;
   closeQuickEditor(): void;
   saveQuickActions(actions: QuickAction[]): void;
   resetQuickActions(): void;
+  switchQuickProfile(id: string): void;
+  createQuickProfile(): void;
+  renameQuickProfile(id: string, name: string): void;
+  deleteQuickProfile(id: string): void;
   sendQuickAction(combo: KeyChordPayload, glyph: string): void;
   insertTemplate(action: TemplateQuickAction): void;
 }

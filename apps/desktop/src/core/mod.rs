@@ -20,6 +20,7 @@ mod input_session;
 mod keys;
 mod net;
 mod paste;
+mod quick_actions;
 mod server;
 mod system;
 mod themes;
@@ -384,6 +385,12 @@ pub(crate) fn prune_expired_pending(inner: &Inner) -> bool {
 
 // Lock order: persist_lock then state; callers must drop state before persisting.
 pub(crate) fn persist_config(inner: &Inner) {
+    if let Err(error) = persist_config_result(inner) {
+        tracing::warn!("failed to persist config: {error}");
+    }
+}
+
+fn persist_config_result(inner: &Inner) -> std::io::Result<()> {
     let _guard = inner
         .persist_lock
         .lock()
@@ -392,9 +399,28 @@ pub(crate) fn persist_config(inner: &Inner) {
         let state = lock_state(inner);
         state.config.clone()
     };
-    if let Err(error) = config::write_json_atomic(&inner.config_path, &config) {
-        tracing::warn!("failed to persist config: {error}");
+    config::write_json_atomic(&inner.config_path, &config)
+}
+
+pub(crate) fn set_quick_actions_inner(
+    inner: &Inner,
+    next: quick_actions::QuickActionsState,
+) -> Result<(), String> {
+    let _guard = inner
+        .persist_lock
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let mut candidate = {
+        let state = lock_state(inner);
+        state.config.clone()
+    };
+    candidate.quick_actions = next.clone();
+    if let Err(error) = config::write_json_atomic(&inner.config_path, &candidate) {
+        tracing::warn!("failed to persist quick actions: {error}");
+        return Err("Could not save quick actions".to_string());
     }
+    lock_state(inner).config.quick_actions = next;
+    Ok(())
 }
 
 fn startup_fallback_ports(initial: u16) -> impl Iterator<Item = u16> {

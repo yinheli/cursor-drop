@@ -106,8 +106,7 @@ export function QuickBar() {
         role="group"
         aria-label={q.toolbarAria}
         data-quickbar
-      >
-        {keys.map((action) => {
+      >        {keys.map((action) => {
           const glyph = actionComboGlyph(action, platform);
           const label = resolveQuickText(action.label, lang);
           const title = q.keyTitle(label ? glyph + ' ' + label : glyph);
@@ -122,7 +121,7 @@ export function QuickBar() {
               aria-label={title}
               onClick={() => fireKey(action)}
             >
-              <span className="q-glyph">{glyph}</span>
+              <span className="q-glyph" lang="en">{glyph}</span>
               {label ? <span className="q-key-label">{label}</span> : null}
             </button>
           );

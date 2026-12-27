@@ -33,10 +33,11 @@ use super::http::json_error;
 use super::input_session;
 use super::keys;
 use super::paste::PasteSuffix;
+use super::quick_actions;
 use super::web;
 use super::{
     Inner, Lang, ResolvedOutcome, ResolvedPair, lock_state, platform_name, refresh_themes_inner,
-    select_theme_inner, wake,
+    select_theme_inner, set_quick_actions_inner, wake,
 };
 
 pub(crate) fn is_lan_or_loopback(ip: IpAddr) -> bool {
@@ -321,6 +322,10 @@ fn build_router(inner: Arc<Inner>) -> Router {
         .route("/api/input", get(input_session::input_socket))
         .route("/api/themes", get(list_themes))
         .route("/api/theme", post(select_theme))
+        .route(
+            "/api/quick-actions",
+            get(get_quick_actions).put(put_quick_actions),
+        )
         .fallback(web::fallback_handler)
         .method_not_allowed_fallback(web::method_not_allowed)
         .layer(middleware::from_fn(web::origin_guard))
@@ -362,12 +367,17 @@ fn bearer_token(headers: &HeaderMap) -> Option<&str> {
 fn parse_json_map(
     body: Result<Json<Value>, JsonRejection>,
 ) -> Result<serde_json::Map<String, Value>, Response> {
-    let value = body.map_err(|_| {
-        json_error(
-            StatusCode::BAD_REQUEST,
-            "invalid_request",
-            "Invalid JSON request body",
-        )
+    let value = body.map_err(|rejection| {
+        let status = rejection.into_response().status();
+        if status == StatusCode::PAYLOAD_TOO_LARGE {
+            json_error(status, "payload_too_large", "Request body is too large")
+        } else {
+            json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "Invalid JSON request body",
+            )
+        }
     })?;
     match value.0 {
         Value::Object(map) => Ok(map),
@@ -608,6 +618,41 @@ async fn list_themes(State(inner): State<Arc<Inner>>, headers: HeaderMap) -> Res
         Json(json!({ "themes": themes, "selectedTheme": selected_theme })),
     )
         .into_response()
+}
+
+async fn get_quick_actions(State(inner): State<Arc<Inner>>, headers: HeaderMap) -> Response {
+    if let Err(response) = authorize_api_device(&inner, &headers) {
+        return response;
+    }
+    let state = {
+        let state = lock_state(&inner);
+        state.config.quick_actions.clone()
+    };
+    (StatusCode::OK, Json(state)).into_response()
+}
+
+async fn put_quick_actions(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Response {
+    if let Err(response) = authorize_api_device(&inner, &headers) {
+        return response;
+    }
+    let map = match parse_json_map(body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    let next = match quick_actions::validate_state(&Value::Object(map)) {
+        Ok(state) => state,
+        Err(message) => {
+            return json_error(StatusCode::BAD_REQUEST, "invalid_request", &message);
+        }
+    };
+    match set_quick_actions_inner(&inner, next.clone()) {
+        Ok(()) => (StatusCode::OK, Json(next)).into_response(),
+        Err(message) => json_error(StatusCode::INTERNAL_SERVER_ERROR, "internal", &message),
+    }
 }
 
 async fn select_theme(
