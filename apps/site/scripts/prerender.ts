@@ -36,7 +36,7 @@ function injectPage(
   const htmlLang = lang === 'zh' ? 'zh-CN' : 'en';
   let html = template.replace(/<html lang="[^"]*">/, `<html lang="${htmlLang}">`);
   html = replaceBlock(html, SEO_START, SEO_END, renderHeadMetadata(page, lang, info));
-  html = replaceBlock(html, APP_START, APP_END, `\n${appHtml}\n    `);
+  html = replaceBlock(html, APP_START, APP_END, appHtml);
   html = html.replace('<div id="root">', '<div id="root" data-prerendered="true">');
   if (lang === 'en') {
     html = html.replace(/(src|href)="\.\/(assets\/[^"]+)"/g, '$1="../$2"');
