@@ -390,7 +390,8 @@ dialog::backdrop {
 }
 
 .latency-row {
-  padding: 10px 11px;
+  --latency-chart-accent: var(--focus, var(--ink, currentColor));
+  padding: 7px 11px 8px;
   border: 1px solid var(--field-line, rgba(0, 0, 0, .16));
   border-radius: 10px;
   background: var(--field-bg, transparent);
@@ -414,47 +415,254 @@ dialog::backdrop {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 1px 10px;
 }
 
 .latency-row-head strong {
   font-size: 12.5px;
   font-weight: 600;
   line-height: 1.4;
-}
-
-.latency-row-head span {
-  font-size: 10.5px;
-  line-height: 1.4;
-  opacity: .65;
+  white-space: nowrap;
 }
 
 .latency-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 6px;
+}
+
+.latency-chart > .latency-stats {
+  grid-column: 2;
 }
 
 .latency-stat {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  white-space: nowrap;
 }
 
-.latency-stat span {
-  font-size: 10px;
-  line-height: 1.3;
-  opacity: .65;
+.latency-stat > span {
+  font-size: 9.5px;
+  opacity: .58;
 }
 
 .latency-stat b {
-  font-size: 12px;
+  font-size: 10.5px;
   font-weight: 600;
-  line-height: 1.35;
   font-variant-numeric: tabular-nums;
+}
+
+.latency-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  column-gap: 8px;
+  row-gap: 3px;
+  margin-top: 2px;
+  min-height: 38px;
+}
+
+.latency-chart-scale {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-content: space-between;
+  justify-content: start;
+  column-gap: 3px;
+  row-gap: 1px;
+  padding: 0;
+  font-size: 9.5px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
   white-space: nowrap;
+}
+
+.latency-chart-scale > span {
+  display: contents;
+}
+
+.latency-chart-scale-average b {
+  opacity: .95;
+}
+
+.latency-chart-scale-label {
+  opacity: .55;
+}
+
+.latency-chart-scale b {
+  font-weight: 600;
+  opacity: .82;
+}
+
+.latency-chart-plot {
+  position: relative;
+  min-width: 0;
+  height: 38px;
+  color: var(--latency-chart-accent);
+  animation: latency-chart-in .32s cubic-bezier(.22, .8, .24, 1) both;
+}
+
+@keyframes latency-chart-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.latency-chart-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.latency-chart-axis {
+  fill: none;
+  stroke: var(--field-line, rgba(0, 0, 0, .16));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.latency-chart-average {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 0;
+  border-top: 1px dashed currentColor;
+  opacity: .22;
+  pointer-events: none;
+}
+
+.latency-chart-area-start {
+  stop-color: currentColor;
+  stop-opacity: .2;
+}
+
+.latency-chart-area-end {
+  stop-color: currentColor;
+  stop-opacity: 0;
+}
+
+.latency-chart-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.settings-group-head .latency-quality {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink, currentColor);
+  font-size: 10.5px;
+  line-height: 1.4;
+  opacity: 1;
+}
+
+.latency-quality::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.settings-group-head .latency-quality[data-latency-quality="smooth"] {
+  color: var(--focus, var(--ink, currentColor));
+}
+
+.settings-group-head .latency-quality[data-latency-quality="good"] {
+  color: var(--focus, var(--ink, currentColor));
+  opacity: .68;
+}
+
+.settings-group-head .latency-quality[data-latency-quality="laggy"] {
+  color: var(--danger, #b02a20);
+  opacity: .72;
+}
+
+.settings-group-head .latency-quality[data-latency-quality="poor"] {
+  color: var(--danger, #b02a20);
+}
+
+.settings-group-head .latency-quality[data-latency-quality="unknown"] {
+  color: var(--ink, currentColor);
+  opacity: .5;
+}
+
+
+.settings-group-head .latency-quality-wrap {
+  position: relative;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: auto;
+  font-size: 10.5px;
+  line-height: 1.4;
+  opacity: 1;
+  white-space: nowrap;
+}
+
+.latency-quality-info {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -4px -3px -4px 0;
+  border-radius: 50%;
+  color: inherit;
+  opacity: .62;
+  transition: opacity .15s ease, background-color .15s ease;
+}
+
+.latency-quality-info:hover,
+.latency-quality-info[aria-expanded="true"] {
+  opacity: 1;
+  background: var(--field-bg, rgba(128, 128, 128, .1));
+}
+
+.latency-quality-info svg {
+  display: block;
+}
+
+.settings-group-head .latency-quality-tooltip {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 6;
+  width: max-content;
+  max-width: min(220px, 72vw);
+  padding: 7px 9px;
+  border: 1px solid var(--field-line, rgba(0, 0, 0, .16));
+  border-radius: 8px;
+  background: var(--sheet, var(--card, var(--surface, var(--field-bg, Canvas))));
+  color: var(--ink, currentColor);
+  box-shadow: 0 10px 28px -16px rgba(0, 0, 0, .45);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  opacity: 1;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .latency-chart-plot {
+    animation: none;
+    transform: none;
+  }
 }
 
 .latency-error {
@@ -558,12 +766,6 @@ dialog::backdrop {
   100% {
     transform: translateX(360%) skewX(-14deg);
     opacity: 0;
-  }
-}
-
-@media (max-width: 360px) {
-  .latency-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

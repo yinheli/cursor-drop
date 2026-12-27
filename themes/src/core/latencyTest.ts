@@ -10,8 +10,44 @@ export type LatencyProbeResult =
 export interface LatencySummary {
   minMs: number;
   averageMs: number;
+  medianMs: number;
+  p95Ms: number;
   maxMs: number;
   stdDevMs: number;
+}
+
+function medianOfSorted(sorted: number[]): number {
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1
+    ? sorted[middle]
+    : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+// Nearest-rank P95: for 50 samples this is the 48th value after sorting.
+function p95OfSorted(sorted: number[]): number {
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(sorted.length * 0.95) - 1));
+  return sorted[index];
+}
+
+export type LatencyQuality = 'smooth' | 'good' | 'laggy' | 'poor';
+
+// Control feel depends on typical delay plus jitter, not request latency.
+// Limits apply to averageMs + stdDevMs (a smooth curve with occasional spikes
+// is penalized by its jitter, while small HTTP request delays are ignored).
+export const LATENCY_QUALITY_LIMITS = {
+  smoothMs: 55,
+  goodMs: 100,
+  laggyMs: 180,
+} as const;
+
+export function classifyLatencyQuality(samples: number[]): LatencyQuality | null {
+  const summary = summarizeLatency(samples);
+  if (!summary) return null;
+  const effectiveMs = summary.averageMs + summary.stdDevMs;
+  if (effectiveMs <= LATENCY_QUALITY_LIMITS.smoothMs) return 'smooth';
+  if (effectiveMs <= LATENCY_QUALITY_LIMITS.goodMs) return 'good';
+  if (effectiveMs <= LATENCY_QUALITY_LIMITS.laggyMs) return 'laggy';
+  return 'poor';
 }
 
 export function summarizeLatency(samples: number[]): LatencySummary | null {
@@ -33,9 +69,12 @@ export function summarizeLatency(samples: number[]): LatencySummary | null {
     const diff = value - average;
     variance += diff * diff;
   }
+  const sorted = [...valid].sort((a, b) => a - b);
   return {
     minMs: min,
     averageMs: average,
+    medianMs: medianOfSorted(sorted),
+    p95Ms: p95OfSorted(sorted),
     maxMs: max,
     stdDevMs: Math.sqrt(variance / valid.length),
   };

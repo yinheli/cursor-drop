@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 
 import {
   LATENCY_SAMPLE_COUNT,
+  classifyLatencyQuality,
   formatLatencyMs,
   summarizeLatency,
   type LatencyProbeResult,
+  type LatencyQuality,
 } from '../core/latencyTest';
 import type { UiMessages } from '../i18n';
 
+import { LatencyChart, LatencyChartPlaceholder } from './LatencyChart';
 import { useApp } from './context';
 
 type LatencyView =
@@ -19,9 +22,11 @@ export function LatencyTestSection() {
   const { client, state, t } = useApp();
   const authorized = state.phase === 'authorized';
   const [view, setView] = useState<LatencyView>({ status: 'idle' });
+  const [qualityInfoOpen, setQualityInfoOpen] = useState(false);
   const runRef = useRef(0);
   const runningRef = useRef(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const qualityRef = useRef<HTMLSpanElement>(null);
 
   useEffect(
     () => () => {
@@ -32,6 +37,30 @@ export function LatencyTestSection() {
   );
 
   const running = view.status === 'running';
+  let quality: LatencyQuality | 'unknown' | null = null;
+  if (view.status === 'done') {
+    quality = view.websocket.ok
+      ? (classifyLatencyQuality(view.websocket.samples) ?? 'unknown')
+      : 'unknown';
+  }
+
+  useEffect(() => {
+    if (!qualityInfoOpen) return;
+    const closeOnPointer = (event: PointerEvent) => {
+      if (!qualityRef.current?.contains(event.target as Node)) {
+        setQualityInfoOpen(false);
+      }
+    };
+    const closeOnKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setQualityInfoOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnPointer);
+    document.addEventListener('keydown', closeOnKey);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnPointer);
+      document.removeEventListener('keydown', closeOnKey);
+    };
+  }, [qualityInfoOpen]);
 
   function setButtonProgress(percent: number): void {
     buttonRef.current?.style.setProperty(
@@ -44,6 +73,7 @@ export function LatencyTestSection() {
     if (runningRef.current || !authorized) return;
     runningRef.current = true;
     const run = ++runRef.current;
+    setQualityInfoOpen(false);
     setButtonProgress(0);
     setView({ status: 'running' });
     client.play('tap');
@@ -66,6 +96,51 @@ export function LatencyTestSection() {
     <section className="settings-group" data-settings-group="latency">
       <div className="settings-group-head">
         <h3>{t.latencyTest.title}</h3>
+        {quality ? (
+          <span className="latency-quality-wrap" ref={qualityRef}>
+            <span
+              className="latency-quality"
+              data-latency-quality={quality}
+              role="status"
+              aria-label={`${t.latencyTest.qualityLabel}: ${t.latencyTest.quality[quality]}`}
+            >
+              {t.latencyTest.qualityLabel} · {t.latencyTest.quality[quality]}
+            </span>
+            <button
+              className="latency-quality-info"
+              type="button"
+              data-latency-quality-info
+              aria-label={t.latencyTest.qualityInfoAria}
+              aria-expanded={qualityInfoOpen ? 'true' : 'false'}
+              aria-controls="latencyQualityHint"
+              onClick={() => setQualityInfoOpen((open) => !open)}
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="13"
+                height="13"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.35"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <circle cx="8" cy="8" r="6.1" />
+                <path d="M8 7.2v3.4" />
+                <path d="M8 5.1h.01" />
+              </svg>
+            </button>
+            {qualityInfoOpen ? (
+              <span
+                id="latencyQualityHint"
+                className="latency-quality-tooltip"
+                role="tooltip"
+              >
+                {t.latencyTest.qualityHint[quality]}
+              </span>
+            ) : null}
+          </span>
+        ) : null}
       </div>
       <div
         className={'latency-results' + (running ? ' is-running' : '')}
@@ -167,12 +242,18 @@ function LatencyRow({
       <div className="latency-row-head">
         <strong>{title}</strong>
       </div>
-      <div className="latency-stats">
-        <LatencyStat label={copy.average} value={summary.averageMs} />
-        <LatencyStat label={copy.best} value={summary.minMs} />
-        <LatencyStat label={copy.worst} value={summary.maxMs} />
-        <LatencyStat label={copy.stdDev} value={summary.stdDevMs} />
-      </div>
+      <LatencyChart
+        kind={kind}
+        samples={result.samples}
+        copy={copy}
+        footer={
+          <div className="latency-stats">
+            <LatencyStat label={copy.median} value={formatLatencyMs(summary.medianMs)} />
+            <LatencyStat label={copy.p95} value={formatLatencyMs(summary.p95Ms)} />
+            <LatencyStat label={copy.stdDev} value={formatLatencyMs(summary.stdDevMs)} />
+          </div>
+        }
+      />
     </div>
   );
 }
@@ -191,21 +272,25 @@ function LatencyPlaceholder({
       <div className="latency-row-head">
         <strong>{title}</strong>
       </div>
-      <div className="latency-stats">
-        <LatencyStat label={copy.average} value={null} />
-        <LatencyStat label={copy.best} value={null} />
-        <LatencyStat label={copy.worst} value={null} />
-        <LatencyStat label={copy.stdDev} value={null} />
-      </div>
+      <LatencyChartPlaceholder
+        copy={copy}
+        footer={
+          <div className="latency-stats" aria-hidden="true">
+            <LatencyStat label={copy.median} value="—" />
+            <LatencyStat label={copy.p95} value="—" />
+            <LatencyStat label={copy.stdDev} value="—" />
+          </div>
+        }
+      />
     </div>
   );
 }
 
-function LatencyStat({ label, value }: { label: string; value: number | null }) {
+function LatencyStat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="latency-stat">
+    <span className="latency-stat">
       <span>{label}</span>
-      <b>{value === null ? '—' : formatLatencyMs(value)}</b>
-    </div>
+      <b>{value}</b>
+    </span>
   );
 }

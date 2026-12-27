@@ -370,9 +370,27 @@ export interface UiMessages {
     http: string;
     websocket: string;
     average: string;
+    median: string;
+    p95: string;
     best: string;
     worst: string;
     stdDev: string;
+    qualityLabel: string;
+    qualityInfoAria: string;
+    quality: {
+      smooth: string;
+      good: string;
+      laggy: string;
+      poor: string;
+      unknown: string;
+    };
+    qualityHint: {
+      smooth: string;
+      good: string;
+      laggy: string;
+      poor: string;
+      unknown: string;
+    };
     error(reason: string): string;
   };
   control: {
@@ -628,9 +646,27 @@ export const ui: Record<Language, UiMessages> = {
       http: '请求通道',
       websocket: '控制通道',
       average: '平均',
+      median: '中位数',
+      p95: 'P95',
       best: '最好',
       worst: '最坏',
       stdDev: '标准差',
+      qualityLabel: '网络质量',
+      qualityInfoAria: '查看网络质量说明',
+      quality: {
+        smooth: '流畅',
+        good: '基本流畅',
+        laggy: '偶有卡顿',
+        poor: '明显卡顿',
+        unknown: '无法评估',
+      },
+      qualityHint: {
+        smooth: '控制跟手，几乎感觉不到延迟',
+        good: '延迟轻微，正常操作可用',
+        laggy: '延迟或波动明显，精细操作会吃力',
+        poor: '控制明显滞后，建议靠近路由器或换 5 GHz 网络',
+        unknown: '控制通道未测完，暂时无法评估网络质量',
+      },
       error: (reason) => {
         if (reason === 'unauthorized') return '授权已失效，请重新配对后再试';
         if (reason === 'network') return '连接中断，请确认手机和电脑在同一 Wi-Fi';
@@ -897,10 +933,28 @@ export const ui: Record<Language, UiMessages> = {
       retest: 'Retest',
       http: 'Request channel',
       websocket: 'Control channel',
-      average: 'Average',
+      average: 'Avg',
+      median: 'P50',
+      p95: 'P95',
       best: 'Best',
       worst: 'Worst',
-      stdDev: 'Std dev',
+      stdDev: 'SD',
+      qualityLabel: 'Network quality',
+      qualityInfoAria: 'Show network quality details',
+      quality: {
+        smooth: 'Smooth',
+        good: 'Mostly smooth',
+        laggy: 'Occasional lag',
+        poor: 'Noticeable lag',
+        unknown: 'Unable to rate',
+      },
+      qualityHint: {
+        smooth: 'Control follows immediately with almost no noticeable delay',
+        good: 'Slight delay; normal use feels fine',
+        laggy: 'Noticeable delay or jitter; precise control feels sluggish',
+        poor: 'Control lags clearly; move closer to the router or switch to 5 GHz',
+        unknown: 'The control channel did not finish, so quality cannot be rated',
+      },
       error: (reason) => {
         if (reason === 'unauthorized') return 'Authorization expired. Pair again and retry.';
         if (reason === 'network') return 'Connection lost. Check that the phone and computer share the same Wi-Fi.';
