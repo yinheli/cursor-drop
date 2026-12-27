@@ -57,6 +57,7 @@ interface ShareTokens {
 }
 
 const SHARE_W = 1080;
+const BRAND_MARK_BOTTOM = (25.4 + 2.65 / 2) / 32;
 const FALLBACK_UI = '"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
 const FALLBACK_MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
@@ -545,18 +546,30 @@ export function buildStatsShareImage(input: StatsShareInput): string | null {
   }
 
   hairline(footerLineY);
-  drawBrandMark(ctx, tokens, px, footCenterY - 13, 28);
-  ctx.textBaseline = 'middle';
+  const footerBaseline = footCenterY + 9;
+  const footerMarkSize = 36;
+  const footerBrandX = px + footerMarkSize + 12;
+  drawBrandMark(
+    ctx,
+    tokens,
+    px,
+    footerBaseline - BRAND_MARK_BOTTOM * footerMarkSize,
+    footerMarkSize,
+  );
+  ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = tokens.ink;
   ctx.font = `600 24px ${fontDisplay}`;
-  ctx.fillText(brandName, px + 40, footCenterY);
+  ctx.fillText(brandName, footerBrandX, footerBaseline);
   const footerBrandWidth = ctx.measureText(brandName).width;
   ctx.fillStyle = tokens.dim;
   ctx.font = `400 18px ${fontUi}`;
-  const taglineX = px + 40 + footerBrandWidth + 16;
+  const taglineX = footerBrandX + footerBrandWidth + 16;
   const taglineMax = Math.max(120, rightEdge - taglineX);
-  ctx.fillText(fitText(ctx, stats.share.footerTagline, taglineMax), taglineX, footCenterY + 1);
-  ctx.textBaseline = 'alphabetic';
+  ctx.fillText(
+    fitText(ctx, stats.share.footerTagline, taglineMax),
+    taglineX,
+    footerBaseline,
+  );
   const firstDay = summary.firstDay ?? now;
   const together = stats.togetherLine(
     summary.daysTogether,
