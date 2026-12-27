@@ -165,6 +165,11 @@ export function createClient(options: ClientOptions): Client {
     soundKit.tick(direction, state.sound);
   }
 
+  function playWheelTick(direction: 1 | -1): void {
+    if (!state.sound.on) return;
+    soundKit.tick(direction, state.sound, 'wheel');
+  }
+
   function setSound(patch: Partial<SoundSettings>): SoundSettings {
     if (patch && typeof patch.on === 'boolean') state.sound.on = patch.on;
     if (patch && patch.level !== undefined) state.sound.level = clamp01(patch.level);
@@ -1160,6 +1165,7 @@ export function createClient(options: ClientOptions): Client {
     openInputChannel,
     play,
     playTick,
+    playWheelTick,
     gateKey: () => gateKey(state),
     themeId,
   };

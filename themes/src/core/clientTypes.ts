@@ -266,6 +266,7 @@ export interface Client {
   openInputChannel(): InputChannel;
   play(kind: SoundKind): void;
   playTick(direction: 1 | -1): void;
+  playWheelTick(direction: 1 | -1): void;
   gateKey(): string;
   themeId: string;
 }

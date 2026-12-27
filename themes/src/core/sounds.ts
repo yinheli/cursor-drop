@@ -162,13 +162,30 @@ export const SoundKit = (() => {
     },
   };
 
+  // Tick is shared across profiles, so its loudness is calibrated per profile:
+  // close to that profile's tap/send cue and clearly below delivered. Control
+  // feedback repeats rapidly during wheel and touchpad gestures.
+  const tickGains: Record<SoundProfile, number> = {
+    jian: 0.24,
+    night: 0.09,
+    dispatch: 0.19,
+    flow: 0.21,
+    desk: 0.14,
+  };
+
+  // Wheel detents arrive as a sustained stream, so they sit one step below
+  // touchpad clicks and selection feedback.
+  const WHEEL_TICK_SCALE = 0.7;
+
   interface SoundKitPlayer {
     play(kind: SoundKind, settings: SoundSettings): void;
-    tick(direction: 1 | -1, settings: SoundSettings): void;
+    tick(direction: 1 | -1, settings: SoundSettings, surface?: 'control' | 'wheel'): void;
   }
 
   function create(profileName: SoundProfile): SoundKitPlayer {
-    const profile = profiles[profileName] || profiles.night;
+    const profileKey: SoundProfile = profiles[profileName] ? profileName : 'night';
+    const profile = profiles[profileKey];
+    const tickGain = tickGains[profileKey];
     let ctx: AudioContext | null = null;
     let master: GainNode | null = null;
     let tickBuffer: AudioBuffer | null = null;
@@ -249,7 +266,11 @@ export const SoundKit = (() => {
       return buffer;
     }
 
-    function tick(direction: 1 | -1, settings: SoundSettings): void {
+    function tick(
+      direction: 1 | -1,
+      settings: SoundSettings,
+      surface: 'control' | 'wheel' = 'control',
+    ): void {
       if (!settings || !settings.on) return;
       try {
         const nowMs =
@@ -265,7 +286,7 @@ export const SoundKit = (() => {
         source.buffer = ensureTickBuffer(c);
         source.playbackRate.value = direction > 0 ? 1 : 0.86;
         const gain = c.createGain();
-        gain.gain.value = 0.55;
+        gain.gain.value = tickGain * (surface === 'wheel' ? WHEEL_TICK_SCALE : 1);
         source.connect(gain).connect(master);
         source.start();
       } catch {}

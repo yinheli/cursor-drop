@@ -268,7 +268,7 @@ export function ControlPanel({ active }: { active: boolean }) {
         lastPulseAt = now;
         pulseAnchor();
       }
-      client.playTick(direction >= 0 ? 1 : -1);
+      client.playWheelTick(direction >= 0 ? 1 : -1);
       haptic();
     };
 
