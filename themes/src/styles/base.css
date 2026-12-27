@@ -935,6 +935,27 @@ button[data-lang-toggle] {
   transform: translateY(var(--app-top, 0px));
 }
 
+.zoom-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  visibility: hidden;
+  opacity: 0;
+  background: #f7f4ec;
+  pointer-events: none;
+  contain: strict;
+}
+
+.zoom-veil.is-in {
+  visibility: visible;
+  animation: zoom-veil-in .07s ease-in both;
+}
+
+.zoom-veil.is-out {
+  visibility: visible;
+  animation: zoom-veil-out .13s ease-out both;
+}
+
 .quick-panel {
   overscroll-behavior: contain;
 }
@@ -1327,6 +1348,14 @@ button[data-lang-toggle] {
   outline-offset: -2px;
 }
 
+[data-history] [data-vitem].is-viewer-tapped {
+  animation: viewer-row-tap .16s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+[data-history] [data-vitem].is-viewer-opening {
+  animation: viewer-row-open .28s cubic-bezier(.2, .8, .2, 1) both;
+}
+
 .msg-viewer {
   position: fixed;
   top: 0;
@@ -1349,6 +1378,28 @@ button[data-lang-toggle] {
 
 .msg-viewer:focus {
   outline: none;
+}
+
+.msg-viewer.is-viewer-expanding {
+  animation: msg-viewer-expand .28s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.msg-viewer.is-viewer-expanding .msg-viewer-sheet {
+  animation: msg-viewer-sheet-in .24s cubic-bezier(.2, .8, .2, 1) .05s both;
+}
+
+.msg-viewer.is-viewer-collapsing {
+  animation: msg-viewer-collapse .22s cubic-bezier(.4, 0, .2, 1) both;
+  pointer-events: none;
+}
+
+.msg-viewer.is-viewer-collapsing .msg-viewer-sheet {
+  animation: msg-viewer-sheet-out .18s ease-in both;
+}
+
+.msg-viewer.is-viewer-closing-fallback {
+  animation: msg-viewer-out .18s ease-in both;
+  pointer-events: none;
 }
 
 .msg-viewer-sheet {
@@ -1471,8 +1522,115 @@ button[data-lang-toggle] {
 @keyframes msg-viewer-in {
   from {
     opacity: 0;
+    transform: translateY(calc(var(--app-top, 0px) + 10px)) scale(.985);
   }
   to {
     opacity: 1;
+    transform: translateY(var(--app-top, 0px)) scale(1);
+  }
+}
+
+@keyframes msg-viewer-expand {
+  from {
+    clip-path: inset(
+      var(--expand-top, 0px) var(--expand-right, 0px)
+      var(--expand-bottom, 0px) var(--expand-left, 0px)
+      round var(--expand-radius, 0px)
+    );
+    opacity: .72;
+  }
+  to {
+    clip-path: inset(0 0 0 0 round 0px);
+    opacity: 1;
+  }
+}
+
+@keyframes msg-viewer-collapse {
+  from {
+    clip-path: inset(0 0 0 0 round 0px);
+    opacity: 1;
+  }
+  to {
+    clip-path: inset(
+      var(--expand-top, 0px) var(--expand-right, 0px)
+      var(--expand-bottom, 0px) var(--expand-left, 0px)
+      round var(--expand-radius, 0px)
+    );
+    opacity: 0;
+  }
+}
+
+@keyframes msg-viewer-out {
+  from {
+    opacity: 1;
+    transform: translateY(var(--app-top, 0px)) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(var(--app-top, 0px)) scale(.985);
+  }
+}
+
+@keyframes msg-viewer-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes msg-viewer-sheet-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(.985);
+  }
+}
+
+@keyframes zoom-veil-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes zoom-veil-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes viewer-row-tap {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(.985);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes viewer-row-open {
+  0% {
+    transform: scale(.985);
+  }
+  45% {
+    transform: scale(1.015);
+  }
+  100% {
+    transform: scale(1);
   }
 }

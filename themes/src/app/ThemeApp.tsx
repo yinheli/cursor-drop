@@ -46,6 +46,12 @@ import {
 } from './context';
 import { applyThemeDocument } from './themeDocument';
 import { COMPOSER_MIN_MAX_HEIGHT, composerMaxHeight, getViewportHeight } from './viewport';
+import {
+  originFromElement,
+  playRowOpenFeedback,
+  prefersReducedMotion,
+  type RectOrigin,
+} from './motion';
 import { resolveThemeCopy } from './themeCopy';
 import { defaultHistoryMode, type ThemeRuntime } from './types';
 
@@ -79,6 +85,8 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const draftRetryIdRef = useRef<string | null>(null);
   const [composerZoomed, setComposerZoomedState] = useState(() => loadComposerZoom());
   const composerZoomedRef = useRef(composerZoomed);
+  const zoomVeilRef = useRef<HTMLDivElement | null>(null);
+  const zoomVeilTimersRef = useRef<number[]>([]);
   const [noticeSource, setNoticeSource] = useState<NoticeSource>(null);
   const lastEventRef = useRef<ThemeEvent>({ seq: 0, reason: 'boot', payload: {} });
   const eventSeqRef = useRef(0);
@@ -87,6 +95,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const viewerIdRef = useRef<string | null>(null);
+  const viewerOriginRef = useRef<RectOrigin | null>(null);
   const viewerHistoryRef = useRef<string | null>(null);
   const viewerTokenSeqRef = useRef(0);
   const viewerOpenerRef = useRef<FocusToken | null>(null);
@@ -160,8 +169,69 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     saveComposerZoom(next);
   }
 
+  function clearZoomVeil(): void {
+    for (const timer of zoomVeilTimersRef.current) window.clearTimeout(timer);
+    zoomVeilTimersRef.current = [];
+    const veil = zoomVeilRef.current;
+    if (veil) veil.classList.remove('is-in', 'is-out');
+  }
+
+  function ensureZoomVeil(): HTMLDivElement {
+    let veil = zoomVeilRef.current;
+    if (!veil) {
+      veil = document.createElement('div');
+      veil.className = 'zoom-veil';
+      veil.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(veil);
+      zoomVeilRef.current = veil;
+    }
+    return veil;
+  }
+
+  function zoomVeilColor(): string {
+    try {
+      const color = window.getComputedStyle(document.body).backgroundColor;
+      if (color && color !== 'transparent' && !/^rgba\(0, 0, 0, 0\)$/.test(color)) return color;
+    } catch {}
+    return '#f7f4ec';
+  }
+
+  // Layout switching reflows the whole editor (expensive with a long draft), so the swap
+  // happens while an opaque, theme-colored veil covers the viewport. Only the lightweight
+  // veil animates; the editor/page content is never moved, clipped or scaled.
+  function runComposerZoomTransition(next: boolean): void {
+    if (composerZoomedRef.current === next) return;
+    clearZoomVeil();
+    if (prefersReducedMotion()) {
+      setComposerZoomed(next);
+      return;
+    }
+    const veil = ensureZoomVeil();
+    veil.style.backgroundColor = zoomVeilColor();
+    veil.classList.add('is-in');
+    const timers = zoomVeilTimersRef.current;
+    timers.push(
+      window.setTimeout(() => {
+        setComposerZoomed(next);
+        // Let the new layout paint underneath the opaque veil before revealing it.
+        timers.push(
+          window.setTimeout(() => {
+            veil.classList.remove('is-in');
+            veil.classList.add('is-out');
+            timers.push(
+              window.setTimeout(() => {
+                veil.classList.remove('is-out');
+                zoomVeilTimersRef.current = [];
+              }, 140),
+            );
+          }, 32),
+        );
+      }, 70),
+    );
+  }
+
   function toggleComposerZoom(): void {
-    setComposerZoomed(!composerZoomedRef.current);
+    runComposerZoomTransition(!composerZoomedRef.current);
   }
 
   function growComposer(): void {
@@ -265,8 +335,9 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     return token && (token.action || token.vitem) ? token : null;
   }
 
-  function openMessageViewer(id: string): void {
+  function openMessageViewer(id: string, origin?: RectOrigin | null): void {
     if (viewerIdRef.current) return;
+    viewerOriginRef.current = origin ?? null;
     viewerOpenerRef.current = rememberViewerOpener();
     pendingViewerFocusRef.current = null;
     try {
@@ -295,12 +366,14 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
 
   function closeViewerFromHistory(): void {
     viewerHistoryRef.current = null;
+    viewerOriginRef.current = null;
     queueViewerOpenerRestore();
     setViewerIdValue(null);
   }
 
   function closeMessageViewer(): void {
     if (!viewerIdRef.current) return;
+    viewerOriginRef.current = null;
     setViewerIdValue(null);
     try {
       window.getSelection()?.removeAllRanges();
@@ -329,7 +402,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
         // `.contents` is inert while the viewer is open; drop it before focusing the
         // composer so the mobile keyboard can open from this same user gesture.
         contentsRef.current?.removeAttribute('inert');
-        setComposerZoomed(true);
+        runComposerZoomTransition(true);
       }
       const composer = composerRef.current;
       if (composer) {
@@ -476,7 +549,11 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     if (event.detail === 0) {
       const item = target.closest<HTMLElement>('[data-vitem]');
       const id = item && (item.dataset.vitem || item.dataset.id);
-      if (id) openMessageViewer(id);
+      if (id) {
+        const origin = originFromElement(item);
+        playRowOpenFeedback(item);
+        openMessageViewer(id, origin);
+      }
     }
   }
 
@@ -511,6 +588,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
         setQuickEditorOpen(false);
         if (viewerIdRef.current) {
           viewerIdRef.current = null;
+          viewerOriginRef.current = null;
           viewerHistoryRef.current = null;
           viewerOpenerRef.current = null;
           pendingViewerFocusRef.current = null;
@@ -637,6 +715,15 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     el.focus({ preventScroll: true });
   }, [composerZoomed]);
 
+  useEffect(() => {
+    return () => {
+      for (const timer of zoomVeilTimersRef.current) window.clearTimeout(timer);
+      zoomVeilTimersRef.current = [];
+      zoomVeilRef.current?.remove();
+      zoomVeilRef.current = null;
+    };
+  }, []);
+
   // Focus the composer as soon as the input is available (including after a theme-switch reload)
   // so the mobile keyboard/IME stays ready.
   useEffect(() => {
@@ -657,7 +744,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
       if (viewerIdRef.current) return;
       if (document.querySelector('dialog[open]')) return;
       event.preventDefault();
-      setComposerZoomed(false);
+      runComposerZoomTransition(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -903,6 +990,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     historyRef,
     onHistoryClick,
     viewerMessage,
+    viewerOrigin: viewerOriginRef.current,
     openMessageViewer,
     closeMessageViewer,
     messageAction,

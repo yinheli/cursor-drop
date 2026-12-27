@@ -1,15 +1,29 @@
-import { useEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 
 import { copyText } from '../core/clipboard';
+import type { Message } from '../core/client';
 import { isDoubleTap, type TapSample } from '../core/doubleTap';
 import { viewerActionsFor } from '../core/messageActions';
 import { errorText, historyActionLabels } from '../i18n';
 
 import { useApp } from './context';
+import {
+  expandInsets,
+  prefersReducedMotion,
+  setExpandVars,
+  type RectOrigin,
+} from './motion';
 
 const POINTER_SLOP_PX = 12;
 const COPY_FEEDBACK_MS = 1600;
+const VIEWER_CLOSE_ANIM_MS = 240;
+
+interface ClosingSnapshot {
+  message: Message;
+  origin: RectOrigin | null;
+  key: number;
+}
 
 function isViewerGestureTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return true;
@@ -17,12 +31,18 @@ function isViewerGestureTarget(target: EventTarget | null): boolean {
 }
 
 export function MessageViewer() {
-  const { viewerMessage, closeMessageViewer, messageAction, state, lang, t } = useApp();
+  const { viewerMessage, viewerOrigin, closeMessageViewer, messageAction, state, lang, t } =
+    useApp();
   const rootRef = useRef<HTMLDivElement>(null);
+  const closingRef = useRef<HTMLDivElement>(null);
   const downRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const lastTapRef = useRef<TapSample | null>(null);
   const copyTimerRef = useRef(0);
+  const lastOpenRef = useRef<{ message: Message; origin: RectOrigin | null } | null>(null);
+  const skipCloseAnimRef = useRef(false);
+  const closingSeqRef = useRef(0);
   const [copyState, setCopyState] = useState<'idle' | 'ok' | 'fail'>('idle');
+  const [closing, setClosing] = useState<ClosingSnapshot | null>(null);
   const open = Boolean(viewerMessage);
   const messageId = viewerMessage ? viewerMessage.id : '';
 
@@ -30,6 +50,62 @@ export function MessageViewer() {
     if (!open) return;
     rootRef.current?.focus({ preventScroll: true });
   }, [open, messageId]);
+
+  useLayoutEffect(() => {
+    const el = rootRef.current;
+    if (!open || !el || !viewerOrigin || prefersReducedMotion()) return;
+    const box = el.getBoundingClientRect();
+    const insets = expandInsets(viewerOrigin, box);
+    if (!insets) return;
+    setExpandVars(el, insets, viewerOrigin.radius);
+    el.classList.add('is-viewer-expanding');
+  }, [open, messageId, viewerOrigin]);
+
+  useLayoutEffect(() => {
+    if (viewerMessage) {
+      lastOpenRef.current = { message: viewerMessage, origin: viewerOrigin };
+      skipCloseAnimRef.current = false;
+      setClosing(null);
+      return;
+    }
+    const last = lastOpenRef.current;
+    if (!last) return;
+    lastOpenRef.current = null;
+    if (skipCloseAnimRef.current || prefersReducedMotion()) {
+      skipCloseAnimRef.current = false;
+      setClosing(null);
+      return;
+    }
+    closingSeqRef.current += 1;
+    setClosing({ ...last, key: closingSeqRef.current });
+  }, [viewerMessage, viewerOrigin]);
+
+  useLayoutEffect(() => {
+    const el = closingRef.current;
+    if (!closing || !el || prefersReducedMotion()) return;
+    const origin = closing.origin;
+    if (!origin) {
+      el.classList.add('is-viewer-closing-fallback');
+      return;
+    }
+    const box = el.getBoundingClientRect();
+    const insets = expandInsets(origin, box);
+    if (!insets) {
+      el.classList.add('is-viewer-closing-fallback');
+      return;
+    }
+    setExpandVars(el, insets, origin.radius);
+    el.classList.add('is-viewer-collapsing');
+  }, [closing]);
+
+  useEffect(() => {
+    if (!closing) return;
+    const key = closing.key;
+    const timer = window.setTimeout(() => {
+      setClosing((current) => (current && current.key === key ? null : current));
+    }, VIEWER_CLOSE_ANIM_MS);
+    return () => window.clearTimeout(timer);
+  }, [closing]);
 
   useEffect(() => {
     setCopyState('idle');
@@ -81,14 +157,12 @@ export function MessageViewer() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, closeMessageViewer]);
 
-  if (!viewerMessage) return null;
-  const message = viewerMessage;
-  const labels = historyActionLabels(lang);
-  const actions = viewerActionsFor(message.status);
-  const busy = Boolean(state.sendingClientId);
+  if (!viewerMessage && !closing) return null;
 
-  function onCopy(): void {
-    void copyText(message.text).then((ok) => {
+  const actionsBusy = Boolean(state.sendingClientId);
+
+  function onCopy(text: string): void {
+    void copyText(text).then((ok) => {
       setCopyState(ok ? 'ok' : 'fail');
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
       copyTimerRef.current = window.setTimeout(() => {
@@ -146,27 +220,20 @@ export function MessageViewer() {
     lastTapRef.current = sample;
   }
 
-  const copyLabel =
-    copyState === 'ok'
-      ? t.history.viewerCopied
-      : copyState === 'fail'
-        ? t.history.viewerCopyFailed
-        : t.history.viewerCopy;
-
-  return (
-    <div
-      className="msg-viewer"
-      ref={rootRef}
-      role="dialog"
-      aria-modal="true"
-      aria-label={t.history.viewerAria}
-      tabIndex={-1}
-      onPointerDown={onPointerDown}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => {
-        downRef.current = null;
-      }}
-    >
+  function renderPanel(message: Message, interactive: boolean): ReactNode {
+    const labels = historyActionLabels(lang);
+    const actions = viewerActionsFor(message.status);
+    const copyLabel =
+      interactive && copyState === 'ok'
+        ? t.history.viewerCopied
+        : interactive && copyState === 'fail'
+          ? t.history.viewerCopyFailed
+          : t.history.viewerCopy;
+    const onAction = (action: 'edit' | 'resend' | 'retry') => {
+      skipCloseAnimRef.current = true;
+      messageAction(action, message);
+    };
+    return (
       <div className="msg-viewer-sheet">
         <div className="msg-viewer-body">
           <p className="msg-viewer-text">{message.text}</p>
@@ -175,7 +242,11 @@ export function MessageViewer() {
           ) : null}
         </div>
         <footer className="msg-viewer-bar">
-          <button className="msg-viewer-btn" type="button" onClick={closeMessageViewer}>
+          <button
+            className="msg-viewer-btn"
+            type="button"
+            onClick={interactive ? closeMessageViewer : undefined}
+          >
             {t.history.viewerClose}
           </button>
           {actions.includes('edit') ? (
@@ -183,7 +254,7 @@ export function MessageViewer() {
               className="msg-viewer-btn"
               type="button"
               data-viewer-action="edit"
-              onClick={() => messageAction('edit', message)}
+              onClick={interactive ? () => onAction('edit') : undefined}
             >
               {labels.edit}
             </button>
@@ -193,8 +264,8 @@ export function MessageViewer() {
               className="msg-viewer-btn"
               type="button"
               data-viewer-action="resend"
-              disabled={busy}
-              onClick={() => messageAction('resend', message)}
+              disabled={actionsBusy}
+              onClick={interactive ? () => onAction('resend') : undefined}
             >
               {labels.resend}
             </button>
@@ -204,8 +275,8 @@ export function MessageViewer() {
               className="msg-viewer-btn"
               type="button"
               data-viewer-action="retry"
-              disabled={busy}
-              onClick={() => messageAction('retry', message)}
+              disabled={actionsBusy}
+              onClick={interactive ? () => onAction('retry') : undefined}
             >
               {labels.retry}
             </button>
@@ -214,19 +285,46 @@ export function MessageViewer() {
             className="msg-viewer-btn"
             type="button"
             data-viewer-copy
-            onClick={onCopy}
+            onClick={interactive ? () => onCopy(message.text) : undefined}
           >
             {copyLabel}
           </button>
           <span className="sr-only" role="status" aria-live="polite">
-            {copyState === 'ok'
+            {interactive && copyState === 'ok'
               ? t.history.viewerCopied
-              : copyState === 'fail'
+              : interactive && copyState === 'fail'
                 ? t.history.viewerCopyFailed
                 : ''}
           </span>
         </footer>
       </div>
+    );
+  }
+
+  if (viewerMessage) {
+    return (
+      <div
+        className="msg-viewer"
+        ref={rootRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={t.history.viewerAria}
+        tabIndex={-1}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => {
+          downRef.current = null;
+        }}
+      >
+        {renderPanel(viewerMessage, true)}
+      </div>
+    );
+  }
+
+  const snapshot = closing as ClosingSnapshot;
+  return (
+    <div className="msg-viewer" ref={closingRef} aria-hidden="true" inert>
+      {renderPanel(snapshot.message, false)}
     </div>
   );
 }

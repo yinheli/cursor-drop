@@ -13,6 +13,7 @@ import type {
 import type { QuickAction, TemplateQuickAction } from '../core/quickActions';
 import type { Language, UiMessages } from '../i18n';
 import type { ResolvedThemeCopy } from './types';
+import type { RectOrigin } from './motion';
 
 export type MessageAction = 'edit' | 'resend' | 'retry';
 
@@ -46,7 +47,8 @@ export interface AppContextValue {
   historyRef: RefObject<HTMLDivElement | null>;
   onHistoryClick(event: ReactMouseEvent<HTMLElement>): void;
   viewerMessage: Message | null;
-  openMessageViewer(id: string): void;
+  viewerOrigin: RectOrigin | null;
+  openMessageViewer(id: string, origin?: RectOrigin | null): void;
   closeMessageViewer(): void;
   messageAction(action: MessageAction, message: Message): void;
   refreshHistory(): void;

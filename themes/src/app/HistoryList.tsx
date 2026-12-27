@@ -7,6 +7,7 @@ import type {
 import { isDoubleTap, type TapSample } from '../core/doubleTap';
 
 import { useApp } from './context';
+import { originFromElement, playRowOpenFeedback } from './motion';
 
 const POINTER_SLOP_PX = 12;
 
@@ -22,6 +23,39 @@ export function HistoryList({ className }: { className: string }) {
   const { historyRef, onHistoryClick, openMessageViewer } = useApp();
   const downRef = useRef<{ pointerId: number; x: number; y: number } | null>(null);
   const lastTapRef = useRef<TapSample | null>(null);
+  const tapRef = useRef<{ el: HTMLElement; timer: number } | null>(null);
+
+  function clearTapPulse(): void {
+    const tap = tapRef.current;
+    if (!tap) return;
+    tapRef.current = null;
+    window.clearTimeout(tap.timer);
+    tap.el.classList.remove('is-viewer-tapped');
+  }
+
+  function pulseItem(item: HTMLElement | null): void {
+    if (!item) return;
+    clearTapPulse();
+    item.classList.remove('is-viewer-tapped');
+    void item.offsetWidth;
+    item.classList.add('is-viewer-tapped');
+    const timer = window.setTimeout(() => {
+      if (tapRef.current?.el === item) clearTapPulse();
+    }, 180);
+    tapRef.current = { el: item, timer };
+  }
+
+  function openFromItem(id: string, item: HTMLElement | null): void {
+    clearTapPulse();
+    const origin = originFromElement(item);
+    playRowOpenFeedback(item);
+    openMessageViewer(id, origin);
+  }
+
+  function itemFromTarget(target: EventTarget | null): HTMLElement | null {
+    if (!(target instanceof Element)) return null;
+    return target.closest<HTMLElement>('[data-vitem]');
+  }
 
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>): void {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
@@ -54,12 +88,14 @@ export function HistoryList({ className }: { className: string }) {
       lastTapRef.current = null;
       return;
     }
+    const item = itemFromTarget(event.target);
     const sample: TapSample = { id, time: event.timeStamp, x: event.clientX, y: event.clientY };
     if (isDoubleTap(lastTapRef.current, sample)) {
       lastTapRef.current = null;
-      openMessageViewer(id);
+      openFromItem(id, item);
       return;
     }
+    pulseItem(item);
     lastTapRef.current = sample;
   }
 
@@ -70,7 +106,7 @@ export function HistoryList({ className }: { className: string }) {
     const id = tappedItemId(target);
     if (!id) return;
     event.preventDefault();
-    openMessageViewer(id);
+    openFromItem(id, itemFromTarget(target));
   }
 
   useEffect(() => {
@@ -95,7 +131,10 @@ export function HistoryList({ className }: { className: string }) {
       }
     };
     el.addEventListener('touchstart', onTouchStart, { passive: false });
-    return () => el.removeEventListener('touchstart', onTouchStart);
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      clearTapPulse();
+    };
   }, [historyRef]);
 
   return (
