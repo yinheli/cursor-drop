@@ -4,7 +4,21 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { AgentSnapshot, ClientState } from '../core/client';
 import { ui } from '../i18n';
-import { AgentsPanel, formatAgentCopyText } from './AgentsPanel';
+import {
+  AgentsPanel,
+  applyOptimisticFocus,
+  applyOptimisticZoom,
+  clearOptimisticFocus,
+  clearOptimisticZoom,
+  effectiveFocused,
+  effectiveZoomed,
+  formatAgentCopyText,
+  nextOptimisticSeq,
+  pruneOptimisticSeqs,
+  reconcileOptimisticFocus,
+  reconcileOptimisticZoom,
+  rollbackOptimisticSeq,
+} from './AgentsPanel';
 import { HistoryControlDock } from './HistoryControlDock';
 import { AppContext, type AppContextValue } from './context';
 
@@ -180,6 +194,98 @@ describe('AgentsPanel', () => {
     expect(formatAgentCopyText(spacedHerdr, 'zh')).toBe(
       '[Herdr Agent] id="agent a"。发消息：`hc send \'agent a\' "<消息>"`；查看输出：`hc read \'agent a\'`。',
     );
+  });
+});
+
+describe('AgentsPanel optimistic state', () => {
+  const keyOf = (agent: { provider: string; id: string }) =>
+    `${agent.provider}\u0000${agent.id}`;
+  const [focusedAgent, blockedAgent] = sample.agents;
+  const focusedKey = keyOf(focusedAgent);
+  const blockedKey = keyOf(blockedAgent);
+
+  test('applies optimistic focus per provider without touching other providers', () => {
+    const scope = { herdr: blockedKey };
+    expect(effectiveFocused(focusedAgent, {})).toBe(true);
+    expect(effectiveFocused(focusedAgent, scope)).toBe(false);
+    expect(effectiveFocused(blockedAgent, scope)).toBe(true);
+    const otherProvider = { ...blockedAgent, provider: 'moka', focused: true };
+    expect(effectiveFocused(otherProvider, scope)).toBe(true);
+  });
+
+  test('applies optimistic zoom over the snapshot and keeps explicit false', () => {
+    expect(effectiveZoomed(focusedAgent, {})).toBe(true);
+    expect(effectiveZoomed(focusedAgent, { [focusedKey]: false })).toBe(false);
+    expect(effectiveZoomed(blockedAgent, { [blockedKey]: true })).toBe(true);
+  });
+
+  test('reconciles optimistic focus only when confirmed or missing', () => {
+    const pending = { herdr: blockedKey };
+    expect(reconcileOptimisticFocus(sample.agents, pending)).toBe(pending);
+
+    const confirmed = sample.agents.map((agent) =>
+      keyOf(agent) === blockedKey ? { ...agent, focused: true } : agent,
+    );
+    expect(reconcileOptimisticFocus(confirmed, pending)).toEqual({});
+    expect(
+      reconcileOptimisticFocus(sample.agents, { herdr: 'herdr\u0000gone' }),
+    ).toEqual({});
+  });
+
+  test('reconciles optimistic zoom only when confirmed or missing', () => {
+    const pending = { [focusedKey]: false };
+    expect(reconcileOptimisticZoom(sample.agents, pending)).toBe(pending);
+
+    const confirmed = sample.agents.map((agent) =>
+      keyOf(agent) === focusedKey ? { ...agent, zoomed: false } : agent,
+    );
+    expect(reconcileOptimisticZoom(confirmed, pending)).toEqual({});
+    expect(
+      reconcileOptimisticZoom(sample.agents, { 'herdr\u0000gone': true }),
+    ).toEqual({});
+
+    const zoomIn = { [blockedKey]: true };
+    expect(reconcileOptimisticZoom(sample.agents, zoomIn)).toBe(zoomIn);
+  });
+
+  test('keeps the newest optimistic focus when an older request fails', () => {
+    const sequences = new Map<string, number>();
+    const firstSeq = nextOptimisticSeq(sequences, 'herdr');
+    let focus = applyOptimisticFocus({}, 'herdr', focusedKey);
+    const secondSeq = nextOptimisticSeq(sequences, 'herdr');
+    focus = applyOptimisticFocus(focus, 'herdr', blockedKey);
+
+    expect(rollbackOptimisticSeq(sequences, 'herdr', firstSeq)).toBe(false);
+    expect(focus).toEqual({ herdr: blockedKey });
+    expect(rollbackOptimisticSeq(sequences, 'herdr', secondSeq)).toBe(true);
+    expect(clearOptimisticFocus(focus, 'herdr')).toEqual({});
+    expect(clearOptimisticFocus({}, 'herdr')).toEqual({});
+  });
+
+  test('toggles optimistic zoom from the current effective value with seq guards', () => {
+    const sequences = new Map<string, number>();
+    const firstSeq = nextOptimisticSeq(sequences, blockedKey);
+    let zoom = applyOptimisticZoom({}, blockedAgent);
+    expect(zoom).toEqual({ [blockedKey]: true });
+    const secondSeq = nextOptimisticSeq(sequences, blockedKey);
+    zoom = applyOptimisticZoom(zoom, blockedAgent);
+    expect(zoom).toEqual({ [blockedKey]: false });
+    expect(effectiveZoomed(blockedAgent, zoom)).toBe(false);
+
+    expect(rollbackOptimisticSeq(sequences, blockedKey, firstSeq)).toBe(false);
+    expect(zoom).toEqual({ [blockedKey]: false });
+    expect(rollbackOptimisticSeq(sequences, blockedKey, secondSeq)).toBe(true);
+    expect(clearOptimisticZoom(zoom, blockedKey)).toEqual({});
+    expect(clearOptimisticZoom({}, blockedKey)).toEqual({});
+  });
+
+  test('prunes sequences for agents that no longer exist', () => {
+    const sequences = new Map([
+      ['herdr', 3],
+      ['moka', 1],
+    ]);
+    pruneOptimisticSeqs(sequences, new Set(['herdr']));
+    expect(Array.from(sequences.entries())).toEqual([['herdr', 3]]);
   });
 });
 

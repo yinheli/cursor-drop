@@ -81,6 +81,125 @@ function agentKey(agent: AgentPanel): string {
   return agent.provider + '\u0000' + agent.id;
 }
 
+export type OptimisticFocus = Record<string, string>;
+export type OptimisticZoom = Record<string, boolean>;
+
+export function effectiveFocused(
+  agent: AgentPanel,
+  optimistic: OptimisticFocus,
+): boolean {
+  const pending = optimistic[agent.provider];
+  return pending === undefined ? agent.focused : pending === agentKey(agent);
+}
+
+export function effectiveZoomed(
+  agent: AgentPanel,
+  optimistic: OptimisticZoom,
+): boolean {
+  const key = agentKey(agent);
+  return key in optimistic ? optimistic[key] : agent.zoomed;
+}
+
+export function applyOptimisticFocus(
+  previous: OptimisticFocus,
+  provider: string,
+  key: string,
+): OptimisticFocus {
+  return previous[provider] === key ? previous : { ...previous, [provider]: key };
+}
+
+export function clearOptimisticFocus(
+  previous: OptimisticFocus,
+  provider: string,
+): OptimisticFocus {
+  if (!(provider in previous)) return previous;
+  const next = { ...previous };
+  delete next[provider];
+  return next;
+}
+
+export function applyOptimisticZoom(
+  previous: OptimisticZoom,
+  agent: AgentPanel,
+): OptimisticZoom {
+  const key = agentKey(agent);
+  return { ...previous, [key]: !effectiveZoomed(agent, previous) };
+}
+
+export function clearOptimisticZoom(
+  previous: OptimisticZoom,
+  key: string,
+): OptimisticZoom {
+  if (!(key in previous)) return previous;
+  const next = { ...previous };
+  delete next[key];
+  return next;
+}
+
+export function nextOptimisticSeq(
+  sequences: Map<string, number>,
+  key: string,
+): number {
+  const seq = (sequences.get(key) ?? 0) + 1;
+  sequences.set(key, seq);
+  return seq;
+}
+
+export function rollbackOptimisticSeq(
+  sequences: Map<string, number>,
+  key: string,
+  seq: number,
+): boolean {
+  if (sequences.get(key) !== seq) return false;
+  sequences.delete(key);
+  return true;
+}
+
+export function pruneOptimisticSeqs(
+  sequences: Map<string, number>,
+  live: ReadonlySet<string>,
+): void {
+  for (const key of Array.from(sequences.keys())) {
+    if (!live.has(key)) sequences.delete(key);
+  }
+}
+
+export function reconcileOptimisticFocus(
+  agents: AgentPanel[],
+  optimistic: OptimisticFocus,
+): OptimisticFocus {
+  let changed = false;
+  const next: OptimisticFocus = {};
+  for (const [provider, key] of Object.entries(optimistic)) {
+    const target = agents.find(
+      (agent) => agent.provider === provider && agentKey(agent) === key,
+    );
+    if (!target || target.focused) {
+      changed = true;
+      continue;
+    }
+    next[provider] = key;
+  }
+  return changed ? next : optimistic;
+}
+
+export function reconcileOptimisticZoom(
+  agents: AgentPanel[],
+  optimistic: OptimisticZoom,
+): OptimisticZoom {
+  const byKey = new Map(agents.map((agent) => [agentKey(agent), agent]));
+  let changed = false;
+  const next: OptimisticZoom = {};
+  for (const [key, value] of Object.entries(optimistic)) {
+    const target = byKey.get(key);
+    if (!target || target.zoomed === value) {
+      changed = true;
+      continue;
+    }
+    next[key] = value;
+  }
+  return changed ? next : optimistic;
+}
 const LONG_PRESS_MS = 450;
 const LONG_PRESS_SLOP_PX = 8;
 const COPY_STATE_MS = 1500;
@@ -411,6 +530,8 @@ export function AgentsPanel({ onAnnounce, onAlert }: AgentsPanelProps = {}) {
   const [mode, setMode] = useState<SortMode>('priority');
   const [menuOpen, setMenuOpen] = useState(false);
   const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [optimisticFocus, setOptimisticFocus] = useState<OptimisticFocus>({});
+  const [optimisticZoom, setOptimisticZoom] = useState<OptimisticZoom>({});
   const [error, setError] = useState<string | null>(null);
   const [armedKey, setArmedKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -422,6 +543,8 @@ export function AgentsPanel({ onAnnounce, onAlert }: AgentsPanelProps = {}) {
   const agentsRef = useRef<AgentPanel[]>([]);
   const focusedCardRef = useRef<{ key: string; element: HTMLElement } | null>(null);
   const pendingCountsRef = useRef(new Map<string, number>());
+  const focusSeqRef = useRef(new Map<string, number>());
+  const zoomSeqRef = useRef(new Map<string, number>());
   const lastTapRef = useRef<TapSample | null>(null);
   const focusChainsRef = useRef(new Map<string, Promise<AgentActionResult>>());
   const pressRef = useRef<CopyPress | null>(null);
@@ -492,6 +615,16 @@ export function AgentsPanel({ onAnnounce, onAlert }: AgentsPanelProps = {}) {
   }, [state.agents]);
 
   useEffect(() => {
+    setOptimisticFocus((previous) => reconcileOptimisticFocus(agents, previous));
+    setOptimisticZoom((previous) => reconcileOptimisticZoom(agents, previous));
+    pruneOptimisticSeqs(
+      focusSeqRef.current,
+      new Set(agents.map((agent) => agent.provider)),
+    );
+    pruneOptimisticSeqs(zoomSeqRef.current, new Set(agents.map(agentKey)));
+  }, [agents]);
+
+  useEffect(() => {
     onAlert?.(error);
   }, [error, onAlert]);
 
@@ -547,14 +680,45 @@ export function AgentsPanel({ onAnnounce, onAlert }: AgentsPanelProps = {}) {
     setError(describeError(code, result.detail ?? null, lang));
   }
 
+  function startOptimisticFocus(agent: AgentPanel): { provider: string; seq: number } {
+    const provider = agent.provider;
+    const key = agentKey(agent);
+    const seq = nextOptimisticSeq(focusSeqRef.current, provider);
+    setOptimisticFocus((previous) => applyOptimisticFocus(previous, provider, key));
+    return { provider, seq };
+  }
+
+  function rollbackOptimisticFocus(provider: string, seq: number) {
+    if (!rollbackOptimisticSeq(focusSeqRef.current, provider, seq)) return;
+    if (!mountedRef.current) return;
+    setOptimisticFocus((previous) => clearOptimisticFocus(previous, provider));
+  }
+
+  function startOptimisticZoom(agent: AgentPanel): { key: string; seq: number } {
+    const key = agentKey(agent);
+    const seq = nextOptimisticSeq(zoomSeqRef.current, key);
+    setOptimisticZoom((previous) => applyOptimisticZoom(previous, agent));
+    return { key, seq };
+  }
+
+  function rollbackOptimisticZoom(key: string, seq: number) {
+    if (!rollbackOptimisticSeq(zoomSeqRef.current, key, seq)) return;
+    if (!mountedRef.current) return;
+    setOptimisticZoom((previous) => clearOptimisticZoom(previous, key));
+  }
+
   function handleFocus(agent: AgentPanel): Promise<AgentActionResult> {
     const key = agentKey(agent);
     setError(null);
     beginPending(key);
-    const promise = client.focusAgent(agent.provider, agent.id).then((result) => {
+    const { provider, seq } = startOptimisticFocus(agent);
+    const promise = client.focusAgent(provider, agent.id).then((result) => {
       if (mountedRef.current) {
         endPending(key);
-        if (!result.ok) showActionError(result);
+        if (!result.ok) {
+          rollbackOptimisticFocus(provider, seq);
+          showActionError(result);
+        }
       }
       return result;
     });
@@ -566,19 +730,28 @@ export function AgentsPanel({ onAnnounce, onAlert }: AgentsPanelProps = {}) {
     const key = agentKey(agent);
     setError(null);
     beginPending(key);
+    const prior = reuseFocus ? focusChainsRef.current.get(key) : undefined;
+    const focus = startOptimisticFocus(agent);
+    const zoom = startOptimisticZoom(agent);
     void (async () => {
       try {
-        const prior = reuseFocus ? focusChainsRef.current.get(key) : undefined;
         let focused: AgentActionResult;
         if (prior) {
           focused = await prior;
         } else {
-          focused = await client.focusAgent(agent.provider, agent.id);
+          focused = await client.focusAgent(focus.provider, agent.id);
           if (!focused.ok && mountedRef.current) showActionError(focused);
         }
-        if (!focused.ok) return;
-        const result = await client.toggleAgentZoom(agent.provider, agent.id);
-        if (!result.ok && mountedRef.current) showActionError(result);
+        if (!focused.ok) {
+          rollbackOptimisticFocus(focus.provider, focus.seq);
+          rollbackOptimisticZoom(zoom.key, zoom.seq);
+          return;
+        }
+        const result = await client.toggleAgentZoom(focus.provider, agent.id);
+        if (!result.ok) {
+          rollbackOptimisticZoom(zoom.key, zoom.seq);
+          if (mountedRef.current) showActionError(result);
+        }
       } finally {
         if (mountedRef.current) endPending(key);
       }
@@ -851,10 +1024,15 @@ export function AgentsPanel({ onAnnounce, onAlert }: AgentsPanelProps = {}) {
               <div className="agents-grid">
                 {group.agents.map((agent) => {
                   const key = agentKey(agent);
+                  const view: AgentPanel = {
+                    ...agent,
+                    focused: effectiveFocused(agent, optimisticFocus),
+                    zoomed: effectiveZoomed(agent, optimisticZoom),
+                  };
                   return (
                     <AgentCard
                       key={key}
-                      agent={agent}
+                      agent={view}
                       mode={mode}
                       lang={lang}
                       now={now}
