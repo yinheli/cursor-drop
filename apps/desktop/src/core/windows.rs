@@ -189,6 +189,7 @@ pub(crate) trait WindowSource: Send + Sync + 'static {
     fn watch(&self, _wake: WindowWake) -> Box<dyn WindowWatchHandle> {
         Box::new(NoopWindowWatch)
     }
+    fn clear_caches(&self) {}
 }
 
 struct WindowWakeSignal {
@@ -221,6 +222,14 @@ impl WindowWakeSignal {
         let mut pending = self
             .ready
             .wait_while(pending, |pending| !*pending && !stop.load(Ordering::SeqCst))
+            .unwrap_or_else(|error| error.into_inner());
+        *pending = false;
+    }
+
+    fn clear_pending(&self) {
+        let mut pending = self
+            .pending
+            .lock()
             .unwrap_or_else(|error| error.into_inner());
         *pending = false;
     }
@@ -352,9 +361,10 @@ impl WindowService {
     }
 
     fn unsubscribe(&self) {
-        let (wake, watch) = {
+        let (wake, watch, last) = {
             let mut inner = lock(&self.inner);
             inner.subscribers = inner.subscribers.saturating_sub(1);
+            let last = inner.subscribers == 0;
             if inner.subscribers == 0 {
                 inner.generation = inner.generation.wrapping_add(1);
                 inner.order.clear();
@@ -362,9 +372,9 @@ impl WindowService {
                 if let Some(stop) = inner.stop.take() {
                     stop.store(true, Ordering::SeqCst);
                 }
-                (inner.wake.take(), inner.watch.take())
+                (inner.wake.take(), inner.watch.take(), last)
             } else {
-                (None, None)
+                (None, None, last)
             }
         };
         if let Some(wake) = wake {
@@ -372,6 +382,9 @@ impl WindowService {
         }
         if let Some(watch) = watch {
             watch.stop();
+        }
+        if last {
+            self.source.clear_caches();
         }
     }
 
@@ -474,7 +487,8 @@ fn window_watch_loop(
         if stop.load(Ordering::SeqCst) {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(40));
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        wake.clear_pending();
         let Some(service) = service.upgrade() else {
             break;
         };

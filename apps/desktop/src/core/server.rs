@@ -324,6 +324,10 @@ fn build_router(inner: Arc<Inner>) -> Router {
         .route("/api/windows/pin", post(window_pin))
         .route("/api/input", get(input_session::input_socket))
         .route("/api/events", get(super::focus::events_handler))
+        .route(
+            "/api/windows/events",
+            get(super::focus::windows_events_handler),
+        )
         .route("/api/themes", get(list_themes))
         .route("/api/theme", post(select_theme))
         .route(

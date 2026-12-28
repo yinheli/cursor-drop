@@ -593,14 +593,11 @@ struct EventsStreamState {
     lang: Lang,
     subscription: TargetSubscription,
     agents_subscription: AgentSubscription,
-    window_subscription: WindowSubscription,
     _permit: tokio::sync::OwnedSemaphorePermit,
     rx: watch::Receiver<u64>,
     agents_rx: watch::Receiver<u64>,
-    window_rx: watch::Receiver<u64>,
     last: Option<String>,
     last_agents: Option<String>,
-    last_windows: Option<String>,
     recheck: tokio::time::Interval,
     expires_at: tokio::time::Instant,
 }
@@ -611,12 +608,10 @@ fn build_target_stream(
     lang: Lang,
     subscription: TargetSubscription,
     agents_subscription: AgentSubscription,
-    window_subscription: WindowSubscription,
     permit: tokio::sync::OwnedSemaphorePermit,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
     let rx = inner.targets.generation_receiver();
     let agents_rx = inner.agents.generation_receiver();
-    let window_rx = inner.windows.generation_receiver();
     let recheck = tokio::time::interval_at(
         tokio::time::Instant::now() + EVENT_RECHECK_INTERVAL,
         EVENT_RECHECK_INTERVAL,
@@ -628,14 +623,11 @@ fn build_target_stream(
         lang,
         subscription,
         agents_subscription,
-        window_subscription,
         _permit: permit,
         rx,
         agents_rx,
-        window_rx,
         last: None,
         last_agents: None,
-        last_windows: None,
         recheck,
         expires_at,
     };
@@ -646,14 +638,11 @@ fn build_target_stream(
             lang,
             subscription,
             agents_subscription,
-            window_subscription,
             _permit,
             mut rx,
             mut agents_rx,
-            mut window_rx,
             mut last,
             mut last_agents,
-            mut last_windows,
             mut recheck,
             expires_at,
         } = state;
@@ -679,14 +668,11 @@ fn build_target_stream(
                         lang,
                         subscription,
                         agents_subscription,
-                        window_subscription,
                         _permit,
                         rx,
                         agents_rx,
-                        window_rx,
                         last,
                         last_agents,
-                        last_windows,
                         recheck,
                         expires_at,
                     },
@@ -708,47 +694,11 @@ fn build_target_stream(
                             lang,
                             subscription,
                             agents_subscription,
-                            window_subscription,
                             _permit,
                             rx,
                             agents_rx,
-                            window_rx,
                             last,
                             last_agents,
-                            last_windows,
-                            recheck,
-                            expires_at,
-                        },
-                    ));
-                }
-            }
-            let windows_snapshot = window_subscription.snapshot();
-            if !windows_snapshot.windows.is_empty()
-                || windows_snapshot.status != super::windows::WindowStatus::Ok
-                || last_windows.is_some()
-            {
-                let Ok(windows_json) = serde_json::to_string(&windows_snapshot) else {
-                    return None;
-                };
-                if last_windows.as_deref() != Some(windows_json.as_str()) {
-                    last_windows = Some(windows_json.clone());
-                    let event = Event::default().event("windows").data(windows_json);
-                    return Some((
-                        Ok::<Event, Infallible>(event),
-                        EventsStreamState {
-                            inner,
-                            token,
-                            lang,
-                            subscription,
-                            agents_subscription,
-                            window_subscription,
-                            _permit,
-                            rx,
-                            agents_rx,
-                            window_rx,
-                            last,
-                            last_agents,
-                            last_windows,
                             recheck,
                             expires_at,
                         },
@@ -762,11 +712,6 @@ fn build_target_stream(
                     }
                 }
                 changed = agents_rx.changed() => {
-                    if changed.is_err() {
-                        return None;
-                    }
-                }
-                changed = window_rx.changed() => {
                     if changed.is_err() {
                         return None;
                     }
@@ -820,31 +765,156 @@ pub(crate) async fn events_handler(
     };
     let targets = Arc::clone(&inner.targets);
     let agents = Arc::clone(&inner.agents);
-    let windows = Arc::clone(&inner.windows);
-    let (subscription, agents_subscription, window_subscription) =
-        match tokio::task::spawn_blocking(move || {
-            (targets.subscribe(), agents.subscribe(), windows.subscribe())
-        })
-        .await
-        {
-            Ok(subscriptions) => subscriptions,
-            Err(_) => {
-                return json_error(
-                    StatusCode::INTERNAL_SERVER_ERROR,
-                    "internal",
-                    "Could not start target events",
-                );
-            }
-        };
+    let (subscription, agents_subscription) = match tokio::task::spawn_blocking(move || {
+        (targets.subscribe(), agents.subscribe())
+    })
+    .await
+    {
+        Ok(subscriptions) => subscriptions,
+        Err(_) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "Could not start target events",
+            );
+        }
+    };
     let stream = build_target_stream(
         inner.clone(),
         token,
         lang,
         subscription,
         agents_subscription,
-        window_subscription,
         permit,
     );
+    Sse::new(stream)
+        .keep_alive(KeepAlive::new().interval(HEARTBEAT_INTERVAL).text("ping"))
+        .into_response()
+}
+
+struct WindowsStreamState {
+    inner: Arc<Inner>,
+    token: String,
+    subscription: WindowSubscription,
+    _permit: tokio::sync::OwnedSemaphorePermit,
+    rx: watch::Receiver<u64>,
+    last: Option<String>,
+    seen_generation: u64,
+    recheck: tokio::time::Interval,
+    expires_at: tokio::time::Instant,
+}
+
+pub(crate) async fn windows_events_handler(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+) -> Response {
+    let Some(token) = bearer_token(&headers) else {
+        return json_error(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "Missing device token",
+        );
+    };
+    let token = token.to_string();
+    if devices::authenticate_device(&inner, &token).is_none() {
+        return json_error(
+            StatusCode::UNAUTHORIZED,
+            "unauthorized",
+            "Invalid device token",
+        );
+    }
+    let Ok(permit) = inner.event_slots.clone().try_acquire_owned() else {
+        return json_error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too_many_connections",
+            "Too many event connections",
+        );
+    };
+    let windows = Arc::clone(&inner.windows);
+    let subscription = match tokio::task::spawn_blocking(move || windows.subscribe()).await {
+        Ok(subscription) => subscription,
+        Err(_) => {
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "Could not start window events",
+            );
+        }
+    };
+    let rx = inner.windows.generation_receiver();
+    let recheck = tokio::time::interval_at(
+        tokio::time::Instant::now() + EVENT_RECHECK_INTERVAL,
+        EVENT_RECHECK_INTERVAL,
+    );
+    let expires_at = tokio::time::Instant::now() + EVENT_STREAM_LIFETIME;
+    let state = WindowsStreamState {
+        inner,
+        token,
+        subscription,
+        _permit: permit,
+        rx,
+        last: None,
+        seen_generation: 0,
+        recheck,
+        expires_at,
+    };
+    let stream = unfold(state, |state| async move {
+        let WindowsStreamState {
+            inner,
+            token,
+            subscription,
+            _permit,
+            mut rx,
+            mut last,
+            mut seen_generation,
+            mut recheck,
+            expires_at,
+        } = state;
+        loop {
+            if !devices::token_valid(&inner, &token) {
+                return None;
+            }
+            if tokio::time::Instant::now() >= expires_at {
+                return None;
+            }
+            let generation = *rx.borrow();
+            if last.is_none() || generation != seen_generation {
+                seen_generation = generation;
+                let Ok(json) = serde_json::to_string(&subscription.snapshot()) else {
+                    return None;
+                };
+                if last.as_deref() != Some(json.as_str()) {
+                    last = Some(json.clone());
+                    let event = Event::default().event("windows").data(json);
+                    return Some((
+                        Ok::<Event, Infallible>(event),
+                        WindowsStreamState {
+                            inner,
+                            token,
+                            subscription,
+                            _permit,
+                            rx,
+                            last,
+                            seen_generation,
+                            recheck,
+                            expires_at,
+                        },
+                    ));
+                }
+            }
+            tokio::select! {
+                changed = rx.changed() => {
+                    if changed.is_err() {
+                        return None;
+                    }
+                }
+                _ = recheck.tick() => {}
+                _ = tokio::time::sleep_until(expires_at) => {
+                    return None;
+                }
+            }
+        }
+    });
     Sse::new(stream)
         .keep_alive(KeepAlive::new().interval(HEARTBEAT_INTERVAL).text("ping"))
         .into_response()

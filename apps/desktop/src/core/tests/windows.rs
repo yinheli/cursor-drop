@@ -11,7 +11,7 @@ fn open_sse(env: &TestEnv, token: &str) -> SseClient {
     let authorization = bearer_header(token);
     SseClient::open(
         env.port,
-        "/api/events?lang=zh",
+        "/api/windows/events",
         &[("Authorization", authorization.as_str())],
     )
 }

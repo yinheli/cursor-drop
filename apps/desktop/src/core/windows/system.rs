@@ -765,12 +765,24 @@ mod macos {
 
     pub(crate) struct SystemWindowSource {
         zoomed: Mutex<HashMap<String, SavedFrame>>,
+        spaces: Mutex<Option<HashMap<i64, String>>>,
+        window_spaces: Mutex<HashMap<u32, Option<(String, String)>>>,
+        window_roles: Mutex<HashMap<u32, bool>>,
+        screens_cache: Mutex<Option<Vec<Screen>>>,
+        space_dirty: Arc<AtomicBool>,
+        screens_dirty: Arc<AtomicBool>,
     }
 
     impl SystemWindowSource {
         pub(crate) fn new() -> Self {
             Self {
                 zoomed: Mutex::new(HashMap::new()),
+                spaces: Mutex::new(None),
+                window_spaces: Mutex::new(HashMap::new()),
+                window_roles: Mutex::new(HashMap::new()),
+                screens_cache: Mutex::new(None),
+                space_dirty: Arc::new(AtomicBool::new(true)),
+                screens_dirty: Arc::new(AtomicBool::new(true)),
             }
         }
 
@@ -988,11 +1000,54 @@ mod macos {
             if unsafe { AXIsProcessTrusted() } == 0 {
                 return Err(WindowReadError::AccessibilityMissing);
             }
-            let screens = screens();
-            let labels = unsafe { parse_space_labels() };
+            if self.screens_dirty.swap(false, Ordering::SeqCst) {
+                self.screens_cache
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
+            }
+            let screens = {
+                let mut cache = self
+                    .screens_cache
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                if cache.is_none() {
+                    *cache = Some(screens());
+                }
+                cache.clone().unwrap_or_default()
+            };
+            if self.space_dirty.swap(false, Ordering::SeqCst) {
+                self.spaces
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
+                self.window_spaces
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .clear();
+            }
+            let labels = {
+                let mut spaces = self
+                    .spaces
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                if spaces.is_none() {
+                    *spaces = Some(unsafe { parse_space_labels() });
+                }
+                spaces.clone().unwrap_or_default()
+            };
+            let mut window_spaces = self
+                .window_spaces
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let mut seen_wids: HashSet<u32> = HashSet::new();
             let frontmost_pid = NSWorkspace::sharedWorkspace()
                 .frontmostApplication()
                 .map(|app| app.processIdentifier());
+            let mut window_roles = self
+                .window_roles
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
             let mut windows = Vec::new();
             let mut current_id: Option<String> = None;
             let mut seen_ids: HashSet<String> = HashSet::new();
@@ -1004,20 +1059,26 @@ mod macos {
                 }
                 let mut focused_here: Option<String> = None;
                 let mut main_here: Option<String> = None;
+                let is_frontmost_app = frontmost_pid == Some(pid);
                 for element in &app_windows {
-                    if let Some(role) = unsafe { ax_string(*element, "AXRole") }
-                        && role != "AXWindow"
-                    {
-                        continue;
-                    }
-                    if unsafe { ax_string(*element, "AXSubrole") }.as_deref()
-                        == Some("AXSystemDialog")
-                    {
-                        continue;
-                    }
                     let Some(wid) = (unsafe { window_id(*element) }) else {
                         continue;
                     };
+                    let valid_window = match window_roles.get(&wid) {
+                        Some(valid) => *valid,
+                        None => {
+                            let valid = unsafe { ax_string(*element, "AXRole") }
+                                .as_deref()
+                                .is_none_or(|role| role == "AXWindow")
+                                && unsafe { ax_string(*element, "AXSubrole") }.as_deref()
+                                    != Some("AXSystemDialog");
+                            window_roles.insert(wid, valid);
+                            valid
+                        }
+                    };
+                    if !valid_window {
+                        continue;
+                    }
                     let id = wid.to_string();
                     if !seen_ids.insert(id.clone()) {
                         continue;
@@ -1044,24 +1105,36 @@ mod macos {
                                 )
                             }
                         };
-                    let (space_id, space) = unsafe { window_space(&labels, wid) }
+                    seen_wids.insert(wid);
+                    let cached_space = if let Some(cached) = window_spaces.get(&wid) {
+                        cached.clone()
+                    } else {
+                        let computed = unsafe { window_space(&labels, wid) };
+                        window_spaces.insert(wid, computed.clone());
+                        computed
+                    };
+                    let (space_id, space) = cached_space
                         .map(|(id, label)| (Some(id), Some(label)))
                         .unwrap_or((None, None));
-                    let focused = unsafe { ax_bool(*element, "AXFocused") }.unwrap_or(false);
-                    let main = unsafe { ax_bool(*element, "AXMain") }.unwrap_or(false);
-                    if focused {
-                        focused_here = Some(id.clone());
-                    }
-                    if main {
-                        main_here = Some(id.clone());
-                    }
+                    let (focused, main) = if is_frontmost_app {
+                        let focused = unsafe { ax_bool(*element, "AXFocused") }.unwrap_or(false);
+                        let main = unsafe { ax_bool(*element, "AXMain") }.unwrap_or(false);
+                        if focused {
+                            focused_here = Some(id.clone());
+                        }
+                        if main {
+                            main_here = Some(id.clone());
+                        }
+                        (focused, main)
+                    } else {
+                        (false, false)
+                    };
                     let zoomed = self
                         .zoomed
                         .lock()
                         .unwrap_or_else(|error| error.into_inner())
                         .contains_key(&id);
-                    let current =
-                        frontmost_pid == Some(pid) && current_id.is_none() && (focused || main);
+                    let current = is_frontmost_app && current_id.is_none() && (focused || main);
                     if current {
                         current_id = Some(id.clone());
                     }
@@ -1078,7 +1151,7 @@ mod macos {
                         zoomed,
                     });
                 }
-                if frontmost_pid == Some(pid)
+                if is_frontmost_app
                     && current_id.is_none()
                     && let Some(chosen) = focused_here.or(main_here)
                 {
@@ -1093,6 +1166,10 @@ mod macos {
                 unsafe { CFRelease(app_ref as CFTypeRef) };
             }
 
+            window_spaces.retain(|id, _| seen_wids.contains(id));
+            window_roles.retain(|id, _| seen_wids.contains(id));
+            drop(window_spaces);
+            drop(window_roles);
             {
                 let mut zoomed = self
                     .zoomed
@@ -1111,12 +1188,39 @@ mod macos {
             self.toggle_zoom_impl(id)
         }
 
+        fn clear_caches(&self) {
+            self.zoomed
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clear();
+            self.spaces
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            self.window_spaces
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clear();
+            self.window_roles
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clear();
+            self.screens_cache
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            self.space_dirty.store(true, Ordering::SeqCst);
+            self.screens_dirty.store(true, Ordering::SeqCst);
+        }
+
         fn watch(&self, wake: WindowWake) -> Box<dyn WindowWatchHandle> {
             let stop = Arc::new(AtomicBool::new(false));
             let thread_stop = Arc::clone(&stop);
+            let space_dirty = Arc::clone(&self.space_dirty);
+            let screens_dirty = Arc::clone(&self.screens_dirty);
             let _ = thread::Builder::new()
                 .name("cursordrop-windows-watch".to_string())
-                .spawn(move || watch_thread(wake, thread_stop));
+                .spawn(move || watch_thread(wake, thread_stop, space_dirty, screens_dirty));
             Box::new(StopHandle { stop })
         }
     }
@@ -1127,15 +1231,35 @@ mod macos {
 
     unsafe extern "C" fn ax_callback(
         _observer: AXObserverRef,
-        _element: AXUIElementRef,
-        _notification: CFStringRef,
+        element: AXUIElementRef,
+        notification: CFStringRef,
         refcon: *mut c_void,
     ) {
-        if refcon.is_null() {
+        if refcon.is_null() || notification.is_null() {
             return;
         }
-        let ctx = unsafe { &*(refcon as *const AxCtx) };
-        (ctx.wake)();
+        let Some(name) = (unsafe { cf_string_value(notification) }) else {
+            return;
+        };
+        let role = unsafe { ax_string(element, "AXRole") };
+        let relevant = match name.as_str() {
+            "AXFocusedWindowChanged" | "AXMainWindowChanged" | "AXWindowCreated" => {
+                matches!(role.as_deref(), Some("AXWindow" | "AXApplication"))
+            }
+            "AXTitleChanged"
+            | "AXWindowMoved"
+            | "AXWindowResized"
+            | "AXWindowMiniaturized"
+            | "AXWindowDeminiaturized" => role.as_deref() == Some("AXWindow"),
+            "AXApplicationHidden" | "AXApplicationShown" => {
+                role.as_deref() == Some("AXApplication")
+            }
+            _ => false,
+        };
+        if relevant {
+            let ctx = unsafe { &*(refcon as *const AxCtx) };
+            (ctx.wake)();
+        }
     }
 
     fn create_observer(pid: i32, run_loop: *mut c_void, ctx: &Arc<AxCtx>) -> AXObserverRef {
@@ -1155,7 +1279,6 @@ mod macos {
         let refcon = Arc::as_ptr(ctx) as *mut c_void;
         for name in [
             "AXWindowCreated",
-            "AXUIElementDestroyed",
             "AXTitleChanged",
             "AXFocusedWindowChanged",
             "AXMainWindowChanged",
@@ -1197,7 +1320,12 @@ mod macos {
         *observer = ptr::null_mut();
     }
 
-    fn watch_thread(wake: WindowWake, stop: Arc<AtomicBool>) {
+    fn watch_thread(
+        wake: WindowWake,
+        stop: Arc<AtomicBool>,
+        space_dirty: Arc<AtomicBool>,
+        screens_dirty: Arc<AtomicBool>,
+    ) {
         let run_loop = unsafe { CFRunLoopGetCurrent() };
         let ctx = Arc::new(AxCtx {
             wake: Arc::clone(&wake),
@@ -1226,8 +1354,14 @@ mod macos {
         for name in workspace_names {
             let wake_closure = Arc::clone(&wake);
             let dirty = Arc::clone(&observers_dirty);
+            let space_dirty = Arc::clone(&space_dirty);
+            let is_space_change =
+                std::ptr::eq(name, unsafe { NSWorkspaceActiveSpaceDidChangeNotification });
             let block = RcBlock::new(move |_note: std::ptr::NonNull<NSNotification>| {
                 dirty.store(true, Ordering::SeqCst);
+                if is_space_change {
+                    space_dirty.store(true, Ordering::SeqCst);
+                }
                 (wake_closure)();
             });
             let token = unsafe {
@@ -1243,8 +1377,10 @@ mod macos {
         {
             let wake_closure = Arc::clone(&wake);
             let dirty = Arc::clone(&observers_dirty);
+            let screens_dirty = Arc::clone(&screens_dirty);
             let block = RcBlock::new(move |_note: std::ptr::NonNull<NSNotification>| {
                 dirty.store(true, Ordering::SeqCst);
+                screens_dirty.store(true, Ordering::SeqCst);
                 (wake_closure)();
             });
             let token = unsafe {
@@ -1284,7 +1420,7 @@ mod macos {
                     }
                 }
             }
-            unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, 0) };
+            unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.5, 0) };
         }
 
         for (_, mut observer) in observers {
