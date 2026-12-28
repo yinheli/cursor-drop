@@ -1494,11 +1494,6 @@ body {
   box-shadow: 2px 2px 0 var(--ink), inset 0 0 0 1px rgba(47, 107, 61, .32);
 }
 
-.records .agents-indicator[data-status="blocked"],
-.records .agents-indicator[data-status="done"] {
-  box-shadow: none;
-}
-
 .records .agents-card-remote {
   border-radius: 2px;
   border-color: var(--ink);

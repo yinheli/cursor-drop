@@ -1343,11 +1343,6 @@ html[lang="en"] .seal-btn {
   border-color: var(--moss);
 }
 
-.letters .agents-indicator[data-status="blocked"],
-.letters .agents-indicator[data-status="done"] {
-  box-shadow: none;
-}
-
 .letters .agents-card-remote {
   border-radius: 2px;
   border-color: rgba(48, 35, 20, .28);

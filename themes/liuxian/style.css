@@ -1381,11 +1381,6 @@ body {
   border-color: var(--teal-deep);
 }
 
-.stream-dock .agents-indicator[data-status="blocked"],
-.stream-dock .agents-indicator[data-status="done"] {
-  box-shadow: none;
-}
-
 .stream-dock .agents-sort-menu {
   background: rgba(255, 255, 255, .97);
 }

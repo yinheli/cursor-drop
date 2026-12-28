@@ -604,7 +604,6 @@
   height: 5px;
   border-radius: 50%;
   background: var(--ctrl-agents-blocked, #ff8f7c);
-  box-shadow: 0 0 8px var(--ctrl-agents-blocked, rgba(255, 143, 124, .62));
   pointer-events: none;
 }
 
@@ -925,7 +924,6 @@
 
 .agents-indicator[data-status="blocked"] {
   border: 1.5px solid var(--ctrl-agents-blocked, #ff8f7c);
-  box-shadow: 0 0 8px var(--ctrl-agents-blocked, rgba(255, 143, 124, .35));
 }
 
 .agents-indicator[data-status="blocked"]::after {
@@ -938,7 +936,6 @@
 
 .agents-indicator[data-status="done"] {
   background: var(--ctrl-agents-done, #9fe3bd);
-  box-shadow: 0 0 7px var(--ctrl-agents-done, rgba(159, 227, 189, .4));
 }
 
 .agents-indicator[data-status="working"] {
