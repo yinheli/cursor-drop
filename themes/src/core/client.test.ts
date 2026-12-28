@@ -801,3 +801,165 @@ describe('send target events stream', () => {
     expect(fetchMock.eventCalls).toHaveLength(2);
   });
 });
+
+describe('client agents stream and focus', () => {
+  it('parses agents snapshots from the SSE stream', async () => {
+    storage.setItem('cursordrop.deviceToken', 'dt_existing');
+    enqueueSessionAuthorized();
+    enqueueHistory([]);
+    fetchMock.enqueueEventStream([
+      'event: agents\ndata: {"providers":[{"id":"herdr","name":"Herdr"}],"agents":[{"provider":"herdr","id":"t27","space":"cursor-drop","tab":"1","title":"Agents","app":"pi","machine":"","status":"working","since":1700000000000,"focused":true}]}\n\n',
+    ]);
+    const { client } = startClient();
+    client.start();
+    await flush(50);
+
+    const agents = client.getState().agents;
+    expect(agents.providers).toEqual([{ id: 'herdr', name: 'Herdr', active: true }]);
+    expect(agents.agents).toHaveLength(1);
+    expect(agents.agents[0]).toMatchObject({
+      provider: 'herdr',
+      id: 't27',
+      space: 'cursor-drop',
+      status: 'working',
+      focused: true,
+    });
+  });
+
+  it('clears agents when the page becomes hidden and reconnects', async () => {
+    storage.setItem('cursordrop.deviceToken', 'dt_existing');
+    enqueueSessionAuthorized();
+    enqueueHistory([]);
+    fetchMock.enqueueEventStream([
+      'event: agents\ndata: {"providers":[{"id":"herdr","name":"Herdr"}],"agents":[{"provider":"herdr","id":"t27","status":"blocked","focused":false}]}\n\n',
+    ]);
+    const { client } = startClient();
+    client.start();
+    await flush(50);
+    expect(client.getState().agents.agents).toHaveLength(1);
+
+    (document as unknown as { hidden: boolean }).hidden = true;
+    documentEvents.dispatch('visibilitychange');
+    expect(client.getState().agents.providers).toEqual([]);
+    expect(client.getState().agents.agents).toEqual([]);
+  });
+
+  it('clears agents when reconnecting the target stream', async () => {
+    storage.setItem('cursordrop.deviceToken', 'dt_existing');
+    enqueueSessionAuthorized();
+    enqueueHistory([]);
+    fetchMock.enqueueEventStream([
+      'event: agents\ndata: {"providers":[{"id":"herdr","name":"Herdr"}],"agents":[{"provider":"herdr","id":"t27","status":"blocked","focused":false}]}\n\n',
+    ]);
+    const { client } = startClient();
+    client.start();
+    await flush(50);
+    expect(client.getState().agents.agents).toHaveLength(1);
+
+    client.reconnectTarget();
+    expect(client.getState().agents.providers).toEqual([]);
+    expect(client.getState().agents.agents).toEqual([]);
+    await flush(20);
+    expect(fetchMock.eventCalls).toHaveLength(2);
+  });
+
+  it('posts agent focus requests and returns honest failures', async () => {
+    const { client } = await bootAuthorized();
+    fetchMock.enqueue(200, { ok: true });
+    expect(await client.focusAgent('herdr', 't27')).toEqual({ ok: true });
+    const success = fetchMock.calls[fetchMock.calls.length - 1];
+    expect(success.path).toBe('/api/agents/action');
+    expect(success.init.method).toBe('POST');
+    expect(bodyOf(success)).toEqual({ provider: 'herdr', id: 't27', action: 'focus' });
+    expect(authOf(success)).toBe('Bearer dt_existing');
+
+    fetchMock.enqueue(200, { ok: true });
+    expect(await client.toggleAgentZoom('herdr', 't27')).toEqual({ ok: true });
+    const zoomCall = fetchMock.calls[fetchMock.calls.length - 1];
+    expect(zoomCall.path).toBe('/api/agents/action');
+    expect(bodyOf(zoomCall)).toEqual({ provider: 'herdr', id: 't27', action: 'toggle_zoom' });
+
+    fetchMock.enqueue(200, { ok: false, code: 'cannot_zoom', error: 'No' });
+    expect(await client.toggleAgentZoom('herdr', 't27')).toEqual({
+      ok: false,
+      reason: 'cannot_zoom',
+      code: 'cannot_zoom',
+      detail: null,
+    });
+
+    fetchMock.enqueue(200, {
+      ok: false,
+      code: 'zoom_failed',
+      error: 'Failed',
+      errorDetail: 'pane boom',
+    });
+    expect(await client.toggleAgentZoom('herdr', 't27')).toEqual({
+      ok: false,
+      reason: 'zoom_failed',
+      code: 'zoom_failed',
+      detail: 'pane boom',
+    });
+
+    fetchMock.enqueue(200, {
+      ok: false,
+      code: 'focus_failed',
+      error: 'Failed to focus the agent',
+      errorDetail: 'Herdr rejected it',
+    });
+    expect(await client.focusAgent('herdr', 't27')).toEqual({
+      ok: false,
+      reason: 'focus_failed',
+      code: 'focus_failed',
+      detail: 'Herdr rejected it',
+    });
+
+    fetchMock.enqueue(200, { ok: false, code: 'agent_not_found', error: 'Gone' });
+    expect(await client.focusAgent('herdr', 'gone')).toEqual({
+      ok: false,
+      reason: 'agent_not_found',
+      code: 'agent_not_found',
+      detail: null,
+    });
+
+    fetchMock.enqueue(400, { error: { code: 'invalid_request' } });
+    expect(await client.focusAgent('HERDR', 't27')).toEqual({
+      ok: false,
+      reason: 'invalid_request',
+      code: 'invalid_request',
+    });
+
+    fetchMock.enqueueNetworkError();
+    expect(await client.focusAgent('herdr', 't27')).toEqual({
+      ok: false,
+      reason: 'network',
+      code: 'network',
+    });
+
+    fetchMock.enqueue(500, { error: { code: 'internal' } });
+    expect(await client.focusAgent('herdr', 't27')).toEqual({
+      ok: false,
+      reason: 'server',
+      code: 'server',
+    });
+  });
+
+  it('sends invalid focus requests only after local validation and handles 401', async () => {
+    const { client } = await bootAuthorized();
+    const before = fetchMock.calls.length;
+    expect(await client.focusAgent('herdr', '')).toEqual({
+      ok: false,
+      reason: 'invalid_request',
+      code: 'invalid_request',
+    });
+    expect(fetchMock.calls.length).toBe(before);
+
+    fetchMock.enqueue(401, { error: { code: 'unauthorized' } });
+    expect(await client.focusAgent('herdr', 't27')).toEqual({
+      ok: false,
+      reason: 'unauthorized',
+      code: 'unauthorized',
+    });
+    expect(client.getState().phase).toBe('gate');
+    expect(storage.getItem('cursordrop.deviceToken')).toBeNull();
+  });
+});

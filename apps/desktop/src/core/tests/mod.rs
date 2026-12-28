@@ -1,3 +1,4 @@
+mod agents;
 mod input_ws;
 mod keys;
 mod messages;

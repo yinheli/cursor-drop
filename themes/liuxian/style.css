@@ -50,7 +50,7 @@ body {
   min-width: 0;
   height: min(820px, calc(100svh - 56px));
   min-height: 640px;
-  padding: 0 18px 16px;
+  padding: 0 18px;
   border: 1px solid rgba(255, 255, 255, .78);
   border-radius: 32px;
   background: rgba(255, 255, 255, .55);
@@ -127,7 +127,7 @@ body {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: 6px 4px 10px;
+  padding: 6px 4px 0;
   scrollbar-width: none;
   -ms-overflow-style: none;
   overscroll-behavior: contain;
@@ -154,7 +154,7 @@ body {
 }
 
 .bubble:last-child {
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 
 .bubble-main {
@@ -718,7 +718,7 @@ body {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: env(safe-area-inset-top) 14px max(10px, env(safe-area-inset-bottom));
+    padding: env(safe-area-inset-top) 14px env(safe-area-inset-bottom, 0px);
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -733,7 +733,7 @@ body {
   }
 
   .bubble-list {
-    padding: 6px 2px 8px;
+    padding: 6px 2px 0;
   }
 
   .bubble-main {
@@ -1160,6 +1160,12 @@ body {
   --ctrl-tick-major-active: rgba(30, 111, 103, .62);
   --ctrl-anchor-glow: rgba(30, 111, 103, .22);
   --ctrl-anchor-glow-active: rgba(30, 111, 103, .42);
+  --ctrl-agents-surface: rgba(255, 255, 255, .58);
+  --ctrl-agents-selected: rgba(30, 111, 103, .09);
+  --ctrl-agents-blocked: var(--coral-deep);
+  --ctrl-agents-working: #8a5a12;
+  --ctrl-agents-done: var(--teal-deep);
+  --ctrl-agents-idle: var(--muted);
   --ctrl-actions-bg: rgba(255, 255, 255, .7);
   --ctrl-actions-border: rgba(22, 49, 47, .12);
   --ctrl-actions-border-active: rgba(30, 111, 103, .35);
@@ -1201,7 +1207,7 @@ body {
 }
 
 .stream-dock .control-deck {
-  padding: 8px 0;
+  padding: 6px 0;
 }
 
 :root {
@@ -1319,4 +1325,75 @@ body {
     --viewer-text-size: 16px;
     --viewer-btn-padding: 0 12px;
   }
+
+  .stream-tabs {
+    gap: 10px;
+  }
+
+  .stream-tabs .hc-tab {
+    padding: 0 5px;
+    font-size: 11.5px;
+  }
+
+  .stream-tabs .hc-tab:first-child {
+    padding-left: 0;
+  }
+}
+
+.stream-dock .agents-title,
+.stream-dock .agents-group-head,
+.stream-dock .agents-card-name {
+  font-family: var(--font-display);
+}
+
+.stream-dock .agents-group-head {
+  align-self: flex-start;
+  padding: 1px 8px;
+  border: 1px solid rgba(22, 49, 47, .08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .58);
+}
+
+.stream-dock .agents-card {
+  border-radius: 16px;
+  border-color: rgba(22, 49, 47, .1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .84), rgba(244, 251, 248, .68));
+  box-shadow: 0 8px 18px -16px rgba(15, 60, 55, .5);
+}
+
+.stream-dock .agents-card:hover {
+  border-color: rgba(30, 111, 103, .24);
+}
+
+.stream-dock .agents-card.is-focused {
+  border-color: var(--teal);
+  background: linear-gradient(180deg, #ffffff, #eef8f4);
+  box-shadow: 0 8px 18px -14px rgba(15, 60, 55, .48), 0 0 0 2px rgba(30, 111, 103, .12);
+}
+
+.stream-dock .agents-card.is-copy-armed {
+  border-color: var(--teal);
+  border-style: dashed;
+  background: rgba(255, 255, 255, .78);
+}
+
+.stream-dock .agents-card.is-copied {
+  border-color: var(--teal-deep);
+}
+
+.stream-dock .agents-indicator[data-status="blocked"],
+.stream-dock .agents-indicator[data-status="done"] {
+  box-shadow: none;
+}
+
+.stream-dock .agents-sort-menu {
+  background: rgba(255, 255, 255, .97);
+}
+
+.stream-dock .agents-card-remote {
+  padding: 0 5px;
+  border-color: rgba(30, 111, 103, .26);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .78);
+  color: var(--teal-deep);
 }

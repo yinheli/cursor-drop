@@ -319,6 +319,7 @@ fn build_router(inner: Arc<Inner>) -> Router {
         .route("/api/stats", get(stats_handler))
         .route("/api/ping", get(ping_handler))
         .route("/api/keys", post(send_key_chord))
+        .route("/api/agents/action", post(agent_action))
         .route("/api/input", get(input_session::input_socket))
         .route("/api/events", get(super::focus::events_handler))
         .route("/api/themes", get(list_themes))
@@ -966,6 +967,124 @@ async fn send_key_chord(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",
                 "Key simulation task failed",
+            )
+        }
+    }
+}
+
+async fn agent_action(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Response {
+    if let Err(response) = authorize_api_device(&inner, &headers) {
+        return response;
+    }
+    let map = match parse_json_map(body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    if map.len() != 3 {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Agent action request must contain provider, id and action",
+        );
+    }
+    let provider = map.get("provider").and_then(Value::as_str);
+    let agent_id = map.get("id").and_then(Value::as_str);
+    let action = map.get("action").and_then(Value::as_str);
+    let (Some(provider), Some(agent_id), Some(action)) = (provider, agent_id, action) else {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Agent action request must contain provider, id and action",
+        );
+    };
+    if !super::agents::valid_provider_id(provider) || !super::agents::valid_agent_id(agent_id) {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Invalid agent action request",
+        );
+    }
+    let toggle_zoom = match action {
+        "focus" => false,
+        "toggle_zoom" => true,
+        _ => {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "action must be focus or toggle_zoom",
+            );
+        }
+    };
+
+    let permit = match inner.send_gate.clone().acquire_owned().await {
+        Ok(permit) => permit,
+        Err(_) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "internal",
+                "Action queue is unavailable",
+            );
+        }
+    };
+    let actions = inner.actions.clone();
+    let agents = inner.agents.clone();
+    let provider = provider.to_string();
+    let agent_id = agent_id.to_string();
+    let result = tokio::task::spawn_blocking(
+        move || -> Result<Result<(), super::agents::AgentFocusError>, super::action::ActionFailure> {
+            let _permit = permit;
+            actions.preflight()?;
+            let outcome = if toggle_zoom {
+                agents.toggle_zoom(&provider, &agent_id)
+            } else {
+                agents.focus(&provider, &agent_id)
+            };
+            Ok(outcome)
+        },
+    )
+    .await;
+    match result {
+        Ok(Ok(Ok(()))) => {
+            inner.agents.refresh();
+            (StatusCode::OK, Json(json!({ "ok": true }))).into_response()
+        }
+        Ok(Ok(Err(action_error))) => {
+            let code = action_error.code();
+            if code == "agent_not_found" {
+                inner.agents.refresh();
+            }
+            let mut body = json!({
+                "ok": false,
+                "code": code,
+                "error": action_error.message(),
+            });
+            if let Some(detail) = action_error.detail() {
+                body["errorDetail"] = Value::String(detail.to_string());
+            }
+            (StatusCode::OK, Json(body)).into_response()
+        }
+        Ok(Err(failure)) => {
+            let code = failure.code();
+            let mut body = json!({
+                "ok": false,
+                "code": code,
+                "error": failure_message(code),
+            });
+            if let Some(detail) = failure.detail {
+                body["errorDetail"] = Value::String(detail);
+            }
+            (StatusCode::OK, Json(body)).into_response()
+        }
+        Err(join_error) => {
+            tracing::warn!("agent action task did not complete: {join_error}");
+            json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "Agent action task failed",
             )
         }
     }

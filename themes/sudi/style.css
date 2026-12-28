@@ -304,7 +304,7 @@ body {
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 1px 9px 22px 1px;
+  padding: 1px 9px 0 1px;
   margin-right: -4px;
   scrollbar-width: thin;
   scrollbar-color: rgba(16, 16, 16, .28) transparent;
@@ -770,7 +770,7 @@ body {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: env(safe-area-inset-top) 18px max(8px, env(safe-area-inset-bottom));
+    padding: env(safe-area-inset-top) 18px env(safe-area-inset-bottom, 0px);
     border: 0;
     border-radius: 0;
     background: var(--paper);
@@ -812,7 +812,7 @@ body {
 
   .record-list {
     padding-right: 8px;
-    padding-bottom: 20px;
+    padding-bottom: 0;
   }
 
   .modal {
@@ -1261,6 +1261,12 @@ body {
   --ctrl-tick-major-active: var(--cobalt);
   --ctrl-anchor-glow: rgba(31, 61, 224, .22);
   --ctrl-anchor-glow-active: rgba(31, 61, 224, .45);
+  --ctrl-agents-surface: rgba(255, 253, 245, .72);
+  --ctrl-agents-selected: rgba(31, 61, 224, .07);
+  --ctrl-agents-blocked: var(--tomato-deep);
+  --ctrl-agents-working: #8a5f00;
+  --ctrl-agents-done: #2f6b3d;
+  --ctrl-agents-idle: var(--muted);
   --ctrl-actions-bg: rgba(255, 253, 245, .92);
   --ctrl-actions-border: rgba(16, 16, 16, .25);
   --ctrl-actions-border-active: rgba(31, 61, 224, .45);
@@ -1306,7 +1312,7 @@ body {
 }
 
 .records .control-deck {
-  padding-top: 10px;
+  padding: 6px 0;
 }
 
 :root {
@@ -1426,4 +1432,75 @@ body {
     --viewer-text-size: 18px;
     --viewer-btn-padding: 0 10px;
   }
+
+  .sudi-tabs {
+    gap: 9px;
+  }
+
+  .sudi-tabs .hc-tab {
+    padding: 0 5px;
+    font-size: 12.5px;
+    letter-spacing: .02em;
+  }
+
+  .sudi-tabs .hc-tab:first-child {
+    padding-left: 0;
+  }
+}
+
+.records .agents-title,
+.records .agents-group-head,
+.records .agents-card-name {
+  font-family: var(--font-display);
+}
+
+.records .agents-group-head {
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+
+.records .agents-scroll {
+  padding: 0 3px 3px 1px;
+  margin: 0 -3px -3px -1px;
+}
+
+.records .agents-card {
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--card);
+  box-shadow: 2px 2px 0 rgba(16, 16, 16, .85);
+}
+
+.records .agents-card:hover {
+  border-color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.records .agents-card.is-focused {
+  border-color: var(--cobalt);
+  background: var(--card);
+  box-shadow: 2px 2px 0 var(--ink), inset 0 0 0 1px rgba(31, 61, 224, .14);
+}
+
+.records .agents-card.is-copy-armed {
+  border-color: var(--cobalt);
+  border-style: dashed;
+  background: var(--card);
+}
+
+.records .agents-card.is-copied {
+  border-color: var(--ctrl-agents-done);
+  background: var(--card);
+  box-shadow: 2px 2px 0 var(--ink), inset 0 0 0 1px rgba(47, 107, 61, .32);
+}
+
+.records .agents-indicator[data-status="blocked"],
+.records .agents-indicator[data-status="done"] {
+  box-shadow: none;
+}
+
+.records .agents-card-remote {
+  border-radius: 2px;
+  border-color: var(--ink);
+  background: var(--card);
 }

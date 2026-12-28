@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::core::action::{ActionError, ActionFailure};
 use crate::core::actuator::DesktopActions;
+use crate::core::agents::{AgentFocusError, AgentProvider, AgentStatus, RawAgent};
 use crate::core::focus::{RawSnapshot, TargetPublisher, TargetWatchHandle, TargetWatcher};
 use crate::core::input::{MouseButton, ScrollDelta, ScrollPhase, ZoomPhase};
 use crate::core::keys::KeyChord;
@@ -81,9 +82,18 @@ pub(crate) struct FakeActions {
     pub(crate) panic_on_input: std::sync::atomic::AtomicBool,
     pub(crate) drag_end_fails: std::sync::atomic::AtomicBool,
     pub(crate) events: Mutex<Vec<&'static str>>,
+    pub(crate) preflight_failures: Mutex<VecDeque<ActionFailure>>,
 }
 
 impl FakeActions {
+    pub(crate) fn set_preflight_failure(&self, failure: Option<ActionFailure>) {
+        let mut failures = self.preflight_failures.lock().unwrap();
+        failures.clear();
+        if let Some(failure) = failure {
+            failures.push_back(failure);
+        }
+    }
+
     pub(crate) fn set_failure(&self, failure: Option<ActionFailure>) {
         let mut failures = self.failures.lock().unwrap();
         failures.clear();
@@ -134,6 +144,13 @@ impl FakeActions {
 }
 
 impl DesktopActions for FakeActions {
+    fn preflight(&self) -> Result<(), ActionFailure> {
+        match self.preflight_failures.lock().unwrap().pop_front() {
+            Some(failure) => Err(failure),
+            None => Ok(()),
+        }
+    }
+
     fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.events.lock().unwrap().push("paste-start");
@@ -370,6 +387,119 @@ impl TargetWatcher for FakeTargetWatcher {
     }
 }
 
+pub(crate) struct FakeAgentProvider {
+    available: std::sync::atomic::AtomicBool,
+    active: std::sync::atomic::AtomicBool,
+    agents: Mutex<Vec<RawAgent>>,
+    pub(crate) reads: AtomicUsize,
+    pub(crate) focus_calls: Mutex<Vec<String>>,
+    pub(crate) focus_error: Mutex<Option<AgentFocusError>>,
+    pub(crate) zoom_calls: Mutex<Vec<String>>,
+    pub(crate) zoom_error: Mutex<Option<AgentFocusError>>,
+}
+
+impl FakeAgentProvider {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            available: std::sync::atomic::AtomicBool::new(false),
+            active: std::sync::atomic::AtomicBool::new(true),
+            agents: Mutex::new(Vec::new()),
+            reads: AtomicUsize::new(0),
+            focus_calls: Mutex::new(Vec::new()),
+            focus_error: Mutex::new(None),
+            zoom_calls: Mutex::new(Vec::new()),
+            zoom_error: Mutex::new(None),
+        })
+    }
+
+    pub(crate) fn set_available(&self, available: bool) {
+        self.available.store(available, Ordering::SeqCst);
+    }
+
+    pub(crate) fn set_active(&self, active: bool) {
+        self.active.store(active, Ordering::SeqCst);
+    }
+
+    pub(crate) fn set_agents(&self, agents: Vec<RawAgent>) {
+        *self.agents.lock().unwrap() = agents;
+    }
+
+    pub(crate) fn set_focus_error(&self, error: Option<AgentFocusError>) {
+        *self.focus_error.lock().unwrap() = error;
+    }
+
+    pub(crate) fn focus_calls(&self) -> Vec<String> {
+        self.focus_calls.lock().unwrap().clone()
+    }
+
+    pub(crate) fn set_zoom_error(&self, error: Option<AgentFocusError>) {
+        *self.zoom_error.lock().unwrap() = error;
+    }
+
+    pub(crate) fn zoom_calls(&self) -> Vec<String> {
+        self.zoom_calls.lock().unwrap().clone()
+    }
+}
+
+impl AgentProvider for FakeAgentProvider {
+    fn id(&self) -> &'static str {
+        "herdr"
+    }
+
+    fn name(&self) -> &'static str {
+        "Herdr"
+    }
+
+    fn active(&self) -> bool {
+        self.active.load(Ordering::SeqCst)
+    }
+
+    fn read(&self) -> Option<Vec<RawAgent>> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        if !self.available.load(Ordering::SeqCst) {
+            return None;
+        }
+        Some(self.agents.lock().unwrap().clone())
+    }
+
+    fn focus(&self, agent_id: &str) -> Result<(), AgentFocusError> {
+        self.focus_calls.lock().unwrap().push(agent_id.to_string());
+        match self.focus_error.lock().unwrap().clone() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+
+    fn toggle_zoom(&self, agent_id: &str) -> Result<(), AgentFocusError> {
+        self.zoom_calls.lock().unwrap().push(agent_id.to_string());
+        match self.zoom_error.lock().unwrap().clone() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+}
+
+pub(crate) fn sample_raw_agent(
+    id: &str,
+    space: &str,
+    status: AgentStatus,
+    focused: bool,
+) -> RawAgent {
+    RawAgent {
+        id: id.to_string(),
+        space: space.to_string(),
+        tab: "1".to_string(),
+        title: "Agents".to_string(),
+        app: "pi".to_string(),
+        machine: String::new(),
+        status,
+        since: None,
+        focused,
+        zoomed: false,
+        ssh: String::new(),
+    }
+}
+
 pub(crate) struct TestEnv {
     pub(crate) backend: Backend,
     pub(crate) port: u16,
@@ -378,6 +508,7 @@ pub(crate) struct TestEnv {
     pub(crate) status: Arc<Mutex<PasteStatus>>,
     pub(crate) wake_count: Arc<AtomicUsize>,
     pub(crate) target_watcher: Arc<FakeTargetWatcher>,
+    pub(crate) agent_provider: Arc<FakeAgentProvider>,
 }
 
 impl TestEnv {
@@ -424,12 +555,14 @@ impl TestEnv {
         let provider: Arc<dyn Fn() -> PasteStatus + Send + Sync> =
             Arc::new(move || *status_for_provider.lock().unwrap());
         let target_watcher = FakeTargetWatcher::new();
+        let agent_provider = FakeAgentProvider::new();
         let backend = Backend::create_for_test(
             data_dir.to_path_buf(),
             actions.clone(),
             autostart.clone(),
             provider,
             target_watcher.clone(),
+            vec![agent_provider.clone()],
             ttl,
         )
         .expect("create backend");
@@ -449,6 +582,7 @@ impl TestEnv {
             status,
             wake_count,
             target_watcher,
+            agent_provider,
         }
     }
 

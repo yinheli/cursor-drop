@@ -416,6 +416,43 @@ export interface UiMessages {
     paste: string;
     pasteAria: string;
   };
+  agents: {
+    tab: string;
+    tabAria: string;
+    tabAlertAria: string;
+    tabsAria: string;
+    title: string;
+    empty: string;
+    ungrouped: string;
+    sortAria: string;
+    sortPriority: string;
+    sortSpace: string;
+    statusBlocked: string;
+    statusWorking: string;
+    statusDone: string;
+    statusIdle: string;
+    statusUnknown: string;
+    current: string;
+    ageNow: string;
+    zoomed: string;
+    copyArmed: string;
+    copied: string;
+    copiedAnnounce: string;
+    copyFailed: string;
+    copyAction: string;
+    copyActionAria(name: string): string;
+    zoomAction: string;
+    zoomActionAria(name: string): string;
+    copyLine(label: string, details: string, id: string): string;
+    cardAria(
+      space: string,
+      detail: string,
+      status: string,
+      age: string,
+      current: boolean,
+      background?: boolean,
+    ): string;
+  };
   history: {
     loadingMore: string;
     loadOlder: string;
@@ -704,6 +741,46 @@ export const ui: Record<Language, UiMessages> = {
       cancelSelectionAria: '松开左键并退出拖选',
       paste: '粘贴',
       pasteAria: '粘贴电脑剪贴板内容',
+    },
+    agents: {
+      tab: 'Agents',
+      tabAria: 'Agents',
+      tabAlertAria: 'Agents，有 Agent 等你处理',
+      tabsAria: '历史消息、控制与 Agents',
+      title: 'Agents',
+      empty: '没有正在运行的 Agent。',
+      ungrouped: '未分组',
+      sortAria: '排序方式',
+      sortPriority: '优先级',
+      sortSpace: '按 Space 分组',
+      statusBlocked: '等你处理',
+      statusWorking: '工作中',
+      statusDone: '已完成',
+      statusIdle: '空闲',
+      statusUnknown: '未知状态',
+      current: '当前',
+      ageNow: '刚刚',
+      zoomed: '已最大化',
+      copyArmed: '松手复制',
+      copied: '已复制',
+      copiedAnnounce: '已复制 Agent 信息',
+      copyFailed: '复制失败，请检查浏览器剪贴板权限',
+      copyAction: '复制 Agent 信息',
+      copyActionAria: (name) => `复制 ${name} 的 Agent 信息`,
+      zoomAction: '最大化或还原 Pane',
+      zoomActionAria: (name) => `最大化或还原 ${name} 的 Pane`,
+      copyLine: (label, details, id) =>
+        `[${label}] ${details}。发消息：\`hc send ${id} "<消息>"\`；查看输出：\`hc read ${id}\`。`,
+      cardAria: (space, detail, status, age, current, background) =>
+        [
+          space,
+          detail,
+          status,
+          age,
+          current ? (background ? '当前对焦（后台）' : '当前对焦') : '',
+        ]
+          .filter(Boolean)
+          .join('，'),
     },
     history: {
       loadingMore: '正在加载…',
@@ -999,6 +1076,46 @@ export const ui: Record<Language, UiMessages> = {
       paste: 'Paste',
       pasteAria: 'Paste computer clipboard contents',
     },
+    agents: {
+      tab: 'Agents',
+      tabAria: 'Agents',
+      tabAlertAria: 'Agents, an agent needs you',
+      tabsAria: 'History, control and Agents',
+      title: 'Agents',
+      empty: 'No agents are running.',
+      ungrouped: 'Ungrouped',
+      sortAria: 'Sort agents',
+      sortPriority: 'Priority',
+      sortSpace: 'Grouped by Space',
+      statusBlocked: 'Needs you',
+      statusWorking: 'Working',
+      statusDone: 'Done',
+      statusIdle: 'Idle',
+      statusUnknown: 'Unknown',
+      current: 'Current',
+      ageNow: 'now',
+      zoomed: 'Maximized',
+      copyArmed: 'Release to copy',
+      copied: 'Copied',
+      copiedAnnounce: 'Copied agent info',
+      copyFailed: 'Copy failed. Check the browser clipboard permission.',
+      copyAction: 'Copy agent info',
+      copyActionAria: (name) => `Copy agent info for ${name}`,
+      zoomAction: 'Maximize or restore pane',
+      zoomActionAria: (name) => `Maximize or restore the pane for ${name}`,
+      copyLine: (label, details, id) =>
+        `[${label}] ${details}. Send: \`hc send ${id} "<message>"\`; inspect output: \`hc read ${id}\`.`,
+      cardAria: (space, detail, status, age, current, background) =>
+        [
+          space,
+          detail,
+          status,
+          age,
+          current ? (background ? 'currently focused (background)' : 'currently focused') : '',
+        ]
+          .filter(Boolean)
+          .join(', '),
+    },
     history: {
       loadingMore: 'Loading…',
       loadOlder: 'Load older',
@@ -1129,6 +1246,10 @@ const ERRORS: Record<Language, Record<string, string>> = {
     too_many_connections: '控制连接太多，请关闭多余的页面后重试',
     enter_failed: '文字已粘贴，但附加按键失败，请在电脑上手动操作',
     target_not_focused: '电脑上的落字面板仍在前台，请先切回要落字的窗口',
+    agent_not_found: '这个 Agent 已不可用',
+    focus_failed: '对焦到 Agent 失败',
+    cannot_zoom: '这个 Agent 所在的 Pane 无法最大化',
+    zoom_failed: '切换最大化失败',
     internal: '电脑端内部错误',
     network: '连接不上电脑，请检查是否在同一局域网',
     server: '电脑返回了异常响应',
@@ -1148,6 +1269,10 @@ const ERRORS: Record<Language, Record<string, string>> = {
     too_many_connections: 'Too many control connections; close extra tabs and try again',
     enter_failed: 'Text pasted, but the follow-up key failed; press it on the computer',
     target_not_focused: 'The drop panel is still in front on the computer; switch back to the target window first',
+    agent_not_found: 'This agent is no longer available',
+    focus_failed: 'Could not focus the agent',
+    cannot_zoom: 'This agent\'s pane cannot be maximized',
+    zoom_failed: 'Could not toggle maximization',
     internal: 'Internal computer-side error',
     network: 'Cannot reach the computer; check that both devices are on the same local network',
     server: 'The computer returned an unexpected response',

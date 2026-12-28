@@ -9,6 +9,7 @@ use tokio::runtime::Runtime;
 
 mod action;
 mod actuator;
+mod agents;
 mod assets;
 mod config;
 mod devices;
@@ -308,6 +309,7 @@ pub(crate) struct Inner {
     pub(crate) history: history::History,
     pub(crate) actions: Arc<dyn actuator::DesktopActions>,
     pub(crate) targets: Arc<focus::TargetService>,
+    pub(crate) agents: Arc<agents::AgentService>,
     pub(crate) autostart: Arc<dyn system::Autostart>,
     pub(crate) paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
     pub(crate) tls: tls::TlsIdentity,
@@ -566,6 +568,7 @@ impl Backend {
             Arc::new(system::SystemAutostart),
             status_provider,
             Arc::new(focus::SystemTargetWatcher::new()),
+            vec![Arc::new(agents::HerdrAgentProvider::new())],
             Duration::from_secs(120),
         )?;
         updater::spawn(backend.inner.clone());
@@ -578,6 +581,7 @@ impl Backend {
         autostart: Arc<dyn system::Autostart>,
         paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
         target_watcher: Arc<dyn focus::TargetWatcher>,
+        agent_providers: Vec<Arc<dyn agents::AgentProvider>>,
         resolved_ttl: Duration,
     ) -> Result<Self, CoreError> {
         std::fs::create_dir_all(&data_dir).map_err(CoreError::Io)?;
@@ -686,6 +690,7 @@ impl Backend {
             history,
             actions,
             targets: focus::TargetService::new(target_watcher),
+            agents: agents::AgentService::new(agent_providers),
             autostart,
             paste_status_provider,
             tls: tls_identity,
@@ -739,6 +744,7 @@ impl Backend {
         autostart: Arc<dyn system::Autostart>,
         paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
         target_watcher: Arc<dyn focus::TargetWatcher>,
+        agent_providers: Vec<Arc<dyn agents::AgentProvider>>,
         resolved_ttl: Duration,
     ) -> Result<Self, CoreError> {
         Self::create(
@@ -747,8 +753,14 @@ impl Backend {
             autostart,
             paste_status_provider,
             target_watcher,
+            agent_providers,
             resolved_ttl,
         )
+    }
+
+    #[cfg(test)]
+    pub(crate) fn refresh_agents_for_test(&self) {
+        self.inner.agents.refresh();
     }
 
     pub fn was_first_run(&self) -> bool {

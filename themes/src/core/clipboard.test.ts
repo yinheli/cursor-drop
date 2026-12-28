@@ -99,6 +99,21 @@ describe('copyText', () => {
     expect(stats.focusCalls).toBe(1);
   });
 
+  test('falls back when navigator.clipboard rejects', async () => {
+    const stats = installFallback(() => true);
+    setGlobal('navigator', {
+      clipboard: {
+        writeText: async () => {
+          throw new Error('denied');
+        },
+      },
+    });
+    expect(await copyText('hello')).toBe(true);
+    expect(stats.appended).toBe(1);
+    expect(stats.removed).toBe(1);
+    expect(stats.focusCalls).toBe(1);
+  });
+
   test('still removes the textarea and restores focus when copy throws', async () => {
     const stats = installFallback(() => {
       throw new Error('copy blocked');

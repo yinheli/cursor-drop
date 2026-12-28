@@ -10,15 +10,18 @@ use futures_util::stream::{Stream, unfold};
 use serde::Serialize;
 use tokio::sync::watch;
 
+use super::agents::AgentSubscription;
 use super::http::json_error;
 use super::server::{bearer_token, query_param};
 use super::{Inner, Lang, devices};
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod herdr;
+pub(crate) mod herdr;
 mod system;
 
 pub(crate) use system::SystemTargetWatcher;
+#[cfg(target_os = "macos")]
+pub(crate) use system::raise_application_windows;
 
 pub(crate) const EVENT_RECHECK_INTERVAL: Duration = Duration::from_secs(1);
 pub(crate) const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(20);
@@ -588,9 +591,12 @@ struct EventsStreamState {
     token: String,
     lang: Lang,
     subscription: TargetSubscription,
+    agents_subscription: AgentSubscription,
     _permit: tokio::sync::OwnedSemaphorePermit,
     rx: watch::Receiver<u64>,
+    agents_rx: watch::Receiver<u64>,
     last: Option<String>,
+    last_agents: Option<String>,
     recheck: tokio::time::Interval,
     expires_at: tokio::time::Instant,
 }
@@ -600,9 +606,11 @@ fn build_target_stream(
     token: String,
     lang: Lang,
     subscription: TargetSubscription,
+    agents_subscription: AgentSubscription,
     permit: tokio::sync::OwnedSemaphorePermit,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
     let rx = inner.targets.generation_receiver();
+    let agents_rx = inner.agents.generation_receiver();
     let recheck = tokio::time::interval_at(
         tokio::time::Instant::now() + EVENT_RECHECK_INTERVAL,
         EVENT_RECHECK_INTERVAL,
@@ -613,9 +621,12 @@ fn build_target_stream(
         token,
         lang,
         subscription,
+        agents_subscription,
         _permit: permit,
         rx,
+        agents_rx,
         last: None,
+        last_agents: None,
         recheck,
         expires_at,
     };
@@ -625,9 +636,12 @@ fn build_target_stream(
             token,
             lang,
             subscription,
+            agents_subscription,
             _permit,
             mut rx,
+            mut agents_rx,
             mut last,
+            mut last_agents,
             mut recheck,
             expires_at,
         } = state;
@@ -652,16 +666,51 @@ fn build_target_stream(
                         token,
                         lang,
                         subscription,
+                        agents_subscription,
                         _permit,
                         rx,
+                        agents_rx,
                         last,
+                        last_agents,
                         recheck,
                         expires_at,
                     },
                 ));
             }
+            let agents_snapshot = agents_subscription.snapshot();
+            if !agents_snapshot.is_empty() || last_agents.is_some() {
+                let Ok(agents_json) = serde_json::to_string(&agents_snapshot) else {
+                    return None;
+                };
+                if last_agents.as_deref() != Some(agents_json.as_str()) {
+                    last_agents = Some(agents_json.clone());
+                    let event = Event::default().event("agents").data(agents_json);
+                    return Some((
+                        Ok::<Event, Infallible>(event),
+                        EventsStreamState {
+                            inner,
+                            token,
+                            lang,
+                            subscription,
+                            agents_subscription,
+                            _permit,
+                            rx,
+                            agents_rx,
+                            last,
+                            last_agents,
+                            recheck,
+                            expires_at,
+                        },
+                    ));
+                }
+            }
             tokio::select! {
                 changed = rx.changed() => {
+                    if changed.is_err() {
+                        return None;
+                    }
+                }
+                changed = agents_rx.changed() => {
                     if changed.is_err() {
                         return None;
                     }
@@ -714,8 +763,13 @@ pub(crate) async fn events_handler(
         );
     };
     let targets = Arc::clone(&inner.targets);
-    let subscription = match tokio::task::spawn_blocking(move || targets.subscribe()).await {
-        Ok(subscription) => subscription,
+    let agents = Arc::clone(&inner.agents);
+    let (subscription, agents_subscription) = match tokio::task::spawn_blocking(move || {
+        (targets.subscribe(), agents.subscribe())
+    })
+    .await
+    {
+        Ok(subscriptions) => subscriptions,
         Err(_) => {
             return json_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
@@ -724,7 +778,14 @@ pub(crate) async fn events_handler(
             );
         }
     };
-    let stream = build_target_stream(inner.clone(), token, lang, subscription, permit);
+    let stream = build_target_stream(
+        inner.clone(),
+        token,
+        lang,
+        subscription,
+        agents_subscription,
+        permit,
+    );
     Sse::new(stream)
         .keep_alive(KeepAlive::new().interval(HEARTBEAT_INTERVAL).text("ping"))
         .into_response()

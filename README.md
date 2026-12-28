@@ -17,6 +17,7 @@
 - **Remote trackpad & mouse** — use your phone as a pocket trackpad: move the pointer, scroll, pinch-zoom, click, drag-select, and trigger copy/paste on the computer.
 - **Quick buttons** — key combos like Enter or Esc go straight to the computer; saved phrases fill the input for editing.
 - **Send suffix** — optionally follow a message with Enter or Option/Alt+Enter.
+- **Agents** — when supported, an extra tab lists running agents and their status; tap to focus, double-tap to maximize, long-press to copy agent info.
 - **Themes** — five built-in themes in Chinese and English; switching keeps your draft.
 - **History** — stored locally; delete one message on the phone or clear older ones on the desktop.
 - **Local only** — no account, no cloud relay, no telemetry.

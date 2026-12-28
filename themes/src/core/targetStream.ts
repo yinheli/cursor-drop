@@ -60,7 +60,7 @@ export interface SseParser {
   reset(): void;
 }
 
-const MAX_SSE_BUFFER = 64 * 1024;
+const MAX_SSE_BUFFER = 256 * 1024;
 
 export function createSseParser(onEvent: (event: string, data: string) => void): SseParser {
   let buffer = '';

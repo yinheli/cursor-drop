@@ -180,6 +180,26 @@ describe('built-in theme stats tokens', () => {
   }
 });
 
+
+describe('built-in theme agents tokens', () => {
+  const required = [
+    '--ctrl-agents-surface',
+    '--ctrl-agents-selected',
+    '--ctrl-agents-blocked',
+    '--ctrl-agents-working',
+    '--ctrl-agents-done',
+    '--ctrl-agents-idle',
+  ];
+  for (const id of themeIds) {
+    test(`${id} defines the shared Agents tokens`, () => {
+      const css = readFileSync(path.join(THEMES_DIR, id, 'style.css'), 'utf8');
+      for (const token of required) {
+        expect(css).toContain(token + ':');
+      }
+    });
+  }
+});
+
 describe('built-in theme viewer tokens', () => {
   const required = [
     '--viewer-frame-padding',

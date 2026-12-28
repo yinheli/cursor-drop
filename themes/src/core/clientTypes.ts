@@ -1,9 +1,11 @@
+import type { AgentSnapshot } from './agentsStream';
 import type { SwipeDirection, ZoomPhase } from './controlInput';
 import type { LatencyProbeResult } from './latencyTest';
 import type { QuickActionProfile } from './quickActions';
 import type { SoundKind, SoundProfile, SoundSettings } from './sounds';
 import type { TargetSnapshot } from './targetStream';
 
+export type { AgentPanel, AgentProviderInfo, AgentSnapshot, AgentStatus } from './agentsStream';
 export type { SwipeDirection, ZoomPhase } from './controlInput';
 export type {
   TargetDetail,
@@ -44,6 +46,15 @@ export interface SendKeyResult {
   ok: boolean;
   reason?: string;
   code?: string;
+}
+
+export type AgentAction = 'focus' | 'toggle_zoom';
+
+export interface AgentActionResult {
+  ok: boolean;
+  reason?: string;
+  code?: string;
+  detail?: string | null;
 }
 
 export type InputChannelStatus = 'connecting' | 'ready' | 'offline' | 'closed';
@@ -132,6 +143,7 @@ export interface ClientState {
   selectedTheme: string;
   themeSwitchingId: string | null;
   target: TargetSnapshot | null;
+  agents: AgentSnapshot;
 }
 
 export type ClientEventReason =
@@ -154,7 +166,8 @@ export type ClientEventReason =
   | 'layout'
   | 'themes'
   | 'theme'
-  | 'target';
+  | 'target'
+  | 'agents';
 
 export interface ClientEventPayload {
   after?: string;
@@ -272,6 +285,8 @@ export interface Client {
   setSendSuffix(suffix: SendSuffix): SendSuffix;
   setWheelSide(side: WheelSide): WheelSide;
   sendKey(chord: KeyChordPayload): Promise<SendKeyResult>;
+  focusAgent(provider: string, id: string): Promise<AgentActionResult>;
+  toggleAgentZoom(provider: string, id: string): Promise<AgentActionResult>;
   openInputChannel(): InputChannel;
   reconnectTarget(): void;
   play(kind: SoundKind): void;

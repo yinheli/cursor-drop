@@ -18,24 +18,23 @@ fn app_home() -> Option<PathBuf> {
 }
 
 #[cfg(unix)]
-fn socket_path() -> Option<PathBuf> {
+pub(crate) fn socket_path() -> Option<PathBuf> {
     Some(app_home()?.join("herdr-app.sock"))
 }
 
 #[cfg(unix)]
-fn view_path() -> Option<PathBuf> {
+pub(crate) fn view_path() -> Option<PathBuf> {
     Some(app_home()?.join("view.json"))
 }
 
 #[cfg(unix)]
-fn query(method: &str) -> Option<serde_json::Value> {
+fn exchange(request: &str, timeout: Duration) -> Option<serde_json::Value> {
     use std::io::{Read, Write};
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
     use std::os::unix::net::UnixStream;
     use std::time::Instant;
 
     const RESPONSE_LIMIT_BYTES: usize = 4 * 1024 * 1024;
-    const IO_TIMEOUT: Duration = Duration::from_millis(250);
 
     unsafe extern "C" {
         fn geteuid() -> u32;
@@ -46,23 +45,18 @@ fn query(method: &str) -> Option<serde_json::Value> {
     if !metadata.file_type().is_socket() || metadata.uid() != unsafe { geteuid() } {
         return None;
     }
-    let deadline = Instant::now() + IO_TIMEOUT;
+    let deadline = Instant::now() + timeout;
     let mut stream = UnixStream::connect(&path).ok()?;
-    let request = format!("{{\"{method}\":{{}}}}\n");
-    stream.set_write_timeout(Some(IO_TIMEOUT)).ok()?;
+    stream.set_write_timeout(Some(timeout)).ok()?;
+    stream.set_read_timeout(Some(timeout)).ok()?;
     stream.write_all(request.as_bytes()).ok()?;
 
     let mut line = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
-        if line.len() >= RESPONSE_LIMIT_BYTES {
+        if line.len() >= RESPONSE_LIMIT_BYTES || Instant::now() >= deadline {
             return None;
         }
-        let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            return None;
-        }
-        stream.set_read_timeout(Some(remaining)).ok()?;
         match stream.read(&mut chunk) {
             Ok(0) => break,
             Ok(read) => {
@@ -86,6 +80,34 @@ fn query(method: &str) -> Option<serde_json::Value> {
         return None;
     }
     serde_json::from_slice(&line).ok()
+}
+
+#[cfg(unix)]
+pub(crate) fn query(method: &str) -> Option<serde_json::Value> {
+    exchange(
+        &format!("{{\"{method}\":{{}}}}\n"),
+        Duration::from_millis(250),
+    )
+}
+
+#[cfg(unix)]
+pub(crate) fn command(method: &str, args: &serde_json::Value) -> Result<serde_json::Value, String> {
+    let payload = serde_json::json!({ "do": method, "args": args }).to_string() + "\n";
+    exchange(&payload, Duration::from_millis(1000))
+        .ok_or_else(|| "Herdr did not answer the command".to_string())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn query(_method: &str) -> Option<serde_json::Value> {
+    None
+}
+
+#[cfg(not(unix))]
+pub(crate) fn command(
+    _method: &str,
+    _args: &serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    Err("Herdr is unavailable on this platform".to_string())
 }
 
 #[cfg(unix)]

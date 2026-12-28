@@ -35,6 +35,7 @@ pub(crate) trait PointerOutput: Send + Sync {
 }
 
 pub(crate) trait DesktopActions: Send + Sync + 'static {
+    fn preflight(&self) -> Result<(), ActionFailure>;
     fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure>;
     fn send_key(&self, chord: &KeyChord) -> Result<(), ActionFailure>;
     fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure>;
@@ -120,6 +121,10 @@ impl SystemActions {
 }
 
 impl DesktopActions for SystemActions {
+    fn preflight(&self) -> Result<(), ActionFailure> {
+        Self::preflight(self)
+    }
+
     fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure> {
         self.preflight()?;
         self.paste.paste_text(text)?;

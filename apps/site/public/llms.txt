@@ -20,6 +20,7 @@ Cursor Drop (Chinese name: 落字 Cursor Drop; also written CursorDrop) turns a 
 - Desktop side: menu-bar/tray app that pastes into the focused app at the cursor
 - Default theme: Nightflight (夜航)
 - Remote control: every built-in theme includes a Control tab for pointer movement, momentum scrolling, pinch-zoom, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same LAN
+- Agents tab: when an agent provider such as Herdr is available, every built-in theme adds an Agents tab with compact two-column status cards at every mobile width (intentional ellipsis, no persistent gesture-hint line; needs you / working / done / idle), a restrained SSH badge for remote agents, a dashed Current border when the provider app is not frontmost, a single dot on the tab only for agents that need you, one-tap desktop focus, double-tap (or keyboard Shift+Enter) pane maximize/restore via POST /api/agents/action, long-press (or Shift+C) copy of a compact one-line collaborator reference with `hc send` / `hc read` hints to the phone clipboard, screen-reader-only copy/zoom card actions, and preserved Agents tab/panel state across transient reconnects; hidden when no provider is available
 
 ## Key Links
 
@@ -49,6 +50,7 @@ It is not a remote desktop: it does not mirror the screen or switch windows. All
 - **Text lands at the focused cursor**: pastes into the focused input on macOS or Windows — including terminal agents like Claude Code, documents, and chat boxes.
 - **Pocket trackpad & mouse**: all five built-in themes add a Control tab for pointer movement, momentum scrolling, left/right clicks, long-press drag-selection, and copy/cancel/paste, with theme-specific visual styling. Stand up and control the big screen one-handed, or scroll/select/copy Agent output right after sending; Settings lets the wheel sit left or right, and clipboard contents stay on the computer.
 - **Send suffix & quick bar**: follow each paste with nothing, Enter, or Option/Alt+Enter (never after a failed paste); above the input, one-tap key combos (Enter, Option+Enter, Esc, Tab, ⌘N, F1–F12, letters with modifiers) send keys directly and editable text snippets fill the input without sending. Multiple quick-action groups (profiles) are edited on the phone, stored on the desktop in `config.json` via `GET`/`PUT /api/quick-actions`, and switched in the quick bar editor. The desktop validates and simulates key chords via `POST /api/keys` (no clipboard or history).
+- **Agents tab (Herdr first)**: with an agent provider available, the phone lists agent panels from the host's SSE agents snapshot with status groups, SSH remote markers, quick focus-to-panel, double-tap (or keyboard Shift+Enter) pane maximize/restore, long-press (or Shift+C) copy of a one-line collaborator reference (ID, app, space, tab, title, host + `hc send` / `hc read` hints) to the phone clipboard, and a discreet dot on the Agents tab only when an agent is blocked/needs you; hidden entirely for users without a provider.
 - **Honest receipts**: if a paste fails, the phone says why (for example, missing Accessibility permission or Secure Input enabled), keeps the message in history, and lets you resend — it never pretends a paste succeeded.
 - **Local message history**: stored in a local SQLite database on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year. Kept forever by default with no count or length limit.
 - **Five built-in bilingual themes**: Nightflight (default), Streamline, Slip, Courier, and Type Deck; switch themes or interface language while keeping drafts.
@@ -65,7 +67,7 @@ It is not a remote desktop: it does not mirror the screen or switch windows. All
 
 ## Built-in Themes
 
-All five themes share pairing, API, history, sending, sound, theme switching, send suffix, quick bar, language persistence, and virtualized history; each keeps its own layout, copy, colors, and fonts. Every theme supports Simplified Chinese and English.
+All five themes share pairing, API, history, sending, sound, theme switching, send suffix, quick bar, send target strip, optional Agents tab, language persistence, and virtualized history; each keeps its own layout, copy, colors, and fonts. Every theme supports Simplified Chinese and English.
 
 - **Nightflight (夜航)** (default): A dark link console where every delivery and failure reads along one phone-to-computer rail.
 - **Streamline (流线)**: Mist-green chat bubbles that glide to the cursor.
@@ -112,6 +114,10 @@ Yes. Five built-in bilingual themes are included; you can drop a static custom t
 ### Can my phone also act as a trackpad and mouse?
 
 Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.
+
+### Can my phone view and switch agents on my computer?
+
+Yes. When an agent provider is supported on the computer (Herdr first), the theme adds an Agents tab listing each agent’s status (needs you, working, done, idle) with an SSH marker for remote agents. Tap a card to focus that agent on the computer; double-tap the same card (or focus it and press Shift+Enter) to maximize/restore its pane; long-press a card (or press Shift+C) to copy a compact one-line collaborator reference with its ID and `hc send` / `hc read` hints to the phone clipboard. A single small dot appears on the tab only when an agent needs you. With no provider installed the tab stays hidden, so ordinary users see no change.
 
 ### Can I press Enter or shortcuts from the phone?
 

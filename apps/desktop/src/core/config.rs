@@ -326,6 +326,7 @@ mod tests {
                 secure_input: false,
             }),
             FakeTargetWatcher::new(),
+            Vec::new(),
             Duration::from_secs(120),
         )
         .expect("backend starts with repaired config");

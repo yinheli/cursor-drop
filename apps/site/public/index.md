@@ -27,6 +27,7 @@
 - **发送后缀与快捷条**：每次粘贴后可选择不附加、回车或 Option/Alt+回车，粘贴失败时不会误按附加键；输入框上方可一键发送组合键（回车、Option+回车、Esc、Tab、⌘N、F1–F12 等），也可把常用语句填入输入框（不会自动发送）；常用按钮可在手机上编辑、排序并分成多组，保存在电脑上，重新扫码或换浏览器也不会丢失，并可在快捷条编辑里切换。
 - **如实回执**：粘贴失败会说明原因（例如缺少辅助功能权限或安全输入开启），消息保留在历史里，可立即重发，不会假装成功。
 - **本地消息历史**：保存在电脑本地 SQLite 数据库；支持编辑、重发、重试、单条删除，以及按 6 个月或 1 年清理。
+- **Agents 标签页**：适配 Herdr 等 Agent 工具后，五套内置主题会在「控制」右侧显示 Agents 标签；两列紧凑卡片（窄屏也保持两列，允许截断以保留空间利用率；不显示常驻手势提示）展示每个 Agent 的状态（等你处理、工作中、已完成、空闲），并用克制的 SSH 小标签标出远程运行的 Agent；只有需要你处理时标签上亮起小圆点；单击卡片即可让电脑端对焦到对应 Agent，双击同一张卡片（或键盘聚焦后按 Shift+Enter）可切换该 Pane 的最大化/还原，长按卡片（或按 Shift+C）可复制紧凑的单行协作信息（含 ID 与 hc 收发命令提示）到手机剪贴板，方便直接粘给另一个 Agent，手机留在输入页继续打字。没有安装任何 Agent 工具时整个标签隐藏。
 - **五套内置主题，中英双语**：夜航（默认）、流线、笺、速递、落字台；支持自定义静态主题。
 - **用户确认的更新**：默认开启后台检查 GitHub Release 新版本，只有用户确认后才下载并安装，并校验 SHA-256。
 
@@ -46,7 +47,7 @@
 - **速递 Courier**：高饱和投递单，发出、盖章、退回都像一件正经小事。
 - **落字台 Type Deck**：暖灰机身、深色读数窗、信号橙落字键与走纸回执。
 
-内置主题共享配对、API、历史、发送、声音、主题切换、发送后缀、快捷条、目标条、远程控制页与虚拟滚动历史；每套主题保留自己的布局、文案、配色与字体，并为控制页设计各自的滚轮、触控板和 Tab 样式。五套主题都支持简体中文与英文。
+内置主题共享配对、API、历史、发送、声音、主题切换、发送后缀、快捷条、目标条、远程控制页、Agents 标签页与虚拟滚动历史；每套主题保留自己的布局、文案、配色与字体，并为控制页设计各自的滚轮、触控板和 Tab 样式。五套主题都支持简体中文与英文。
 
 ## 隐私与安全
 
@@ -87,6 +88,10 @@
 
 可以。五套内置主题都有「控制」页：同一 Wi-Fi 下可移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选，以及复制/取消/粘贴；设置里可把滚轮放左侧或右侧。它不投屏，复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。
 
+### 手机可以查看并切换电脑上的 Agent 吗？
+
+可以。电脑端适配了 Agent 工具（首批为 Herdr）后，主题会显示 Agents 标签页：列出每个 Agent 的状态（等你处理、工作中、已完成、空闲）与 SSH 远程标记，单击卡片把电脑端焦点切过去，双击同一张卡片（或键盘聚焦后按 Shift+Enter）切换 Pane 最大化/还原，长按卡片（或按 Shift+C）可复制紧凑的单行协作信息（含 ID 与 hc 收发命令提示）到手机剪贴板，方便直接粘给另一个 Agent；只有「等你处理」时标签上会有一个小圆点提醒。没装这类工具时整个标签隐藏，对普通用户没有影响。
+
 ### 可以在手机上按回车或组合键吗？
 
 可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序并分成多组，保存在电脑上，重新扫码或换浏览器也不会丢失，可在快捷条编辑里切换。
@@ -123,6 +128,7 @@ It is not a remote desktop: it does not mirror the screen or switch windows. On 
 
 - **Phone in, text at your cursor**: use the phone keyboard or voice dictation; send and it pastes into the app you are using on your computer.
 - **Works with phone voice input**: voice input such as Doubao or WeChat handles dictation, punctuation, and tidying; Cursor Drop never grabs the mic or records audio.
+- **Agents tab**: when an agent provider such as Herdr is available, every built-in theme adds an Agents tab with two-column compact status cards at every mobile width (intentional truncation preserves density, no persistent gesture-hint line; needs you, working, done, idle) and a restrained SSH badge marking agents running remotely; a single small dot appears on the tab only when an agent needs you. Tap a card to focus that agent on the computer; double-tap the same card (or focus it and press Shift+Enter) to maximize/restore its pane; long-press a card (or press Shift+C) to copy a compact one-line collaborator reference with its ID and hc send/read hints to the phone clipboard, ready to paste into another agent, while the phone stays on the input page. The tab is hidden entirely when no agent provider is installed.
 - **Send suffix & quick bar**: follow each paste with nothing, Enter, or Option/Alt+Enter (never after a failed paste); above the input, one-tap key combos (Enter, Option+Enter, Esc, Tab, ⌘N, F1–F12, …) send keys directly and editable text snippets fill the input without sending; actions can be reordered and split into multiple groups stored on the computer, surviving re-scanning or switching browsers, and switched in the quick bar editor.
 - **Honest receipts**: if a paste fails, the phone says why (for example, missing Accessibility permission or Secure Input enabled), keeps the message in history, and lets you resend — it never pretends a paste succeeded.
 - **Local message history**: stored in a local SQLite database on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year.
@@ -190,6 +196,9 @@ Yes. Five built-in bilingual themes are included; you can drop a static custom t
 
 **Can my phone also act as a trackpad and mouse?**
 Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, pinch-zoom, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.
+
+**Can my phone view and switch agents on my computer?**
+Yes. When an agent provider is supported on the computer (Herdr first), the theme adds an Agents tab listing each agent’s status (needs you, working, done, idle) with an SSH marker for remote agents. Tap a card to focus that agent on the computer; double-tap the same card (or focus it and press Shift+Enter) to maximize/restore its pane; long-press a card (or press Shift+C) to copy a compact one-line collaborator reference with its ID and hc send/read hints to the phone clipboard, ready to paste into another agent. A single small dot appears on the tab only when an agent needs you. With no provider installed the tab stays hidden, so ordinary users see no change.
 
 **Can I press Enter or shortcuts from the phone?**
 Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar can be edited, reordered, and split into multiple groups in the phone; the groups are stored on the computer, survive re-scanning or switching browsers, and can be switched in the quick bar editor.

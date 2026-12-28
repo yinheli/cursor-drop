@@ -20,6 +20,12 @@
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --brand-beam: #f6f3ea;
   --brand-dot: #b8f56a;
+  --ctrl-agents-surface: rgba(20, 34, 30, .44);
+  --ctrl-agents-selected: rgba(159, 227, 189, .1);
+  --ctrl-agents-blocked: #ff8f7c;
+  --ctrl-agents-working: #f2b66b;
+  --ctrl-agents-done: #9fe3bd;
+  --ctrl-agents-idle: #8fa29a;
 }
 
 body {
@@ -310,7 +316,7 @@ body {
   flex: 1;
   min-height: 0;
   margin: 0 -8px;
-  padding: 0 8px 16px;
+  padding: 0 8px 0;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -703,7 +709,7 @@ body {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: env(safe-area-inset-top) 18px max(8px, env(safe-area-inset-bottom));
+    padding: env(safe-area-inset-top) 18px env(safe-area-inset-bottom, 0px);
     border: 0;
     border-radius: 0;
     background: transparent;
@@ -1311,5 +1317,18 @@ body {
   :root {
     --viewer-text-size: 18px;
     --viewer-btn-padding: 0 12px;
+  }
+
+  .dock-tabs {
+    gap: 10px;
+  }
+
+  .dock-tab {
+    padding: 0 6px;
+    font-size: 12.5px;
+  }
+
+  .dock-tab:first-child {
+    padding-left: 0;
   }
 }

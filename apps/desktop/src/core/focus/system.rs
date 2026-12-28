@@ -2,6 +2,11 @@ use super::{RawSnapshot, TargetPublisher, TargetWatchHandle, TargetWatcher};
 
 pub(crate) struct SystemTargetWatcher;
 
+#[cfg(target_os = "macos")]
+pub(crate) fn raise_application_windows(pid: i32) -> bool {
+    platform::raise_application_windows(pid)
+}
+
 impl SystemTargetWatcher {
     pub(crate) fn new() -> Self {
         Self
@@ -54,6 +59,12 @@ mod platform {
             attribute: CFStringRef,
             value: *mut CFTypeRef,
         ) -> i32;
+        fn AXUIElementSetAttributeValue(
+            element: AXUIElementRef,
+            attribute: CFStringRef,
+            value: CFTypeRef,
+        ) -> i32;
+        fn AXUIElementPerformAction(element: AXUIElementRef, action: CFStringRef) -> i32;
         fn AXObserverCreate(
             application: i32,
             callback: AXObserverCallback,
@@ -103,6 +114,8 @@ mod platform {
         );
         fn CFRunLoopRunInMode(mode: CFStringRef, seconds: f64, return_after_source: u8) -> i32;
         static kCFRunLoopDefaultMode: CFStringRef;
+        static kCFBooleanTrue: CFTypeRef;
+        static kCFBooleanFalse: CFTypeRef;
     }
 
     unsafe fn cfstr(name: &str) -> Option<CFStringRef> {
@@ -436,6 +449,87 @@ mod platform {
         fn stop(self: Box<Self>) {
             self.stop.store(true, Ordering::SeqCst);
         }
+    }
+
+    unsafe fn set_ax_bool(element: AXUIElementRef, attribute: &str, value: bool) -> bool {
+        let Some(attr) = (unsafe { cfstr(attribute) }) else {
+            return false;
+        };
+        let cf_value = if value {
+            unsafe { kCFBooleanTrue }
+        } else {
+            unsafe { kCFBooleanFalse }
+        };
+        let error = unsafe { AXUIElementSetAttributeValue(element, attr, cf_value) };
+        unsafe { CFRelease(attr) };
+        error == 0
+    }
+
+    pub(super) fn raise_application_windows(pid: i32) -> bool {
+        if pid <= 0 {
+            return false;
+        }
+        let app = unsafe { AXUIElementCreateApplication(pid) };
+        if app.is_null() {
+            return false;
+        }
+        let Some(windows_value) = (unsafe { ax_copy(app, "AXWindows") }) else {
+            unsafe { CFRelease(app) };
+            return false;
+        };
+        let is_array = unsafe { CFGetTypeID(windows_value) } == unsafe { CFArrayGetTypeID() };
+        if !is_array {
+            unsafe {
+                CFRelease(windows_value);
+                CFRelease(app);
+            }
+            return false;
+        }
+        let array = windows_value as CFArrayRef;
+        let count = unsafe { CFArrayGetCount(array) }.max(0);
+        let mut windows: Vec<AXUIElementRef> = Vec::new();
+        for index in 0..count {
+            let child = unsafe { CFArrayGetValueAtIndex(array, index) };
+            if child.is_null()
+                || unsafe { CFGetTypeID(child as CFTypeRef) } != unsafe { AXUIElementGetTypeID() }
+            {
+                continue;
+            }
+            let retained = unsafe { CFRetain(child as CFTypeRef) } as AXUIElementRef;
+            windows.push(retained);
+        }
+        unsafe {
+            CFRelease(windows_value);
+            CFRelease(app);
+        }
+        for window in &windows {
+            let _ = unsafe { set_ax_bool(*window, "AXMinimized", false) };
+        }
+        let target = windows
+            .iter()
+            .copied()
+            .find(|window| unsafe { ax_bool(*window, "AXFocused") }.unwrap_or(false))
+            .or_else(|| {
+                windows
+                    .iter()
+                    .copied()
+                    .find(|window| unsafe { ax_bool(*window, "AXMain") }.unwrap_or(false))
+            })
+            .or_else(|| windows.first().copied());
+        let mut raised = false;
+        if let Some(window) = target {
+            let _ = unsafe { set_ax_bool(window, "AXMain", true) };
+            let _ = unsafe { set_ax_bool(window, "AXFocused", true) };
+            if let Some(action) = unsafe { cfstr("AXRaise") } {
+                let error = unsafe { AXUIElementPerformAction(window, action) };
+                unsafe { CFRelease(action) };
+                raised = error == 0;
+            }
+        }
+        for window in windows {
+            unsafe { CFRelease(window as CFTypeRef) };
+        }
+        raised || target.is_some()
     }
 
     pub(super) fn start_watch(publish: TargetPublisher) -> Box<dyn TargetWatchHandle> {

@@ -41,6 +41,7 @@ export const zh = {
       '局域网直连，把文字粘贴到 macOS 与 Windows 当前聚焦光标',
       '五套内置主题都在输入框上方显示当前发送目标（App、窗口标题，以及 Herdr 的 space/tab/agent 或 Chrome 标签页，点开可看详情），不发消息只做提示',
       '五套内置主题都带控制页：同一 Wi-Fi 下把手机当随身触控板，移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选与复制/取消/粘贴，滚轮可在设置中放左侧或右侧，剪贴板内容不离开电脑',
+      '五套内置主题还带 Agents 标签页：列出可聚焦的 Agent 面板与状态（等你处理、工作中、已完成、空闲），用克制的 SSH 小标签标出远程运行的 Agent；只有等你处理时在标签上显示小圆点，单击卡片让电脑端对焦过去，双击同一张卡片（或键盘聚焦后按 Shift+Enter）切换 Pane 最大化/还原，长按卡片（或按 Shift+C）可复制紧凑的单行协作信息（含 ID 与 hc 收发命令提示）到手机剪贴板；没有 Agent 适配器时整个入口隐藏',
       '粘贴成功后可附加回车或 Option/Alt+Enter，也可用快捷条一键发送组合键或把常用语句填入输入框；快捷条支持多组按钮，保存在电脑上并可在快捷条编辑里切换，失败时如实报告原因并可重试',
       '五套内置中英双语主题，支持纯静态自定义主题',
       '本地消息历史，支持编辑、重发、重试与单条删除',
@@ -436,6 +437,10 @@ export const zh = {
         a: '可以。五套内置主题都带「控制」页：同一 Wi-Fi 下移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选，以及复制/取消/粘贴；设置里可把滚轮放左侧或右侧。它不投屏，复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。',
       },
       {
+        q: '手机可以查看并切换电脑上的 Agent 吗？',
+        a: '可以。电脑端适配了 Agent 工具（首批为 Herdr）后，主题会显示 Agents 标签页：列出每个 Agent 的状态（等你处理、工作中、已完成、空闲）与 SSH 远程标记，单击卡片把电脑端焦点切过去，双击同一张卡片（或键盘聚焦后按 Shift+Enter）切换 Pane 最大化/还原，长按卡片（或按 Shift+C）可复制紧凑的单行协作信息（含 ID 与 hc 收发命令提示）到手机剪贴板，方便直接粘给另一个 Agent；只有「等你处理」时标签上会有一个小圆点提醒。没装这类工具时整个标签隐藏，对普通用户没有影响。',
+      },
+      {
         q: '可以在手机上按回车或组合键吗？',
         a: '可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序并分成多组，保存在电脑上，重新扫码或换浏览器也不会丢失，可在快捷条编辑里切换。',
       },
@@ -535,6 +540,7 @@ export const en: Messages = {
       'Direct LAN connection pastes text at the focused cursor on macOS and Windows',
       'Every built-in theme shows the current send target above the input (app, window title, Herdr space/tab/agent, or the Chrome tab, with tap-to-open details) as an informational strip that never sends by itself',
       'Every built-in theme includes a remote trackpad control page: move the pointer, scroll with momentum, pinch-zoom, left/right click, long-press to drag-select, and copy/cancel/paste over the same LAN, with the wheel on either side in Settings — clipboard contents stay on the computer',
+      'Every built-in theme also has an Agents tab listing focusable agent panels with status (needs you, working, done, idle) and a restrained SSH badge for remote agents, a single dot on the tab only when one needs you, one-tap focus from the phone, double-tap on the same card (or Shift+Enter from the keyboard) to maximize/restore its pane, and long-press (or Shift+C) to copy a compact one-line collaborator reference with its ID and hc send/read hints to the phone clipboard; the tab is hidden when no agent provider is available',
       'Optionally follow a successful paste with Enter or Option/Alt+Enter, or use the quick bar to send key combos or fill the input with saved phrases; multiple quick-bar groups are saved on the computer and can be switched in the quick bar editor, and failures are reported honestly and can be retried',
       'Five built-in bilingual themes plus static custom themes',
       'Local message history with edit, resend, retry, and single-message delete',
@@ -934,6 +940,10 @@ export const en: Messages = {
       {
         q: 'Can my phone also act as a trackpad and mouse?',
         a: 'Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, pinch-zoom, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.',
+      },
+      {
+        q: 'Can my phone view and switch agents on my computer?',
+        a: 'Yes. When an agent provider is supported on the computer (Herdr first), the theme adds an Agents tab listing each agent’s status (needs you, working, done, idle) with an SSH marker for remote agents. Tap a card to focus that agent on the computer; double-tap the same card (or focus it and press Shift+Enter) to maximize/restore its pane; long-press a card (or press Shift+C) to copy a compact one-line collaborator reference with its ID and hc send/read hints to the phone clipboard, ready to paste into another agent. A single small dot appears on the tab only when an agent needs you. With no provider installed the tab stays hidden, so ordinary users see no change.',
       },
       {
         q: 'Can I press Enter or shortcuts from the phone?',

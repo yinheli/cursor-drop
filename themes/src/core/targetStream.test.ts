@@ -16,6 +16,16 @@ describe('target SSE parser', () => {
     ]);
   });
 
+  test('accepts large event frames within the buffer limit', () => {
+    const events: string[] = [];
+    const parser = createSseParser((_event, data) => events.push(data));
+    const large = 'x'.repeat(100 * 1024);
+    parser.push('event: agents\ndata: ' + large + '\n\n');
+    expect(events).toEqual([large]);
+    parser.push('event: agents\ndata: ' + 'y'.repeat(300 * 1024) + '\n\n');
+    expect(events).toHaveLength(1);
+  });
+
   test('ignores incomplete or partial data and resets', () => {
     const events: string[] = [];
     const parser = createSseParser((_event, data) => events.push(data));

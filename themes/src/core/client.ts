@@ -4,6 +4,7 @@ import { gateKey } from './gate';
 import { consumeThemeSwitchFlag } from './themeStorage';
 import { SoundKit, clamp01, type SoundKind, type SoundSettings } from './sounds';
 
+import { emptyAgentSnapshot, normalizeAgentSnapshot } from './agentsStream';
 import { createApi, apiError, apiErrorCode } from './clientHttp';
 import {
   clearDeviceToken,
@@ -29,6 +30,8 @@ import {
   writeWheelSide,
 } from './clientStorage';
 import type {
+  AgentAction,
+  AgentActionResult,
   Client,
   ClientEventPayload,
   ClientEventReason,
@@ -109,6 +112,7 @@ export function createClient(options: ClientOptions): Client {
     selectedTheme: '',
     themeSwitchingId: null,
     target: null,
+    agents: emptyAgentSnapshot(),
   };
 
   let deviceToken = loadDeviceToken();
@@ -206,6 +210,12 @@ export function createClient(options: ClientOptions): Client {
     if (notifyListeners) notify('target', { state: 'unknown' });
   }
 
+  function clearAgentsState(notifyListeners: boolean): void {
+    if (state.agents.providers.length === 0 && state.agents.agents.length === 0) return;
+    state.agents = emptyAgentSnapshot();
+    if (notifyListeners) notify('agents', {});
+  }
+
   function stopTargetStream(): void {
     targetGen++;
     if (targetAbort) {
@@ -261,17 +271,25 @@ export function createClient(options: ClientOptions): Client {
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           const parser = createSseParser((eventName, data) => {
-            if (eventName !== 'target' || gen !== targetGen || epoch !== authEpoch) return;
+            if (gen !== targetGen || epoch !== authEpoch) return;
+            if (eventName !== 'target' && eventName !== 'agents') return;
             let parsed: unknown;
             try {
               parsed = JSON.parse(data);
             } catch {
               return;
             }
-            const snapshot = normalizeTargetSnapshot(parsed);
+            if (eventName === 'target') {
+              const snapshot = normalizeTargetSnapshot(parsed);
+              if (!snapshot) return;
+              state.target = snapshot;
+              notify('target', { state: snapshot.state });
+              return;
+            }
+            const snapshot = normalizeAgentSnapshot(parsed);
             if (!snapshot) return;
-            state.target = snapshot;
-            notify('target', { state: snapshot.state });
+            state.agents = snapshot;
+            notify('agents', {});
           });
           while (gen === targetGen && epoch === authEpoch) {
             const { value, done } = await reader.read();
@@ -285,6 +303,7 @@ export function createClient(options: ClientOptions): Client {
       if (!connected || state.target !== null) {
         clearTargetState(true);
       }
+      clearAgentsState(true);
       const delay = Math.min(10000, 1000 * 2 ** attempt) + Math.floor(Math.random() * 200);
       attempt = Math.min(attempt + 1, 4);
       await new Promise<void>((resolve) => {
@@ -335,6 +354,7 @@ export function createClient(options: ClientOptions): Client {
     if (token === previous) clearPairRequestId();
     stopTargetStream();
     clearTargetState(true);
+    clearAgentsState(true);
     clearDeviceToken();
     deviceToken = '';
     authorizedToken = '';
@@ -365,6 +385,7 @@ export function createClient(options: ClientOptions): Client {
   function showGate(sessionError: 'offline' | 'http' | null): void {
     stopTargetStream();
     state.target = null;
+    state.agents = emptyAgentSnapshot();
     invalidateFlow();
     state.phase = 'gate';
     state.pairing = null;
@@ -625,6 +646,7 @@ export function createClient(options: ClientOptions): Client {
     state.themeSwitchingId = null;
     themesInFlight = null;
     state.target = null;
+    state.agents = emptyAgentSnapshot();
     notify('authorized', { via });
     void loadHistory('initial');
     startTargetStream();
@@ -651,6 +673,7 @@ export function createClient(options: ClientOptions): Client {
     state.themeSwitchingId = null;
     themesInFlight = null;
     state.target = null;
+    state.agents = emptyAgentSnapshot();
     state.gateReason = 'reapproval';
     notify('authLost', { text: draftText == null ? null : draftText, after: after || 'send' });
     stopPoll();
@@ -949,6 +972,54 @@ export function createClient(options: ClientOptions): Client {
     });
   }
 
+  function agentAction(
+    provider: string,
+    id: string,
+    action: AgentAction,
+  ): Promise<AgentActionResult> {
+    const providerId = String(provider == null ? '' : provider);
+    const agentId = String(id == null ? '' : id);
+    if (state.phase !== 'authorized' || !deviceToken) {
+      return Promise.resolve({ ok: false, reason: 'unauthorized', code: 'unauthorized' });
+    }
+    if (!providerId || !agentId) {
+      return Promise.resolve({ ok: false, reason: 'invalid_request', code: 'invalid_request' });
+    }
+    const epoch = authEpoch;
+    return api('/api/agents/action', {
+      method: 'POST',
+      body: JSON.stringify({ provider: providerId, id: agentId, action }),
+      auth: true,
+    }).then((res) => {
+      if (epoch !== authEpoch) return { ok: false, reason: 'stale' };
+      if (res.networkError) return { ok: false, reason: 'network', code: 'network' };
+      if (res.status === 401) {
+        handleUnauthorized(null, 'agent');
+        return { ok: false, reason: 'unauthorized', code: 'unauthorized' };
+      }
+      if (res.status === 400) {
+        const code = apiErrorCode(res, 'invalid_request');
+        return { ok: false, reason: code, code };
+      }
+      if (res.status !== 200 || !res.json || typeof res.json.ok !== 'boolean') {
+        return { ok: false, reason: 'server', code: 'server' };
+      }
+      if (res.json.ok === true) return { ok: true };
+      const code =
+        typeof res.json.code === 'string' && res.json.code ? res.json.code : 'internal';
+      const detail = typeof res.json.errorDetail === 'string' ? res.json.errorDetail : null;
+      return { ok: false, reason: code, code, detail };
+    });
+  }
+
+  function focusAgent(provider: string, id: string): Promise<AgentActionResult> {
+    return agentAction(provider, id, 'focus');
+  }
+
+  function toggleAgentZoom(provider: string, id: string): Promise<AgentActionResult> {
+    return agentAction(provider, id, 'toggle_zoom');
+  }
+
   function openInputChannel(): InputChannel {
     return createInputChannel({
       getToken: () => deviceToken,
@@ -1240,6 +1311,7 @@ export function createClient(options: ClientOptions): Client {
         clearTimer();
         stopTargetStream();
         clearTargetState(true);
+        clearAgentsState(true);
         return;
       }
       if (
@@ -1256,6 +1328,7 @@ export function createClient(options: ClientOptions): Client {
     window.addEventListener('pagehide', () => {
       stopTargetStream();
       clearTargetState(true);
+      clearAgentsState(true);
     });
     window.addEventListener('pageshow', () => {
       if (state.phase === 'authorized' && !(typeof document !== 'undefined' && document.hidden)) {
@@ -1286,10 +1359,13 @@ export function createClient(options: ClientOptions): Client {
     setSendSuffix,
     setWheelSide,
     sendKey,
+    focusAgent,
+    toggleAgentZoom,
     openInputChannel,
     reconnectTarget: () => {
       if (state.phase !== 'authorized') return;
       clearTargetState(true);
+      clearAgentsState(true);
       startTargetStream();
     },
     play,
