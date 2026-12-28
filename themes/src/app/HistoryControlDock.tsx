@@ -295,7 +295,7 @@ export function HistoryControlDock({
           aria-labelledby="tab-windows"
           hidden={activeTab !== 'windows'}
         >
-          <WindowPanel active={activeTab === 'windows'} />
+          {activeTab === 'windows' ? <WindowPanel active /> : null}
         </section>
         {everHadAgentsRef.current ? (
           <section

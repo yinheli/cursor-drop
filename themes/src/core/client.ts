@@ -144,6 +144,11 @@ export function createClient(options: ClientOptions): Client {
   let targetAbort: AbortController | null = null;
   let targetTimer = 0;
   let targetWake: (() => void) | null = null;
+  let windowsGen = 0;
+  let windowsAbort: AbortController | null = null;
+  let windowsTimer = 0;
+  let windowsWake: (() => void) | null = null;
+  let windowsActive = false;
 
   // Local state notifications and persisted preferences.
   function notify(reason: ClientEventReason, extra?: ClientEventPayload): void {
@@ -252,6 +257,112 @@ export function createClient(options: ClientOptions): Client {
     void runTargetStream(gen, epoch);
   }
 
+  function stopWindowsStream(clear: boolean): void {
+    windowsGen++;
+    if (windowsAbort) {
+      const controller = windowsAbort;
+      windowsAbort = null;
+      controller.abort();
+    }
+    if (windowsTimer) {
+      window.clearTimeout(windowsTimer);
+      windowsTimer = 0;
+    }
+    if (windowsWake) {
+      const wake = windowsWake;
+      windowsWake = null;
+      wake();
+    }
+    if (clear) clearWindowsState(true);
+  }
+
+  function startWindowsStream(): void {
+    stopWindowsStream(false);
+    if (!windowsActive || state.phase !== 'authorized' || !deviceToken) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const gen = windowsGen;
+    const epoch = authEpoch;
+    void runWindowsStream(gen, epoch);
+  }
+
+  async function runWindowsStream(gen: number, epoch: number): Promise<void> {
+    let attempt = 0;
+    while (
+      gen === windowsGen &&
+      epoch === authEpoch &&
+      state.phase === 'authorized' &&
+      windowsActive
+    ) {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const controller = new AbortController();
+      windowsAbort = controller;
+      try {
+        const response = await window.fetch('/api/windows/events', {
+          method: 'GET',
+          headers: {
+            Authorization: 'Bearer ' + deviceToken,
+            Accept: 'text/event-stream',
+          },
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (gen !== windowsGen || epoch !== authEpoch) return;
+        if (response.status === 401) {
+          handleUnauthorized(null, 'window');
+          return;
+        }
+        if (response.ok && response.body) {
+          attempt = 0;
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          const parser = createSseParser((eventName, data) => {
+            if (gen !== windowsGen || epoch !== authEpoch) return;
+            if (eventName !== 'windows') return;
+            let parsed: unknown;
+            try {
+              parsed = JSON.parse(data);
+            } catch {
+              return;
+            }
+            const snapshot = normalizeWindowSnapshot(parsed);
+            if (!snapshot) return;
+            state.windows = snapshot;
+            notify('windows', {});
+          });
+          while (gen === windowsGen && epoch === authEpoch && windowsActive) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) parser.push(decoder.decode(value, { stream: true }));
+          }
+        }
+      } catch {}
+      if (controller.signal.aborted || gen !== windowsGen || epoch !== authEpoch) return;
+      if (windowsAbort === controller) windowsAbort = null;
+      clearWindowsState(true);
+      const delay = Math.min(10000, 1000 * 2 ** attempt) + Math.floor(Math.random() * 200);
+      attempt = Math.min(attempt + 1, 4);
+      await new Promise<void>((resolve) => {
+        windowsWake = resolve;
+        windowsTimer = window.setTimeout(() => {
+          windowsTimer = 0;
+          windowsWake = null;
+          resolve();
+        }, delay);
+      });
+    }
+  }
+
+  function setWindowsActive(active: boolean): void {
+    const next = !!active;
+    if (windowsActive === next) {
+      if (next) startWindowsStream();
+      return;
+    }
+    windowsActive = next;
+    if (windowsActive) startWindowsStream();
+    else stopWindowsStream(false);
+  }
+
   async function runTargetStream(gen: number, epoch: number): Promise<void> {
     let attempt = 0;
     while (gen === targetGen && epoch === authEpoch && state.phase === 'authorized') {
@@ -281,7 +392,7 @@ export function createClient(options: ClientOptions): Client {
           const decoder = new TextDecoder();
           const parser = createSseParser((eventName, data) => {
             if (gen !== targetGen || epoch !== authEpoch) return;
-            if (eventName !== 'target' && eventName !== 'agents' && eventName !== 'windows') return;
+            if (eventName !== 'target' && eventName !== 'agents') return;
             let parsed: unknown;
             try {
               parsed = JSON.parse(data);
@@ -293,13 +404,6 @@ export function createClient(options: ClientOptions): Client {
               if (!snapshot) return;
               state.target = snapshot;
               notify('target', { state: snapshot.state });
-              return;
-            }
-            if (eventName === 'windows') {
-              const snapshot = normalizeWindowSnapshot(parsed);
-              if (!snapshot) return;
-              state.windows = snapshot;
-              notify('windows', {});
               return;
             }
             const snapshot = normalizeAgentSnapshot(parsed);
@@ -320,7 +424,6 @@ export function createClient(options: ClientOptions): Client {
         clearTargetState(true);
       }
       clearAgentsState(true);
-      clearWindowsState(true);
       const delay = Math.min(10000, 1000 * 2 ** attempt) + Math.floor(Math.random() * 200);
       attempt = Math.min(attempt + 1, 4);
       await new Promise<void>((resolve) => {
@@ -401,6 +504,7 @@ export function createClient(options: ClientOptions): Client {
 
   function showGate(sessionError: 'offline' | 'http' | null): void {
     stopTargetStream();
+    stopWindowsStream(true);
     state.target = null;
     state.agents = emptyAgentSnapshot();
     state.windows = emptyWindowSnapshot();
@@ -673,6 +777,7 @@ export function createClient(options: ClientOptions): Client {
 
   function handleUnauthorized(draftText: string | null, after: string): void {
     stopTargetStream();
+    stopWindowsStream(true);
     authEpoch++;
     clearDeviceToken();
     deviceToken = '';
@@ -1410,7 +1515,7 @@ export function createClient(options: ClientOptions): Client {
         stopTargetStream();
         clearTargetState(true);
         clearAgentsState(true);
-        clearWindowsState(true);
+        stopWindowsStream(true);
         return;
       }
       if (
@@ -1423,16 +1528,18 @@ export function createClient(options: ClientOptions): Client {
         schedulePoll(flowGen, pollRequestId, 0);
       }
       if (state.phase === 'authorized') startTargetStream();
+      if (windowsActive) startWindowsStream();
     });
     window.addEventListener('pagehide', () => {
       stopTargetStream();
       clearTargetState(true);
       clearAgentsState(true);
-      clearWindowsState(true);
+      stopWindowsStream(true);
     });
     window.addEventListener('pageshow', () => {
       if (state.phase === 'authorized' && !(typeof document !== 'undefined' && document.hidden)) {
         startTargetStream();
+        if (windowsActive) startWindowsStream();
       }
     });
     window.addEventListener('hashchange', handleHashChange);
@@ -1464,13 +1571,14 @@ export function createClient(options: ClientOptions): Client {
     focusWindow,
     toggleWindowZoom,
     setWindowPinned,
+    setWindowsActive,
     openInputChannel,
     reconnectTarget: () => {
       if (state.phase !== 'authorized') return;
       clearTargetState(true);
       clearAgentsState(true);
-      clearWindowsState(true);
       startTargetStream();
+      if (windowsActive) startWindowsStream();
     },
     play,
     playTick,

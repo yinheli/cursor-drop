@@ -87,6 +87,7 @@ function context(
       focusWindow: () => Promise.resolve({ ok: true }),
       toggleWindowZoom: () => Promise.resolve({ ok: true }),
       setWindowPinned: () => Promise.resolve({ ok: true }),
+      setWindowsActive: () => {},
     },
     refreshHistory: () => {},
     openStats: () => {},

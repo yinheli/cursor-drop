@@ -302,6 +302,7 @@ export interface Client {
   focusWindow(id: string): Promise<WindowActionResult>;
   toggleWindowZoom(id: string): Promise<WindowActionResult>;
   setWindowPinned(appId: string, pinned: boolean): Promise<WindowActionResult>;
+  setWindowsActive(active: boolean): void;
   openInputChannel(): InputChannel;
   reconnectTarget(): void;
   play(kind: SoundKind): void;

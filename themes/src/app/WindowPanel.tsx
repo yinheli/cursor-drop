@@ -132,6 +132,12 @@ export function WindowPanel({ active }: { active: boolean }) {
   }, []);
 
   useEffect(() => {
+    if (!active) return;
+    client.setWindowsActive(true);
+    return () => client.setWindowsActive(false);
+  }, [active, client]);
+
+  useEffect(() => {
     const ids = windows.map((window) => window.id);
     if (active && !wasActiveRef.current) {
       setOrder(ids);

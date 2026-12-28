@@ -32,6 +32,7 @@ function context(agents: AgentSnapshot): AppContextValue {
       focusWindow: () => Promise.resolve({ ok: true }),
       toggleWindowZoom: () => Promise.resolve({ ok: true }),
       setWindowPinned: () => Promise.resolve({ ok: true }),
+      setWindowsActive: () => {},
     },
     refreshHistory: () => {},
     openStats: () => {},
