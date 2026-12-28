@@ -8,22 +8,34 @@ import {
   PAN_START_PX,
   PINCH_START_PX,
   SWIPE_START_PX,
+  WHEEL_ACCEL_HALF,
+  WHEEL_ACCEL_MAX,
   WHEEL_FRICTION_FAST,
   WHEEL_FRICTION_SLOW,
+  WHEEL_MAX_VELOCITY,
   WHEEL_STEP_PX,
   ZOOM_DELTA_SCALE,
+  acceleratedFlingVelocity,
+  acceleratedScrollVelocity,
   clamp,
   createTwoFingerGestureClassifier,
   decayVelocity,
   momentumFriction,
   flingVelocity,
   panPhaseForEpoch,
+  selectionGainForSpeed,
+  pointerFollowAlpha,
+  pointerGainForSpeed,
   scalePointerDelta,
   scaleSelectionDelta,
+  scrollAcceleration,
+  scrollFollowAlpha,
   scrollPixelsForPanDelta,
   scrollPixelsForWheelDelta,
   scrollStepsForWheelOffset,
   splitMoveDelta,
+  splitMoveMotion,
+  splitScrollMotion,
   splitScrollPixels,
   splitScrollSteps,
   splitScrollVector,
@@ -43,6 +55,38 @@ describe('control input math', () => {
     expect(fast.dx).toBeLessThanOrEqual(24 * 4.8 + 0.001);
     expect(scalePointerDelta(0, 0)).toEqual({ dx: 0, dy: 0 });
     expect(scalePointerDelta(Number.NaN, 3)).toEqual({ dx: 0, dy: 0 });
+  });
+
+  it('follows fractional pointer motion with speed-adaptive gain and filtering', () => {
+    expect(pointerFollowAlpha(0, 100)).toBe(1);
+    expect(pointerFollowAlpha(Number.NaN, 100)).toBe(1);
+    const slow = pointerFollowAlpha(1 / 60, 20);
+    const fast = pointerFollowAlpha(1 / 60, 1200);
+    expect(slow).toBeGreaterThan(0.5);
+    expect(fast).toBeGreaterThan(slow);
+    expect(fast).toBeLessThanOrEqual(1);
+    expect(pointerGainForSpeed(0)).toBeCloseTo(2, 5);
+    expect(pointerGainForSpeed(100)).toBeGreaterThan(2);
+    expect(pointerGainForSpeed(2000)).toBeGreaterThan(pointerGainForSpeed(100));
+    expect(pointerGainForSpeed(10000)).toBeLessThanOrEqual(4.8);
+    expect(selectionGainForSpeed(0)).toBeCloseTo(0.9, 5);
+    expect(selectionGainForSpeed(120)).toBeGreaterThan(0.9);
+    expect(selectionGainForSpeed(120)).toBeLessThan(pointerGainForSpeed(120));
+    expect(selectionGainForSpeed(10000)).toBeLessThanOrEqual(2.5);
+  });
+
+  it('splits fractional move motions without losing precision', () => {
+    expect(splitMoveMotion(0, 0)).toEqual([]);
+    expect(splitMoveMotion(Number.NaN, 3.5)).toEqual([{ dx: 0, dy: 3.5 }]);
+    expect(splitMoveMotion(1.25, -2.5)).toEqual([{ dx: 1.25, dy: -2.5 }]);
+    const chunks = splitMoveMotion(-1100.5, 600.25);
+    expect(chunks.length).toBeGreaterThan(1);
+    expect(chunks.reduce((total, chunk) => total + chunk.dx, 0)).toBeCloseTo(-1100.5, 9);
+    expect(chunks.reduce((total, chunk) => total + chunk.dy, 0)).toBeCloseTo(600.25, 9);
+    for (const chunk of chunks) {
+      expect(Math.abs(chunk.dx)).toBeLessThanOrEqual(MAX_MOVE_DELTA + 1e-6);
+      expect(Math.abs(chunk.dy)).toBeLessThanOrEqual(MAX_MOVE_DELTA + 1e-6);
+    }
   });
 
   it('scales selection drags more precisely than normal pointer movement', () => {
@@ -104,11 +148,67 @@ describe('control input math', () => {
     expect(splitScrollSteps(2.9)).toEqual([2]);
   });
 
+  it('accelerates faster scroll gestures while keeping slow drags precise', () => {
+    expect(scrollAcceleration(Number.NaN)).toBe(1);
+    expect(scrollAcceleration(-10)).toBe(1);
+    expect(scrollAcceleration(0)).toBe(1);
+    const slow = scrollAcceleration(80);
+    const medium = scrollAcceleration(WHEEL_ACCEL_HALF);
+    const fast = scrollAcceleration(1800);
+    expect(slow).toBeGreaterThan(1);
+    expect(slow).toBeLessThan(1.2);
+    expect(medium).toBeGreaterThan(slow);
+    expect(medium).toBeLessThan(WHEEL_ACCEL_MAX);
+    expect(fast).toBeGreaterThan(medium);
+    expect(fast).toBeLessThanOrEqual(WHEEL_ACCEL_MAX);
+    expect(scrollAcceleration(10000)).toBeLessThanOrEqual(WHEEL_ACCEL_MAX);
+    expect(acceleratedScrollVelocity(0)).toBe(0);
+    expect(acceleratedScrollVelocity(Number.NaN)).toBe(0);
+    expect(acceleratedScrollVelocity(-900)).toBeLessThan(-900);
+    expect(acceleratedScrollVelocity(5000)).toBe(WHEEL_MAX_VELOCITY);
+    const diagonal = acceleratedFlingVelocity(900, 1200);
+    expect(diagonal.x).toBeGreaterThan(900);
+    expect(diagonal.y).toBeGreaterThan(1200);
+    expect(Math.hypot(diagonal.x, diagonal.y)).toBeLessThanOrEqual(WHEEL_MAX_VELOCITY + 1e-6);
+    expect(Math.hypot(acceleratedFlingVelocity(4000, 4000).x, acceleratedFlingVelocity(4000, 4000).y)).toBeLessThanOrEqual(
+      WHEEL_MAX_VELOCITY + 1e-6,
+    );
+    expect(acceleratedFlingVelocity(Number.NaN, 1)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('follows fractional scroll targets with a speed-adaptive low-pass', () => {
+    expect(scrollFollowAlpha(0, 100)).toBe(1);
+    expect(scrollFollowAlpha(Number.NaN, 100)).toBe(1);
+    const slow = scrollFollowAlpha(1 / 60, 20);
+    const fast = scrollFollowAlpha(1 / 60, 1200);
+    expect(slow).toBeGreaterThan(0.3);
+    expect(slow).toBeLessThan(0.9);
+    expect(fast).toBeGreaterThan(slow);
+    expect(fast).toBeLessThanOrEqual(1);
+  });
+
+  it('splits fractional scroll motions without losing precision', () => {
+    expect(splitScrollMotion(0, 0)).toEqual([]);
+    expect(splitScrollMotion(Number.NaN, 3.5)).toEqual([{ x: 0, y: 3.5 }]);
+    expect(splitScrollMotion(12.25, -7.75)).toEqual([{ x: 12.25, y: -7.75 }]);
+    const chunks = splitScrollMotion(-4200.5, 2100.25);
+    expect(chunks.length).toBeGreaterThan(1);
+    const sumX = chunks.reduce((total, chunk) => total + chunk.x, 0);
+    const sumY = chunks.reduce((total, chunk) => total + chunk.y, 0);
+    expect(sumX).toBeCloseTo(-4200.5, 9);
+    expect(sumY).toBeCloseTo(2100.25, 9);
+    for (const chunk of chunks) {
+      expect(Math.abs(chunk.x)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS + 1e-6);
+      expect(Math.abs(chunk.y)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS + 1e-6);
+    }
+  });
+
   it('maps wheel offset deltas to smooth scroll pixels and decays momentum', () => {
     expect(scrollPixelsForWheelDelta(0)).toBe(0);
     expect(scrollPixelsForWheelDelta(20)).toBeCloseTo(-27, 5);
     expect(scrollPixelsForWheelDelta(-20)).toBeCloseTo(27, 5);
     expect(scrollPixelsForWheelDelta(Number.NaN)).toBe(0);
+    expect(scrollPixelsForWheelDelta(20, 900)).toBeLessThan(-27);
     expect(momentumFriction(0)).toBeCloseTo(WHEEL_FRICTION_SLOW, 5);
     expect(momentumFriction(1800)).toBeCloseTo(WHEEL_FRICTION_FAST, 5);
     expect(momentumFriction(5000)).toBeCloseTo(WHEEL_FRICTION_FAST, 5);
@@ -141,6 +241,8 @@ describe('control input math', () => {
     expect(scrollPixelsForPanDelta(0, -20)).toEqual({ x: 0, y: 27 });
     expect(scrollPixelsForPanDelta(12, -7)).toEqual({ x: -12 * 1.35, y: 7 * 1.35 });
     expect(scrollPixelsForPanDelta(Number.NaN, 5)).toEqual({ x: 0, y: -5 * 1.35 });
+    const fast = scrollPixelsForPanDelta(20, 0, 900);
+    expect(fast.x).toBeLessThan(-27);
   });
 
   it('classifies two-finger gestures without letting pinch and pan fight', () => {

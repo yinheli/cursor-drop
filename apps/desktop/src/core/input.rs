@@ -31,11 +31,11 @@ pub(crate) fn trackpad_scroll_scale(setting: f64) -> f64 {
     let slope = (TRACKPAD_SCROLL_SCALE_MAX - 1.0) / (1.0 - TRACKPAD_SCROLL_DEFAULT);
     1.0 + slope * (s - TRACKPAD_SCROLL_DEFAULT)
 }
-pub(crate) const MOMENTUM_FRICTION_SLOW: f64 = 4.2;
-pub(crate) const MOMENTUM_FRICTION_FAST: f64 = 1.8;
+pub(crate) const MOMENTUM_FRICTION_SLOW: f64 = 3.6;
+pub(crate) const MOMENTUM_FRICTION_FAST: f64 = 1.6;
 pub(crate) const MOMENTUM_FRICTION_SPEED: f64 = 1800.0;
 pub(crate) const MOMENTUM_MIN_VELOCITY: f64 = 70.0;
-pub(crate) const MOMENTUM_STOP_VELOCITY: f64 = 44.0;
+pub(crate) const MOMENTUM_STOP_VELOCITY: f64 = 36.0;
 pub(crate) const MOMENTUM_MAX_VELOCITY: f64 = 5000.0;
 const MAX_TOKEN_BYTES: usize = 512;
 pub(crate) const MAX_PING_ID: i64 = 1_000_000;
@@ -108,23 +108,31 @@ pub(crate) struct ScrollDelta {
     pub(crate) y: i32,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct ScrollMotion {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ClientInput {
     Auth(String),
     Ping {
         id: i64,
     },
     Move {
-        dx: i32,
-        dy: i32,
+        dx: f64,
+        dy: f64,
+        t: Option<f64>,
     },
     ScrollSteps {
         steps: i32,
     },
     ScrollPixels {
-        pixels: ScrollDelta,
+        pixels: ScrollMotion,
         phase: Option<ScrollPhase>,
         momentum: Option<ScrollDelta>,
+        t: Option<f64>,
     },
     ScrollStop,
     Zoom {
@@ -255,23 +263,17 @@ fn parse_ping(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
 fn parse_move(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
     reject_unknown_fields(
         map,
-        &["type", "dx", "dy"],
-        "unknown field; only type, dx and dy are accepted",
+        &["type", "dx", "dy", "t"],
+        "unknown field; only type, dx, dy and t are accepted",
     )?;
-    let dx = integer_field(map, "dx", "dx must be an integer")?;
-    let dy = integer_field(map, "dy", "dy must be an integer")?;
-    if !(-MAX_MOVE_DELTA..=MAX_MOVE_DELTA).contains(&dx)
-        || !(-MAX_MOVE_DELTA..=MAX_MOVE_DELTA).contains(&dy)
-    {
+    let dx = number_field(map, "dx", "dx must be a number")?;
+    let dy = number_field(map, "dy", "dy must be a number")?;
+    let max_delta = MAX_MOVE_DELTA as f64;
+    if !dx.is_finite() || !dy.is_finite() || dx.abs() > max_delta || dy.abs() > max_delta {
         return Err("dx and dy must be between -512 and 512");
     }
-    if dx == 0 && dy == 0 {
-        return Err("dx and dy must not both be zero");
-    }
-    Ok(ClientInput::Move {
-        dx: dx as i32,
-        dy: dy as i32,
-    })
+    let t = optional_timestamp_field(map)?;
+    Ok(ClientInput::Move { dx, dy, t })
 }
 
 fn parse_scroll(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
@@ -285,8 +287,9 @@ fn parse_scroll(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
             "phase",
             "momentum",
             "momentumX",
+            "t",
         ],
-        "unknown field; only type, steps, pixels, pixelsX, phase, momentum and momentumX are accepted",
+        "unknown field; only type, steps, pixels, pixelsX, phase, momentum, momentumX and t are accepted",
     )?;
     let has_steps = map.contains_key("steps");
     let has_pixels = map.contains_key("pixels") || map.contains_key("pixelsX");
@@ -315,15 +318,18 @@ fn parse_scroll(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
         }
         Some(_) => return Err("phase must be a string"),
     };
-    let pixels_y = optional_integer_field(map, "pixels", "pixels must be an integer")?;
-    let pixels_x = optional_integer_field(map, "pixelsX", "pixelsX must be an integer")?;
+    let pixels_y = optional_number_field(map, "pixels", "pixels must be a number")?;
+    let pixels_x = optional_number_field(map, "pixelsX", "pixelsX must be a number")?;
+    let max_pixels = MAX_SCROLL_PIXELS as f64;
     for value in [pixels_y, pixels_x] {
-        if !(-MAX_SCROLL_PIXELS..=MAX_SCROLL_PIXELS).contains(&value) {
+        if !value.is_finite() || value.abs() > max_pixels {
             return Err("pixels and pixelsX must be between -2048 and 2048");
         }
     }
-    if pixels_y == 0 && pixels_x == 0 && !phase.is_some_and(ScrollPhase::is_end) {
-        return Err("pixels may be zero only for drag_end or momentum_end");
+    let zero_allowed =
+        phase.is_some_and(|phase| phase.is_end() || matches!(phase, ScrollPhase::DragChange));
+    if pixels_y == 0.0 && pixels_x == 0.0 && !zero_allowed {
+        return Err("pixels may be zero only for drag_change, drag_end or momentum_end");
     }
     let has_momentum = map.contains_key("momentum") || map.contains_key("momentumX");
     let momentum = if has_momentum {
@@ -344,13 +350,15 @@ fn parse_scroll(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
     } else {
         None
     };
+    let t = optional_timestamp_field(map)?;
     Ok(ClientInput::ScrollPixels {
-        pixels: ScrollDelta {
-            x: pixels_x as i32,
-            y: pixels_y as i32,
+        pixels: ScrollMotion {
+            x: pixels_x,
+            y: pixels_y,
         },
         phase,
         momentum,
+        t,
     })
 }
 
@@ -489,6 +497,47 @@ fn optional_integer_field(
     }
 }
 
+fn number_field(
+    map: &Map<String, Value>,
+    key: &'static str,
+    error: &'static str,
+) -> Result<f64, &'static str> {
+    let Some(value) = map.get(key) else {
+        return Err(error);
+    };
+    value
+        .as_f64()
+        .filter(|number| number.is_finite())
+        .ok_or(error)
+}
+
+fn optional_number_field(
+    map: &Map<String, Value>,
+    key: &'static str,
+    error: &'static str,
+) -> Result<f64, &'static str> {
+    let Some(value) = map.get(key) else {
+        return Ok(0.0);
+    };
+    value
+        .as_f64()
+        .filter(|number| number.is_finite())
+        .ok_or(error)
+}
+
+fn optional_timestamp_field(map: &Map<String, Value>) -> Result<Option<f64>, &'static str> {
+    let Some(value) = map.get("t") else {
+        return Ok(None);
+    };
+    let Some(timestamp) = value.as_f64().filter(|number| number.is_finite()) else {
+        return Err("t must be a finite number");
+    };
+    if !(0.0..=1_000_000_000.0).contains(&timestamp) {
+        return Err("t must be between 0 and 1000000000");
+    }
+    Ok(Some(timestamp))
+}
+
 pub(crate) fn ready_json() -> String {
     json!({
         "type": "ready",
@@ -558,18 +607,36 @@ fn with_enigo(
     }
 }
 
-pub(crate) fn simulate_mouse_move(dx: i32, dy: i32) -> Result<(), ActionFailure> {
+pub(crate) fn simulate_mouse_move(dx: f64, dy: f64) -> Result<(), ActionFailure> {
     #[cfg(target_os = "macos")]
-    if let Some(result) = mac_edge::handle_move(dx, dy) {
-        return result;
+    {
+        if let Some(result) = mac_edge::handle_move(dx, dy) {
+            return result;
+        }
+        mac_edge::post_move(dx, dy)
     }
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(target_os = "windows")]
     {
         use enigo::{Coordinate, Mouse};
+        use std::sync::Mutex;
 
+        static REMAINDERS: Mutex<[f64; 2]> = Mutex::new([0.0, 0.0]);
+        let (ix, iy) = {
+            let mut remainders = REMAINDERS.lock().unwrap_or_else(|error| error.into_inner());
+            remainders[0] += dx;
+            remainders[1] += dy;
+            let ix = remainders[0].trunc() as i32;
+            let iy = remainders[1].trunc() as i32;
+            remainders[0] -= f64::from(ix);
+            remainders[1] -= f64::from(iy);
+            (ix, iy)
+        };
+        if ix == 0 && iy == 0 {
+            return Ok(());
+        }
         with_enigo("mouse move", |enigo| {
-            enigo.move_mouse(dx, dy, Coordinate::Rel)
+            enigo.move_mouse(ix, iy, Coordinate::Rel)
         })
     }
 
@@ -794,9 +861,14 @@ fn system_scroll_scale() -> f64 {
     f64::from_bits(SCALE_BITS.load(Ordering::Relaxed))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", test))]
 fn scale_scroll_pixels(pixels: i32, scale: f64, remainder: &mut f64, is_end: bool) -> i32 {
-    let scaled = f64::from(pixels) * scale + *remainder;
+    scale_scroll_pixels_f64(f64::from(pixels), scale, remainder, is_end)
+}
+
+#[cfg(target_os = "macos")]
+fn scale_scroll_pixels_f64(pixels: f64, scale: f64, remainder: &mut f64, is_end: bool) -> i32 {
+    let scaled = pixels * scale + *remainder;
     let out = scaled.trunc() as i32;
     *remainder = scaled - f64::from(out);
     if is_end {
@@ -806,7 +878,10 @@ fn scale_scroll_pixels(pixels: i32, scale: f64, remainder: &mut f64, is_end: boo
 }
 
 #[cfg(target_os = "macos")]
-fn apply_system_scroll_scale(delta: ScrollDelta, phase: Option<ScrollPhase>) -> ScrollDelta {
+fn apply_system_scroll_scale_motion(
+    delta: ScrollMotion,
+    phase: Option<ScrollPhase>,
+) -> ScrollDelta {
     use std::sync::Mutex;
 
     static REMAINDERS: Mutex<[f64; 2]> = Mutex::new([0.0, 0.0]);
@@ -814,9 +889,20 @@ fn apply_system_scroll_scale(delta: ScrollDelta, phase: Option<ScrollPhase>) -> 
     let mut remainders = REMAINDERS.lock().unwrap_or_else(|error| error.into_inner());
     let is_end = matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd));
     ScrollDelta {
-        x: scale_scroll_pixels(delta.x, scale, &mut remainders[0], is_end),
-        y: scale_scroll_pixels(delta.y, scale, &mut remainders[1], is_end),
+        x: scale_scroll_pixels_f64(delta.x, scale, &mut remainders[0], is_end),
+        y: scale_scroll_pixels_f64(delta.y, scale, &mut remainders[1], is_end),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn apply_system_scroll_scale(delta: ScrollDelta, phase: Option<ScrollPhase>) -> ScrollDelta {
+    apply_system_scroll_scale_motion(
+        ScrollMotion {
+            x: f64::from(delta.x),
+            y: f64::from(delta.y),
+        },
+        phase,
+    )
 }
 
 #[cfg(any(target_os = "windows", test))]
@@ -844,6 +930,39 @@ fn accumulate_windows_scroll(
     let y = axis(&mut remainders[1], delta.y);
     if is_end {
         *remainders = [0, 0];
+    }
+    ScrollDelta { x, y }
+}
+
+#[cfg(target_os = "windows")]
+fn windows_scroll_motion_remainders() -> &'static std::sync::Mutex<[f64; 2]> {
+    static REMAINDERS: std::sync::Mutex<[f64; 2]> = std::sync::Mutex::new([0.0, 0.0]);
+    &REMAINDERS
+}
+
+#[cfg(target_os = "windows")]
+fn apply_windows_scroll_motion(delta: ScrollMotion, phase: Option<ScrollPhase>) -> ScrollDelta {
+    const PIXELS_PER_STEP: f64 = 48.0;
+    let is_begin = matches!(
+        phase,
+        Some(ScrollPhase::DragBegin | ScrollPhase::MomentumBegin)
+    );
+    let is_end = matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd));
+    let mut remainders = windows_scroll_motion_remainders()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if is_begin && remainders[0] == 0.0 && remainders[1] == 0.0 {
+        *remainders = [delta.x, delta.y];
+    } else {
+        remainders[0] += delta.x;
+        remainders[1] += delta.y;
+    }
+    let x = (remainders[0] / PIXELS_PER_STEP).trunc() as i32;
+    let y = (remainders[1] / PIXELS_PER_STEP).trunc() as i32;
+    remainders[0] -= f64::from(x) * PIXELS_PER_STEP;
+    remainders[1] -= f64::from(y) * PIXELS_PER_STEP;
+    if is_end {
+        *remainders = [0.0, 0.0];
     }
     ScrollDelta { x, y }
 }
@@ -885,7 +1004,47 @@ pub(crate) fn simulate_mouse_scroll_pixels(
         let mut remainders = REMAINDERS.lock().unwrap_or_else(|error| error.into_inner());
         let steps = accumulate_windows_scroll(&mut remainders, delta, phase);
         drop(remainders);
+        if matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd)) {
+            *windows_scroll_motion_remainders()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = [0.0, 0.0];
+        }
         simulate_windows_scroll_steps(steps)
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        let _ = (delta, phase);
+        Err(ActionFailure::new(ActionError::MouseFailed))
+    }
+}
+
+pub(crate) fn simulate_mouse_scroll_motion(
+    delta: ScrollMotion,
+    phase: Option<ScrollPhase>,
+) -> Result<bool, ActionFailure> {
+    #[cfg(target_os = "macos")]
+    {
+        let scaled = apply_system_scroll_scale_motion(delta, phase);
+        let is_end = matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd));
+        if scaled.x == 0 && scaled.y == 0 && !is_end {
+            return Ok(false);
+        }
+        mac_scroll::post(scaled, phase).map_err(|()| {
+            tracing::warn!("failed to create native scroll event");
+            ActionFailure::new(ActionError::MouseFailed)
+        })?;
+        Ok(true)
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let steps = apply_windows_scroll_motion(delta, phase);
+        if steps.x != 0 || steps.y != 0 {
+            simulate_windows_scroll_steps(steps)?;
+        }
+        let is_end = matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd));
+        Ok(steps.x != 0 || steps.y != 0 || is_end)
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -989,7 +1148,10 @@ mod mac_edge {
 
     const HID_EVENT_TAP: u32 = 0;
     const MOUSE_MOVED_EVENT: u32 = 5;
+    const LEFT_MOUSE_DRAGGED_EVENT: u32 = 6;
+    const RIGHT_MOUSE_DRAGGED_EVENT: u32 = 7;
     const LEFT_MOUSE_BUTTON: u32 = 0;
+    const RIGHT_MOUSE_BUTTON: u32 = 1;
     const MOUSE_EVENT_DELTA_X_FIELD: u32 = 4;
     const MOUSE_EVENT_DELTA_Y_FIELD: u32 = 5;
     const EVENT_FLAG_NON_COALESCED: u64 = 0x100;
@@ -1198,14 +1360,18 @@ mod mac_edge {
         })
     }
 
-    fn mouse_button_down() -> bool {
+    fn mouse_button_bits() -> usize {
         use objc2_app_kit::NSEvent;
 
-        NSEvent::pressedMouseButtons() != 0
+        NSEvent::pressedMouseButtons()
     }
 
-    pub(super) fn plan_move(current: Point, dx: i32, dy: i32, screens: &[ScreenRect]) -> MovePlan {
-        if dy <= 0 || screens.is_empty() {
+    fn mouse_button_down() -> bool {
+        mouse_button_bits() != 0
+    }
+
+    pub(super) fn plan_move(current: Point, dx: f64, dy: f64, screens: &[ScreenRect]) -> MovePlan {
+        if dy <= 0.0 || screens.is_empty() {
             return MovePlan::PassThrough;
         }
         let Some((index, screen)) = screens
@@ -1217,8 +1383,8 @@ mod mac_edge {
             return MovePlan::PassThrough;
         };
 
-        let target_x = current.x + f64::from(dx);
-        let target_y = current.y + f64::from(dy);
+        let target_x = current.x + dx;
+        let target_y = current.y + dy;
         let edge_y = screen.bottom_row();
         if target_y <= edge_y {
             return MovePlan::PassThrough;
@@ -1250,8 +1416,8 @@ mod mac_edge {
         MovePlan::BottomPush(EdgePush {
             x: target_x,
             y: edge_y,
-            dx,
-            dy,
+            dx: dx.round() as i32,
+            dy: dy.round() as i32,
         })
     }
 
@@ -1280,8 +1446,8 @@ mod mac_edge {
         Ok(())
     }
 
-    pub(super) fn handle_move(dx: i32, dy: i32) -> Option<Result<(), ActionFailure>> {
-        if dy <= 0 || mouse_button_down() {
+    pub(super) fn handle_move(dx: f64, dy: f64) -> Option<Result<(), ActionFailure>> {
+        if dy <= 0.0 || mouse_button_down() {
             return None;
         }
         let current = current_cursor()?;
@@ -1293,6 +1459,50 @@ mod mac_edge {
             MovePlan::PassThrough => None,
             MovePlan::BottomPush(plan) => Some(post_edge_push(plan)),
         }
+    }
+
+    pub(super) fn post_move(dx: f64, dy: f64) -> Result<(), ActionFailure> {
+        let current =
+            current_cursor().ok_or_else(|| ActionFailure::new(ActionError::MouseFailed))?;
+        let pressed = mouse_button_bits();
+        let (event_type, button) = if pressed & 1 != 0 {
+            (LEFT_MOUSE_DRAGGED_EVENT, LEFT_MOUSE_BUTTON)
+        } else if pressed & 2 != 0 {
+            (RIGHT_MOUSE_DRAGGED_EVENT, RIGHT_MOUSE_BUTTON)
+        } else {
+            (MOUSE_MOVED_EVENT, LEFT_MOUSE_BUTTON)
+        };
+        static DELTA_REMAINDERS: Mutex<[f64; 2]> = Mutex::new([0.0, 0.0]);
+        let (delta_x, delta_y) = {
+            let mut remainders = DELTA_REMAINDERS
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            remainders[0] += dx;
+            remainders[1] += dy;
+            let delta_x = remainders[0].trunc() as i64;
+            let delta_y = remainders[1].trunc() as i64;
+            remainders[0] -= delta_x as f64;
+            remainders[1] -= delta_y as f64;
+            (delta_x, delta_y)
+        };
+        let dest = CGPoint {
+            x: current.x + dx,
+            y: current.y + dy,
+        };
+        let event = unsafe {
+            CGEventCreateMouseEvent(super::mac_scroll::event_source(), event_type, dest, button)
+        };
+        if event.is_null() {
+            return Err(ActionFailure::new(ActionError::MouseFailed));
+        }
+        unsafe {
+            CGEventSetIntegerValueField(event, MOUSE_EVENT_DELTA_X_FIELD, delta_x);
+            CGEventSetIntegerValueField(event, MOUSE_EVENT_DELTA_Y_FIELD, delta_y);
+            CGEventSetFlags(event, EVENT_FLAG_NON_COALESCED);
+            CGEventPost(HID_EVENT_TAP, event);
+            CFRelease(event);
+        }
+        Ok(())
     }
 }
 
@@ -1415,7 +1625,27 @@ mod tests {
         );
         assert_eq!(
             parse_client_message(r#"{"type":"move","dx":-12,"dy":34}"#),
-            Ok(ClientInput::Move { dx: -12, dy: 34 })
+            Ok(ClientInput::Move {
+                dx: -12.0,
+                dy: 34.0,
+                t: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"move","dx":1.5,"dy":-2.25}"#),
+            Ok(ClientInput::Move {
+                dx: 1.5,
+                dy: -2.25,
+                t: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"move","dx":0,"dy":0,"t":123.5}"#),
+            Ok(ClientInput::Move {
+                dx: 0.0,
+                dy: 0.0,
+                t: Some(123.5)
+            })
         );
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","steps":-3}"#),
@@ -1424,25 +1654,46 @@ mod tests {
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":-120}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: -120 },
+                pixels: ScrollMotion { x: 0.0, y: -120.0 },
                 phase: None,
-                momentum: None
+                momentum: None,
+                t: None
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixels":0,"phase":"drag_change","t":42.5}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: ScrollMotion { x: 0.0, y: 0.0 },
+                phase: Some(ScrollPhase::DragChange),
+                momentum: None,
+                t: Some(42.5)
+            })
+        );
+        assert_eq!(
+            parse_client_message(r#"{"type":"scroll","pixels":-12.5,"pixelsX":3.25}"#),
+            Ok(ClientInput::ScrollPixels {
+                pixels: ScrollMotion { x: 3.25, y: -12.5 },
+                phase: None,
+                momentum: None,
+                t: None
             })
         );
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixelsX":96,"pixels":-30}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 96, y: -30 },
+                pixels: ScrollMotion { x: 96.0, y: -30.0 },
                 phase: None,
-                momentum: None
+                momentum: None,
+                t: None
             })
         );
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixelsX":96}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 96, y: 0 },
+                pixels: ScrollMotion { x: 96.0, y: 0.0 },
                 phase: None,
-                momentum: None
+                momentum: None,
+                t: None
             })
         );
         assert_eq!(
@@ -1450,9 +1701,10 @@ mod tests {
                 r#"{"type":"scroll","pixels":-18,"pixelsX":24,"phase":"drag_change"}"#
             ),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 24, y: -18 },
+                pixels: ScrollMotion { x: 24.0, y: -18.0 },
                 phase: Some(ScrollPhase::DragChange),
-                momentum: None
+                momentum: None,
+                t: None
             })
         );
         assert_eq!(
@@ -1460,9 +1712,10 @@ mod tests {
                 r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":-1200,"momentumX":640}"#
             ),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: 0 },
+                pixels: ScrollMotion { x: 0.0, y: 0.0 },
                 phase: Some(ScrollPhase::DragEnd),
-                momentum: Some(ScrollDelta { x: 640, y: -1200 })
+                momentum: Some(ScrollDelta { x: 640, y: -1200 }),
+                t: None
             })
         );
         assert_eq!(
@@ -1470,41 +1723,46 @@ mod tests {
                 r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentumX":-640}"#
             ),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: 0 },
+                pixels: ScrollMotion { x: 0.0, y: 0.0 },
                 phase: Some(ScrollPhase::DragEnd),
-                momentum: Some(ScrollDelta { x: -640, y: 0 })
+                momentum: Some(ScrollDelta { x: -640, y: 0 }),
+                t: None
             })
         );
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":-24,"phase":"drag_begin"}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: -24 },
+                pixels: ScrollMotion { x: 0.0, y: -24.0 },
                 phase: Some(ScrollPhase::DragBegin),
-                momentum: None
+                momentum: None,
+                t: None
             })
         );
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":0,"phase":"drag_end"}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: 0 },
+                pixels: ScrollMotion { x: 0.0, y: 0.0 },
                 phase: Some(ScrollPhase::DragEnd),
-                momentum: None
+                momentum: None,
+                t: None
             })
         );
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":12,"phase":"momentum_change"}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: 12 },
+                pixels: ScrollMotion { x: 0.0, y: 12.0 },
                 phase: Some(ScrollPhase::MomentumChange),
-                momentum: None
+                momentum: None,
+                t: None
             })
         );
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":0,"phase":"momentum_end"}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: 0 },
+                pixels: ScrollMotion { x: 0.0, y: 0.0 },
                 phase: Some(ScrollPhase::MomentumEnd),
-                momentum: None
+                momentum: None,
+                t: None
             })
         );
         assert_eq!(
@@ -1537,9 +1795,10 @@ mod tests {
                 r#"{"type":"scroll","pixels":0,"phase":"drag_end","momentum":-1200}"#
             ),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: 0 },
+                pixels: ScrollMotion { x: 0.0, y: 0.0 },
                 phase: Some(ScrollPhase::DragEnd),
-                momentum: Some(ScrollDelta { x: 0, y: -1200 })
+                momentum: Some(ScrollDelta { x: 0, y: -1200 }),
+                t: None
             })
         );
         assert_eq!(
@@ -1610,7 +1869,11 @@ mod tests {
         );
         assert_eq!(
             parse_client_message(r#"{"type":"move","dx":512,"dy":-512}"#),
-            Ok(ClientInput::Move { dx: 512, dy: -512 })
+            Ok(ClientInput::Move {
+                dx: 512.0,
+                dy: -512.0,
+                t: None
+            })
         );
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","steps":20}"#),
@@ -1619,9 +1882,10 @@ mod tests {
         assert_eq!(
             parse_client_message(r#"{"type":"scroll","pixels":2048}"#),
             Ok(ClientInput::ScrollPixels {
-                pixels: ScrollDelta { x: 0, y: 2048 },
+                pixels: ScrollMotion { x: 0.0, y: 2048.0 },
                 phase: None,
-                momentum: None
+                momentum: None,
+                t: None
             })
         );
     }
@@ -1691,7 +1955,7 @@ mod tests {
     fn macos_edge_push_clamps_to_outer_bottom_row() {
         let screens = [screen(0.0, 0.0, 1440.0, 900.0)];
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 895.0), 12, 10, &screens),
+            mac_edge::plan_move(cursor(700.0, 895.0), 12.0, 10.0, &screens),
             mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
                 x: 712.0,
                 y: 899.0,
@@ -1700,7 +1964,7 @@ mod tests {
             })
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 899.0), 0, 3, &screens),
+            mac_edge::plan_move(cursor(700.0, 899.0), 0.0, 3.0, &screens),
             mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
                 x: 700.0,
                 y: 899.0,
@@ -1709,7 +1973,7 @@ mod tests {
             })
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 892.0), 0, 7, &screens),
+            mac_edge::plan_move(cursor(700.0, 892.0), 0.0, 7.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
     }
@@ -1719,19 +1983,19 @@ mod tests {
     fn macos_edge_push_ignores_non_edge_and_side_exits() {
         let screens = [screen(0.0, 0.0, 1440.0, 900.0)];
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 899.0), 0, -1, &screens),
+            mac_edge::plan_move(cursor(700.0, 899.0), 0.0, -1.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 500.0), 0, 10, &screens),
+            mac_edge::plan_move(cursor(700.0, 500.0), 0.0, 10.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(1435.0, 895.0), 10, 10, &screens),
+            mac_edge::plan_move(cursor(1435.0, 895.0), 10.0, 10.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 899.0), 0, 10, &[]),
+            mac_edge::plan_move(cursor(700.0, 899.0), 0.0, 10.0, &[]),
             mac_edge::MovePlan::PassThrough
         );
     }
@@ -1744,19 +2008,19 @@ mod tests {
             screen(0.0, 900.0, 1440.0, 1800.0),
         ];
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 895.0), 0, 10, &screens),
+            mac_edge::plan_move(cursor(700.0, 895.0), 0.0, 10.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 899.0), 0, 5, &screens),
+            mac_edge::plan_move(cursor(700.0, 899.0), 0.0, 5.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 900.0), 0, 1, &screens),
+            mac_edge::plan_move(cursor(700.0, 900.0), 0.0, 1.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 1795.0), 0, 10, &screens),
+            mac_edge::plan_move(cursor(700.0, 1795.0), 0.0, 10.0, &screens),
             mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
                 x: 700.0,
                 y: 1799.0,
@@ -1774,7 +2038,7 @@ mod tests {
             screen(700.0, 900.0, 1200.0, 1500.0),
         ];
         assert_eq!(
-            mac_edge::plan_move(cursor(300.0, 895.0), 0, 10, &screens),
+            mac_edge::plan_move(cursor(300.0, 895.0), 0.0, 10.0, &screens),
             mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
                 x: 300.0,
                 y: 899.0,
@@ -1783,11 +2047,11 @@ mod tests {
             })
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(900.0, 895.0), 0, 10, &screens),
+            mac_edge::plan_move(cursor(900.0, 895.0), 0.0, 10.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
         assert_eq!(
-            mac_edge::plan_move(cursor(650.0, 895.0), 60, 10, &screens),
+            mac_edge::plan_move(cursor(650.0, 895.0), 60.0, 10.0, &screens),
             mac_edge::MovePlan::PassThrough
         );
     }
@@ -1800,7 +2064,7 @@ mod tests {
             screen(0.0, 0.0, 1440.0, 900.0),
         ];
         assert_eq!(
-            mac_edge::plan_move(cursor(700.0, 895.0), 0, 10, &screens),
+            mac_edge::plan_move(cursor(700.0, 895.0), 0.0, 10.0, &screens),
             mac_edge::MovePlan::BottomPush(mac_edge::EdgePush {
                 x: 700.0,
                 y: 899.0,
@@ -1818,6 +2082,25 @@ mod tests {
         assert!((trackpad_scroll_scale(0.0) - 0.5).abs() < 1e-9);
         assert!((trackpad_scroll_scale(9.0) - 2.1).abs() < 1e-9);
         assert!((trackpad_scroll_scale(f64::NAN) - 1.0).abs() < 1e-9);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn fractional_motion_scales_without_quantizing_each_packet() {
+        let scale = 2.1_f64;
+        let mut remainder = 0.0_f64;
+        let mut total = 0_i32;
+        for _ in 0..10 {
+            total += scale_scroll_pixels_f64(0.25, scale, &mut remainder, false);
+        }
+        assert_eq!(total, 5);
+        assert!(remainder.abs() < 1.0);
+        let mut end_remainder = 0.6;
+        assert_eq!(
+            scale_scroll_pixels_f64(0.1, scale, &mut end_remainder, true),
+            0
+        );
+        assert_eq!(end_remainder, 0.0);
     }
 
     #[cfg(target_os = "macos")]
@@ -1991,8 +2274,8 @@ mod tests {
             r#"{"type":"auth","token":7}"#,
             r#"{"type":"auth","token":"dt_abc","extra":1}"#,
             r#"{"type":"move","dx":1}"#,
-            r#"{"type":"move","dx":0,"dy":0}"#,
-            r#"{"type":"move","dx":1.5,"dy":2}"#,
+            r#"{"type":"move","dx":0,"dy":0,"t":-1}"#,
+            r#"{"type":"move","dx":1,"dy":0,"t":"now"}"#,
             r#"{"type":"move","dx":"1","dy":2}"#,
             r#"{"type":"move","dx":513,"dy":0}"#,
             r#"{"type":"move","dx":0,"dy":-513}"#,
@@ -2013,7 +2296,7 @@ mod tests {
             r#"{"type":"scroll","pixels":2049}"#,
             r#"{"type":"scroll","pixels":-2049}"#,
             r#"{"type":"scroll","pixels":-9223372036854775808}"#,
-            r#"{"type":"scroll","pixels":12.5}"#,
+            r#"{"type":"scroll","pixels":2048.5}"#,
             r#"{"type":"scroll","pixels":"12"}"#,
             r#"{"type":"scroll","pixels":10,"extra":1}"#,
             r#"{"type":"scroll","pixels":0}"#,

@@ -1,4 +1,4 @@
-import { splitMoveDelta, splitScrollSteps, splitScrollVector, zoomFramesForDelta } from './controlInput';
+import { splitMoveMotion, splitScrollMotion, splitScrollSteps, zoomFramesForDelta } from './controlInput';
 import type {
   InputChannel,
   InputChannelState,
@@ -87,9 +87,14 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
   }
 
   function sendMoveNow(dx: number, dy: number): void {
-    const chunks = splitMoveDelta(dx, dy);
+    const t = performance.now();
+    if (dx === 0 && dy === 0) {
+      sendJson({ type: 'move', dx: 0, dy: 0, t });
+      return;
+    }
+    const chunks = splitMoveMotion(dx, dy);
     for (const chunk of chunks) {
-      if (!sendJson({ type: 'move', dx: chunk.dx, dy: chunk.dy })) break;
+      if (!sendJson({ type: 'move', dx: chunk.dx, dy: chunk.dy, t })) break;
     }
   }
 
@@ -111,6 +116,7 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
     if (x !== 0) payload.pixelsX = x;
     if (phase) {
       payload.phase = phase;
+      payload.t = performance.now();
       if (phase === 'drag_end') {
         if (momentumY !== undefined) payload.momentum = Math.trunc(momentumY);
         if (momentumX !== undefined) payload.momentumX = Math.trunc(momentumX);
@@ -129,10 +135,10 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
     if (phase) {
       const isEnd = phase === 'drag_end' || phase === 'momentum_end';
       if (x === 0 && y === 0) {
-        if (!isEnd) return false;
+        if (!isEnd && phase !== 'drag_change') return false;
         return sendScrollVectorFrame(0, 0, phase, momentumX, momentumY);
       }
-      const chunks = splitScrollVector(x, y);
+      const chunks = splitScrollMotion(x, y);
       let sent = false;
       for (let i = 0; i < chunks.length; i++) {
         let chunkPhase = phase;
@@ -155,7 +161,7 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
       }
       return sent;
     }
-    const chunks = splitScrollVector(x, y);
+    const chunks = splitScrollMotion(x, y);
     let sent = false;
     for (const chunk of chunks) {
       if (!sendScrollVectorFrame(chunk.x, chunk.y, undefined, undefined, undefined)) break;
@@ -171,7 +177,7 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
   ): boolean {
     const isEnd = phase === 'drag_end' || phase === 'momentum_end';
     if (pixels === 0) {
-      if (!isEnd) return false;
+      if (!isEnd && phase !== 'drag_change') return false;
       return sendScrollVectorNow(0, 0, phase, undefined, momentum);
     }
     return sendScrollVectorNow(0, pixels, phase, undefined, momentum);
@@ -372,7 +378,6 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
     getState: () => channelState,
     sendMove(dx, dy) {
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
-      if (dx === 0 && dy === 0) return;
       if (socketReady()) sendMoveNow(dx, dy);
     },
     sendScroll(steps) {
@@ -383,13 +388,13 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
     },
     sendScrollPixels(pixels, phase, momentum) {
       if (!Number.isFinite(pixels)) return false;
-      const value = Math.trunc(pixels);
+      const value = pixels;
       const momentumValue =
         typeof momentum === 'number' && Number.isFinite(momentum)
           ? Math.trunc(momentum)
           : undefined;
       if (value === 0) {
-        if (phase === 'drag_end' || phase === 'momentum_end') {
+        if (phase === 'drag_end' || phase === 'momentum_end' || phase === 'drag_change') {
           return socketReady() ? sendScrollPixelsNow(0, phase, momentumValue) : false;
         }
         return false;
@@ -399,8 +404,8 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
     },
     sendScrollPixels2D(x, y, phase, momentumX, momentumY) {
       if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-      const valueX = Math.trunc(x);
-      const valueY = Math.trunc(y);
+      const valueX = x;
+      const valueY = y;
       const momentumXValue =
         typeof momentumX === 'number' && Number.isFinite(momentumX)
           ? Math.trunc(momentumX)
@@ -411,7 +416,7 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
           : undefined;
       const isEnd = phase === 'drag_end' || phase === 'momentum_end';
       if (valueX === 0 && valueY === 0) {
-        if (!isEnd) return false;
+        if (!isEnd && phase !== 'drag_change') return false;
         return socketReady()
           ? sendScrollVectorNow(0, 0, phase, momentumXValue, momentumYValue)
           : false;

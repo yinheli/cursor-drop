@@ -206,7 +206,26 @@ describe('input channel connection', () => {
     expect(states.at(-1)?.status).toBe('ready');
 
     channel.sendMove(2, 3);
-    expect(socket.lastJson()).toEqual({ type: 'move', dx: 2, dy: 3 });
+    expect(socket.lastJson()).toEqual({
+      type: 'move',
+      dx: 2,
+      dy: 3,
+      t: expect.any(Number),
+    });
+    channel.sendMove(-0.375, 0.625);
+    expect(socket.lastJson()).toEqual({
+      type: 'move',
+      dx: -0.375,
+      dy: 0.625,
+      t: expect.any(Number),
+    });
+    channel.sendMove(0, 0);
+    expect(socket.lastJson()).toEqual({
+      type: 'move',
+      dx: 0,
+      dy: 0,
+      t: expect.any(Number),
+    });
     channel.sendScroll(-2);
     expect(socket.lastJson()).toEqual({ type: 'scroll', steps: -2 });
     channel.sendScrollPixels2D(6, -7, 'drag_end', 8, 9);
@@ -217,6 +236,29 @@ describe('input channel connection', () => {
       phase: 'drag_end',
       momentum: 9,
       momentumX: 8,
+      t: expect.any(Number),
+    });
+    expect(channel.sendScrollPixels(-0.375, 'drag_change')).toBe(true);
+    expect(socket.lastJson()).toEqual({
+      type: 'scroll',
+      pixels: -0.375,
+      phase: 'drag_change',
+      t: expect.any(Number),
+    });
+    expect(channel.sendScrollPixels(0, 'drag_change')).toBe(true);
+    expect(socket.lastJson()).toEqual({
+      type: 'scroll',
+      pixels: 0,
+      phase: 'drag_change',
+      t: expect.any(Number),
+    });
+    expect(channel.sendScrollPixels2D(1.25, -0.5, 'drag_change')).toBe(true);
+    expect(socket.lastJson()).toEqual({
+      type: 'scroll',
+      pixels: -0.5,
+      pixelsX: 1.25,
+      phase: 'drag_change',
+      t: expect.any(Number),
     });
     expect(channel.sendDrag('begin')).toBe(true);
     expect(socket.lastJson()).toEqual({ type: 'drag', phase: 'begin' });

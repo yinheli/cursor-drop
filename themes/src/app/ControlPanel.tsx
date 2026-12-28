@@ -2,13 +2,17 @@ import { memo, useEffect, useRef, useState } from 'react';
 
 import type { InputChannel, InputChannelState, SelectionAction } from '../core/client';
 import {
+  acceleratedFlingVelocity,
+  acceleratedScrollVelocity,
   clamp,
   createTwoFingerGestureClassifier,
   decayVelocity,
   flingVelocity,
   panPhaseForEpoch,
-  scalePointerDelta,
-  scaleSelectionDelta,
+  pointerFollowAlpha,
+  pointerGainForSpeed,
+  scrollFollowAlpha,
+  selectionGainForSpeed,
   scrollPixelsForPanDelta,
   scrollPixelsForWheelDelta,
   swipeDirectionForDelta,
@@ -97,6 +101,7 @@ interface PadGesture {
   swipeStartX: number;
   swipeStartY: number;
   swipeFired: boolean;
+  moveSamples: Array<{ t: number; x: number; y: number }>;
   tapPoints: Array<{ x: number; y: number }>;
 }
 
@@ -133,6 +138,54 @@ function threePointerCentroid(pointers: Map<number, PadPointer>): { x: number; y
     y += pointer.lastY;
   }
   return { x: x / 3, y: y / 3 };
+}
+
+function vectorPathSpeed(
+  samples: Array<{ t: number; x: number; y: number }>,
+  now: number,
+): number {
+  if (samples.length < 2) return 0;
+  const newest = samples[samples.length - 1];
+  const oldest = samples[0];
+  const span = newest.t - oldest.t;
+  if (span <= 0 || now - newest.t > 120) return 0;
+  let path = 0;
+  for (let index = 1; index < samples.length; index++) {
+    const previous = samples[index - 1];
+    const current = samples[index];
+    path += Math.hypot(current.x - previous.x, current.y - previous.y);
+  }
+  return path / (span / 1000);
+}
+
+function wheelSampleSpeed(
+  samples: Array<{ t: number; offset: number }>,
+  now: number,
+): number {
+  if (samples.length < 2) return 0;
+  const newest = samples[samples.length - 1];
+  const oldest = samples[0];
+  const span = newest.t - oldest.t;
+  if (span <= 0 || now - newest.t > 120) return 0;
+  let path = 0;
+  for (let index = 1; index < samples.length; index++) {
+    path += Math.abs(samples[index].offset - samples[index - 1].offset);
+  }
+  return path / (span / 1000);
+}
+
+function panSampleSpeed(
+  samples: Array<{ t: number; x: number; y: number }>,
+  now: number,
+): number {
+  return vectorPathSpeed(samples, now);
+}
+
+function moveSampleSpeed(
+  samples: Array<{ t: number; x: number; y: number }>,
+  now: number,
+): number {
+  return vectorPathSpeed(samples, now);
 }
 
 export function ControlPanel({ active }: { active: boolean }) {
@@ -237,7 +290,9 @@ export function ControlPanel({ active }: { active: boolean }) {
     let lastScrollOffset = 0;
     let lastScrollDetent = 0;
     let lastSoundDetent = 0;
-    let scrollPixelRemainder = 0;
+    let wheelSmoothOffset = 0;
+    let wheelSmoothRaf = 0;
+    let wheelSmoothLastTime = 0;
     let wheelFlushRaf = 0;
     let lastWheelSend = 0;
     let momentumRaf = 0;
@@ -307,19 +362,20 @@ export function ControlPanel({ active }: { active: boolean }) {
       rebaseWheel();
     };
 
-    const flushWheelScroll = (mode: 'idle' | 'drag' | 'momentum') => {
+    const flushWheelScroll = (mode: 'idle' | 'drag' | 'momentum', offset = wheelOffset) => {
       if (wheelFlushRaf) {
         window.cancelAnimationFrame(wheelFlushRaf);
         wheelFlushRaf = 0;
       }
-      const deltaOffset = wheelOffset - lastScrollOffset;
+      const deltaOffset = offset - lastScrollOffset;
       if (deltaOffset !== 0) {
         if (isMac()) {
           if (mode !== 'momentum') {
-            scrollPixelRemainder += scrollPixelsForWheelDelta(deltaOffset);
-            const pixels = Math.trunc(scrollPixelRemainder);
+            const speed = wheelDrag
+              ? wheelSampleSpeed(wheelDrag.samples, performance.now())
+              : 0;
+            const pixels = scrollPixelsForWheelDelta(deltaOffset, speed);
             if (pixels !== 0) {
-              scrollPixelRemainder -= pixels;
               if (mode === 'drag') {
                 const sent =
                   channelRef.current?.sendScrollPixels(
@@ -333,16 +389,40 @@ export function ControlPanel({ active }: { active: boolean }) {
             }
           }
         } else {
-          const detent = Math.round(wheelOffset / WHEEL_STEP_PX);
+          const detent = Math.round(offset / WHEEL_STEP_PX);
           const steps = lastScrollDetent - detent;
           if (steps !== 0) {
             lastScrollDetent = detent;
             channelRef.current?.sendScroll(steps);
           }
         }
-        lastScrollOffset = wheelOffset;
+        lastScrollOffset = offset;
+      } else if (mode === 'drag' && isMac() && dragPhaseOpen) {
+        channelRef.current?.sendScrollPixels(0, 'drag_change');
       }
       updateWheelFeedback();
+    };
+
+    const stopWheelSmooth = () => {
+      if (wheelSmoothRaf) {
+        window.cancelAnimationFrame(wheelSmoothRaf);
+        wheelSmoothRaf = 0;
+      }
+    };
+
+    const stepWheelSmooth = (now: number) => {
+      wheelSmoothRaf = 0;
+      if (!wheelDrag || !isMac()) return;
+      const dt = clamp((now - wheelSmoothLastTime) / 1000, 0.001, 0.05);
+      wheelSmoothLastTime = now;
+      const speed = wheelSampleSpeed(wheelDrag.samples, now);
+      const alpha = scrollFollowAlpha(dt, speed);
+      wheelSmoothOffset += (wheelOffset - wheelSmoothOffset) * alpha;
+      if (Math.abs(wheelOffset - wheelSmoothOffset) < 0.002) {
+        wheelSmoothOffset = wheelOffset;
+      }
+      flushWheelScroll('drag', wheelSmoothOffset);
+      wheelSmoothRaf = window.requestAnimationFrame(stepWheelSmooth);
     };
 
     const queueWheelFlush = () => {
@@ -364,7 +444,8 @@ export function ControlPanel({ active }: { active: boolean }) {
       lastScrollOffset = wheelOffset;
       lastScrollDetent = Math.round(wheelOffset / WHEEL_STEP_PX);
       lastSoundDetent = lastScrollDetent;
-      scrollPixelRemainder = 0;
+      wheelSmoothOffset = wheelOffset;
+      wheelSmoothLastTime = performance.now();
     };
 
     const stopMomentum = () => {
@@ -393,7 +474,6 @@ export function ControlPanel({ active }: { active: boolean }) {
         momentumRaf = window.requestAnimationFrame(momentumFrame);
       } else {
         wheelVelocity = 0;
-        scrollPixelRemainder = 0;
       }
     };
 
@@ -413,6 +493,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       event.preventDefault();
       channelRef.current?.sendScrollStop();
       stopMomentum();
+      stopWheelSmooth();
       finishDragPhase();
       if (wheelFlushRaf) {
         window.cancelAnimationFrame(wheelFlushRaf);
@@ -432,6 +513,10 @@ export function ControlPanel({ active }: { active: boolean }) {
       };
       wheel.classList.add('is-active', 'is-dragging');
       anchor.classList.remove('is-pulse');
+      if (isMac()) {
+        wheelSmoothLastTime = performance.now();
+        wheelSmoothRaf = window.requestAnimationFrame(stepWheelSmooth);
+      }
     };
 
     const onWheelMove = (event: PointerEvent) => {
@@ -445,7 +530,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       while (samples.length > 2 && now - samples[0].t > 120) {
         samples.shift();
       }
-      queueWheelFlush();
+      if (!isMac()) queueWheelFlush();
     };
 
     const endWheelDrag = (event: PointerEvent | undefined, allowMomentum: boolean) => {
@@ -453,7 +538,13 @@ export function ControlPanel({ active }: { active: boolean }) {
       const drag = wheelDrag;
       wheelDrag = null;
       wheel.classList.remove('is-active', 'is-dragging');
-      flushWheelScroll('drag');
+      if (isMac()) {
+        stopWheelSmooth();
+        wheelSmoothOffset = wheelOffset;
+        flushWheelScroll('drag', wheelSmoothOffset);
+      } else {
+        flushWheelScroll('drag');
+      }
       let velocity = 0;
       if (allowMomentum && drag.samples.length >= 2) {
         const now = performance.now();
@@ -464,6 +555,7 @@ export function ControlPanel({ active }: { active: boolean }) {
           velocity = (newest.offset - oldest.offset) / (span / 1000);
         }
       }
+      velocity = acceleratedScrollVelocity(velocity);
       if (isMac()) {
         const clamped = clamp(velocity, -WHEEL_MAX_VELOCITY, WHEEL_MAX_VELOCITY);
         const momentumVelocity =
@@ -490,6 +582,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       const direction = isUp ? -1 : 1;
       channelRef.current?.sendScrollStop();
       stopMomentum();
+      stopWheelSmooth();
       finishDragPhase(0);
       if (wheelFlushRaf) {
         window.cancelAnimationFrame(wheelFlushRaf);
@@ -513,10 +606,14 @@ export function ControlPanel({ active }: { active: boolean }) {
     
     const padPointers = new Map<number, PadPointer>();
     let padGesture: PadGesture | null = null;
-    let pendingX = 0;
-    let pendingY = 0;
-    let padFrame = 0;
-    let lastPadSend = 0;
+    let padSmoothX = 0;
+    let padSmoothY = 0;
+    let padSmoothTargetX = 0;
+    let padSmoothTargetY = 0;
+    let padSentX = 0;
+    let padSentY = 0;
+    let padSmoothRaf = 0;
+    let padSmoothLastTime = 0;
     let panPendingX = 0;
     let panPendingY = 0;
     let panFrame = 0;
@@ -575,28 +672,75 @@ export function ControlPanel({ active }: { active: boolean }) {
       pad.style.setProperty('--ret-scale', '1');
     };
 
-    const flushPad = () => {
-      if (padFrame) {
-        window.cancelAnimationFrame(padFrame);
-        padFrame = 0;
+    const stopPadSmooth = () => {
+      if (padSmoothRaf) {
+        window.cancelAnimationFrame(padSmoothRaf);
+        padSmoothRaf = 0;
       }
-      const dx = Math.trunc(pendingX);
-      const dy = Math.trunc(pendingY);
+    };
+
+    const resetPadSmooth = () => {
+      stopPadSmooth();
+      padSmoothX = 0;
+      padSmoothY = 0;
+      padSmoothTargetX = 0;
+      padSmoothTargetY = 0;
+      padSentX = 0;
+      padSentY = 0;
+      padSmoothLastTime = 0;
+    };
+
+    const flushPadNow = () => {
+      stopPadSmooth();
+      const dx = padSmoothTargetX - padSentX;
+      const dy = padSmoothTargetY - padSentY;
       if (dx !== 0 || dy !== 0) {
-        pendingX -= dx;
-        pendingY -= dy;
-        lastPadSend = performance.now();
+        padSentX = padSmoothTargetX;
+        padSentY = padSmoothTargetY;
         channelRef.current?.sendMove(dx, dy);
       }
     };
 
-    const queuePadFlush = () => {
-      const now = performance.now();
-      if (now - lastPadSend >= MOVE_SEND_INTERVAL_MS) {
-        flushPad();
-      } else if (!padFrame) {
-        padFrame = window.requestAnimationFrame(flushPad);
-      }
+    const stepPadSmooth = (now: number) => {
+      padSmoothRaf = 0;
+      if (!padGesture || !padGesture.dragging || padPointers.size !== 1) return;
+      const dt = clamp((now - padSmoothLastTime) / 1000, 0.001, 0.05);
+      padSmoothLastTime = now;
+      const speed = moveSampleSpeed(padGesture.moveSamples, now);
+      const alpha = pointerFollowAlpha(dt, speed);
+      padSmoothX += (padSmoothTargetX - padSmoothX) * alpha;
+      padSmoothY += (padSmoothTargetY - padSmoothY) * alpha;
+      if (Math.abs(padSmoothTargetX - padSmoothX) < 0.002) padSmoothX = padSmoothTargetX;
+      if (Math.abs(padSmoothTargetY - padSmoothY) < 0.002) padSmoothY = padSmoothTargetY;
+      const dx = padSmoothX - padSentX;
+      const dy = padSmoothY - padSentY;
+      padSentX = padSmoothX;
+      padSentY = padSmoothY;
+      channelRef.current?.sendMove(dx, dy);
+      padSmoothRaf = window.requestAnimationFrame(stepPadSmooth);
+    };
+
+    const startPadSmooth = () => {
+      if (padSmoothRaf) return;
+      padSmoothLastTime = performance.now();
+      padSmoothRaf = window.requestAnimationFrame(stepPadSmooth);
+    };
+
+    const startPadMotion = (dx: number, dy: number) => {
+      padSmoothTargetX = dx;
+      padSmoothTargetY = dy;
+      padSmoothX = dx;
+      padSmoothY = dy;
+      padSentX = dx;
+      padSentY = dy;
+      if (dx !== 0 || dy !== 0) channelRef.current?.sendMove(dx, dy);
+      startPadSmooth();
+    };
+
+    const addPadMotion = (dx: number, dy: number) => {
+      padSmoothTargetX += dx;
+      padSmoothTargetY += dy;
+      startPadSmooth();
     };
 
     const spawnRipple = (clientX: number, clientY: number) => {
@@ -650,11 +794,11 @@ export function ControlPanel({ active }: { active: boolean }) {
         panPendingY = 0;
         return;
       }
-      const dx = Math.trunc(panPendingX);
-      const dy = Math.trunc(panPendingY);
+      const dx = panPendingX;
+      const dy = panPendingY;
       if (dx === 0 && dy === 0) return;
-      panPendingX -= dx;
-      panPendingY -= dy;
+      panPendingX = 0;
+      panPendingY = 0;
       const channel = channelRef.current;
       if (!channel || channel.getState().status !== 'ready') {
         gesture.panPhaseOpen = false;
@@ -697,7 +841,11 @@ export function ControlPanel({ active }: { active: boolean }) {
       panPendingX = 0;
       panPendingY = 0;
       lastPanSend = 0;
-      const scaled = scrollPixelsForPanDelta(gesture.panOffsetX, gesture.panOffsetY);
+      const scaled = scrollPixelsForPanDelta(
+        gesture.panOffsetX,
+        gesture.panOffsetY,
+        panSampleSpeed(gesture.panSamples, now),
+      );
       panPendingX += scaled.x;
       panPendingY += scaled.y;
       pad.classList.add('is-panning');
@@ -748,8 +896,11 @@ export function ControlPanel({ active }: { active: boolean }) {
     const endPadPan = (gesture: PadGesture | null, allowMomentum: boolean): void => {
       if (!gesture || !gesture.panning) return;
       flushPan(gesture);
-      const velocity = allowMomentum
+      const fling = allowMomentum
         ? flingVelocity(gesture.panSamples, performance.now())
+        : { x: 0, y: 0 };
+      const velocity = allowMomentum
+        ? acceleratedFlingVelocity(fling.x, fling.y)
         : { x: 0, y: 0 };
       const channel = channelRef.current;
       if (
@@ -824,19 +975,15 @@ export function ControlPanel({ active }: { active: boolean }) {
           swipeStartX: 0,
           swipeStartY: 0,
           swipeFired: false,
+          moveSamples: [{ t: performance.now(), x: 0, y: 0 }],
           tapPoints: locked ? [] : [{ x: event.clientX, y: event.clientY }],
         };
         padGesture = gesture;
-        pendingX = 0;
-        pendingY = 0;
+        resetPadSmooth();
         panPendingX = 0;
         panPendingY = 0;
         cancelTwoFingerFrame();
         twoFingerClassifier = createTwoFingerGestureClassifier();
-        if (padFrame) {
-          window.cancelAnimationFrame(padFrame);
-          padFrame = 0;
-        }
         if (panFrame) {
           window.cancelAnimationFrame(panFrame);
           panFrame = 0;
@@ -910,12 +1057,8 @@ export function ControlPanel({ active }: { active: boolean }) {
         if (padPointers.size <= 2 && !padGesture.continuing) {
           padGesture.tapPoints.push({ x: event.clientX, y: event.clientY });
         }
-        if (padFrame) {
-          window.cancelAnimationFrame(padFrame);
-          padFrame = 0;
-        }
-        pendingX = 0;
-        pendingY = 0;
+        resetPadSmooth();
+        padGesture.moveSamples = [{ t: performance.now(), x: 0, y: 0 }];
         setPadVisual(0, 0);
       }
     };
@@ -986,7 +1129,11 @@ export function ControlPanel({ active }: { active: boolean }) {
             ) {
               padGesture.panSamples.shift();
             }
-            const scaled = scrollPixelsForPanDelta(dx, dy);
+            const scaled = scrollPixelsForPanDelta(
+              dx,
+              dy,
+              panSampleSpeed(padGesture.panSamples, now),
+            );
             panPendingX += scaled.x;
             panPendingY += scaled.y;
             setPadPanVisual(padGesture);
@@ -1029,6 +1176,13 @@ export function ControlPanel({ active }: { active: boolean }) {
       }
       if (padPointers.size !== 1 || padGesture.pointers !== 1) return;
       setPadVisual(totalX, totalY);
+      const sampleNow = performance.now();
+      const moveSamples = padGesture.moveSamples;
+      moveSamples.push({ t: sampleNow, x: totalX, y: totalY });
+      while (moveSamples.length > 2 && sampleNow - moveSamples[0].t > 100) {
+        moveSamples.shift();
+      }
+      const speed = moveSampleSpeed(moveSamples, sampleNow);
       if (!padGesture.dragging) {
         if (padGesture.maxMove < PAD_DRAG_THRESHOLD) return;
         if (padGesture.armed && !padGesture.continuing) {
@@ -1042,10 +1196,8 @@ export function ControlPanel({ active }: { active: boolean }) {
           padGesture.dragging = true;
           pad.classList.remove('is-arming');
           setSelectionLock(true);
-          const scaled = scaleSelectionDelta(totalX, totalY);
-          pendingX += scaled.dx;
-          pendingY += scaled.dy;
-          queuePadFlush();
+          const gain = selectionGainForSpeed(speed);
+          startPadMotion(totalX * gain, totalY * gain);
           return;
         }
         padGesture.dragging = true;
@@ -1054,21 +1206,17 @@ export function ControlPanel({ active }: { active: boolean }) {
           padGesture.armed = false;
           pad.classList.remove('is-arming');
         }
-        const scaled = padGesture.continuing
-          ? scaleSelectionDelta(totalX, totalY)
-          : scalePointerDelta(totalX, totalY);
-        pendingX += scaled.dx;
-        pendingY += scaled.dy;
-        queuePadFlush();
+        const gain = padGesture.continuing
+          ? selectionGainForSpeed(speed)
+          : pointerGainForSpeed(speed);
+        startPadMotion(totalX * gain, totalY * gain);
         return;
       }
-      const scaled =
+      const gain =
         padGesture.continuing || selectionLockedRef.current
-          ? scaleSelectionDelta(stepX, stepY)
-          : scalePointerDelta(stepX, stepY);
-      pendingX += scaled.dx;
-      pendingY += scaled.dy;
-      queuePadFlush();
+          ? selectionGainForSpeed(speed)
+          : pointerGainForSpeed(speed);
+      addPadMotion(stepX * gain, stepY * gain);
     };
 
     const endPadPointer = (event: PointerEvent | undefined, invalid: boolean) => {
@@ -1102,13 +1250,8 @@ export function ControlPanel({ active }: { active: boolean }) {
       clearLongPress();
       pad.classList.remove('is-active', 'is-arming', 'is-panning');
       setPadVisual(0, 0);
-      if (padFrame) {
-        window.cancelAnimationFrame(padFrame);
-        padFrame = 0;
-      }
-      flushPad();
-      pendingX = 0;
-      pendingY = 0;
+      flushPadNow();
+      resetPadSmooth();
       const duration = gesture ? performance.now() - gesture.startedAt : Infinity;
       const isTap = Boolean(
         gesture &&
@@ -1165,6 +1308,10 @@ export function ControlPanel({ active }: { active: boolean }) {
       const wasPanning = Boolean(padGesture?.panning);
       const wasSwiping = Boolean(padGesture?.swipeFired);
       cancelTwoFingerFrame();
+      if (padGesture?.dragging) {
+        flushPadNow();
+        resetPadSmooth();
+      }
       endPadPan(padGesture, false);
       endPadZoom(padGesture);
       if (wasZooming || wasPanning || wasSwiping) setPadVisual(0, 0);
@@ -1201,8 +1348,9 @@ export function ControlPanel({ active }: { active: boolean }) {
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', onPageHide);
       stopMomentum();
+      stopWheelSmooth();
+      stopPadSmooth();
       if (wheelFlushRaf) window.cancelAnimationFrame(wheelFlushRaf);
-      if (padFrame) window.cancelAnimationFrame(padFrame);
       if (panFrame) window.cancelAnimationFrame(panFrame);
       lane.removeEventListener('pointerdown', onWheelDown);
       lane.removeEventListener('pointermove', onWheelMove);

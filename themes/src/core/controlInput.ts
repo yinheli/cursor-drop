@@ -2,13 +2,19 @@
 export const WHEEL_STEP_PX = 20;
 export const WHEEL_REBASE_PX = WHEEL_STEP_PX * 4;
 export const WHEEL_SCROLL_GAIN = 1.35;
-export const WHEEL_FRICTION_SLOW = 4.2;
-export const WHEEL_FRICTION_FAST = 1.8;
+export const WHEEL_FOLLOW_MIN_HZ = 10;
+export const WHEEL_FOLLOW_SPEED_HZ = 0.02;
+export const WHEEL_ACCEL_MAX = 2.6;
+export const WHEEL_ACCEL_HALF = 450;
+export const WHEEL_FRICTION_SLOW = 3.6;
+export const WHEEL_FRICTION_FAST = 1.6;
 export const WHEEL_FRICTION_SPEED = 1800;
 export const WHEEL_FLING_MIN_VELOCITY = 70;
-export const WHEEL_STOP_VELOCITY = 44;
+export const WHEEL_STOP_VELOCITY = 36;
 export const WHEEL_MAX_VELOCITY = 5000;
 export const PAN_SCROLL_GAIN = 1.35;
+export const POINTER_FOLLOW_MIN_HZ = 9;
+export const POINTER_FOLLOW_SPEED_HZ = 0.05;
 export const PAN_START_PX = 8;
 export const PINCH_START_PX = 8;
 export const SWIPE_START_PX = 12;
@@ -43,21 +49,105 @@ export function scaleSelectionDelta(dx: number, dy: number): { dx: number; dy: n
   return { dx: dx * gain, dy: dy * gain };
 }
 
+export function pointerFollowAlpha(dtSeconds: number, speed: number): number {
+  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return 1;
+  const normalizedSpeed = Number.isFinite(speed) && speed > 0 ? speed : 0;
+  const cutoff = POINTER_FOLLOW_MIN_HZ + POINTER_FOLLOW_SPEED_HZ * normalizedSpeed;
+  return 1 - Math.exp(-dtSeconds * 2 * Math.PI * cutoff);
+}
+
+export function pointerGainForSpeed(speed: number): number {
+  const normalized = Number.isFinite(speed) && speed > 0 ? speed : 0;
+  return 2 + 2.8 * (1 - Math.exp(-normalized / 660));
+}
+
+export function selectionGainForSpeed(speed: number): number {
+  const normalized = Number.isFinite(speed) && speed > 0 ? speed : 0;
+  return 0.9 + 1.6 * (1 - Math.exp(-normalized / 840));
+}
+
+export function splitMoveMotion(
+  dx: number,
+  dy: number,
+): Array<{ dx: number; dy: number }> {
+  const x = Number.isFinite(dx) ? dx : 0;
+  const y = Number.isFinite(dy) ? dy : 0;
+  if (x === 0 && y === 0) return [];
+  const chunks = Math.max(
+    1,
+    Math.ceil(Math.abs(x) / MAX_MOVE_DELTA),
+    Math.ceil(Math.abs(y) / MAX_MOVE_DELTA),
+  );
+  if (chunks === 1) return [{ dx: x, dy: y }];
+  const out: Array<{ dx: number; dy: number }> = [];
+  let sentX = 0;
+  let sentY = 0;
+  for (let i = 1; i <= chunks; i++) {
+    const targetX = (x * i) / chunks;
+    const targetY = (y * i) / chunks;
+    const stepX = targetX - sentX;
+    const stepY = targetY - sentY;
+    sentX = targetX;
+    sentY = targetY;
+    out.push({ dx: stepX, dy: stepY });
+  }
+  return out;
+}
+
 export function scrollStepsForWheelOffset(offset: number): number {
   const steps = -Math.round(offset / WHEEL_STEP_PX);
   return steps === 0 ? 0 : steps;
 }
 
-export function scrollPixelsForWheelDelta(deltaOffset: number): number {
+export function scrollAcceleration(speed: number): number {
+  if (!Number.isFinite(speed) || speed <= 0) return 1;
+  const t = speed / WHEEL_ACCEL_HALF;
+  const ratio = (t * t) / (1 + t * t);
+  return 1 + (WHEEL_ACCEL_MAX - 1) * ratio;
+}
+
+export function scrollFollowAlpha(dtSeconds: number, speed: number): number {
+  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return 1;
+  const normalizedSpeed = Number.isFinite(speed) && speed > 0 ? speed : 0;
+  const cutoff = WHEEL_FOLLOW_MIN_HZ + WHEEL_FOLLOW_SPEED_HZ * normalizedSpeed;
+  return 1 - Math.exp(-dtSeconds * 2 * Math.PI * cutoff);
+}
+
+export function acceleratedScrollVelocity(velocity: number): number {
+  if (!Number.isFinite(velocity)) return 0;
+  const speed = Math.abs(velocity);
+  if (speed === 0) return 0;
+  const factor = scrollAcceleration(speed);
+  if (speed * factor > WHEEL_MAX_VELOCITY) {
+    return Math.sign(velocity) * WHEEL_MAX_VELOCITY;
+  }
+  return velocity * factor;
+}
+
+export function acceleratedFlingVelocity(x: number, y: number): { x: number; y: number } {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return { x: 0, y: 0 };
+  const speed = Math.hypot(x, y);
+  if (speed === 0) return { x: 0, y: 0 };
+  const factor = scrollAcceleration(speed);
+  const scale = speed * factor > WHEEL_MAX_VELOCITY ? WHEEL_MAX_VELOCITY / speed : factor;
+  return { x: x * scale, y: y * scale };
+}
+
+export function scrollPixelsForWheelDelta(deltaOffset: number, speed = 0): number {
   if (!Number.isFinite(deltaOffset)) return 0;
-  const pixels = -deltaOffset * WHEEL_SCROLL_GAIN;
+  const pixels = -deltaOffset * WHEEL_SCROLL_GAIN * scrollAcceleration(speed);
   return pixels === 0 ? 0 : pixels;
 }
 
-export function scrollPixelsForPanDelta(dx: number, dy: number): { x: number; y: number } {
+export function scrollPixelsForPanDelta(
+  dx: number,
+  dy: number,
+  speed = 0,
+): { x: number; y: number } {
+  const gain = PAN_SCROLL_GAIN * scrollAcceleration(speed);
   const axis = (delta: number): number => {
     if (!Number.isFinite(delta)) return 0;
-    const pixels = -delta * PAN_SCROLL_GAIN;
+    const pixels = -delta * gain;
     return pixels === 0 ? 0 : pixels;
   };
   return { x: axis(dx), y: axis(dy) };
@@ -229,6 +319,34 @@ export function splitScrollVector(dx: number, dy: number): Array<{ x: number; y:
     sentX = targetX;
     sentY = targetY;
     if (stepX !== 0 || stepY !== 0) out.push({ x: stepX, y: stepY });
+  }
+  return out;
+}
+
+export function splitScrollMotion(
+  dx: number,
+  dy: number,
+): Array<{ x: number; y: number }> {
+  const x = Number.isFinite(dx) ? dx : 0;
+  const y = Number.isFinite(dy) ? dy : 0;
+  if (x === 0 && y === 0) return [];
+  const chunks = Math.max(
+    1,
+    Math.ceil(Math.abs(x) / MAX_SCROLL_PIXELS),
+    Math.ceil(Math.abs(y) / MAX_SCROLL_PIXELS),
+  );
+  if (chunks === 1) return [{ x, y }];
+  const out: Array<{ x: number; y: number }> = [];
+  let sentX = 0;
+  let sentY = 0;
+  for (let i = 1; i <= chunks; i++) {
+    const targetX = (x * i) / chunks;
+    const targetY = (y * i) / chunks;
+    const stepX = targetX - sentX;
+    const stepY = targetY - sentY;
+    sentX = targetX;
+    sentY = targetY;
+    out.push({ x: stepX, y: stepY });
   }
   return out;
 }

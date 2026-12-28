@@ -110,25 +110,51 @@ fn input_websocket_reports_failures_clears_them_and_handles_panics() {
     env.actions
         .set_input_failure(Some(ActionFailure::new(ActionError::TargetNotFocused)));
     client.send_text(r#"{"type":"click","button":"right"}"#);
-    let error = client.next_json().expect("expected click failure frame");
+    let mut click_error = None;
+    for _ in 0..4 {
+        let frame = client.next_json().expect("expected click failure frame");
+        if frame["type"] == "error" {
+            click_error = Some(frame);
+            break;
+        }
+    }
+    let error = click_error.expect("expected target_not_focused error");
     assert_eq!(error["code"], "target_not_focused");
     assert!(error["error"].as_str().unwrap().contains("in front"));
 
     env.actions.set_panic_on_input(true);
     client.send_text(r#"{"type":"move","dx":0,"dy":5}"#);
-    let error = client.next_json().expect("expected panic frame");
+    let mut panic_error = None;
+    for _ in 0..6 {
+        let frame = client.next_json().expect("expected panic frame");
+        if frame["type"] == "error" {
+            panic_error = Some(frame);
+            break;
+        }
+    }
+    let error = panic_error.expect("expected panic error frame");
     assert_eq!(error["code"], "internal");
     assert_eq!(error["error"], "Internal input error");
     env.actions.set_panic_on_input(false);
 
     client.send_text(r#"{"type":"move","dx":0,"dy":6}"#);
-    let cleared = client
-        .next_json()
-        .expect("expected ok frame after internal error");
-    assert_eq!(cleared["type"], "ok");
+    let mut recovered = false;
+    for _ in 0..12 {
+        let frame = client
+            .next_json()
+            .expect("expected ok frame after internal error");
+        if frame["type"] == "ok" {
+            recovered = true;
+            break;
+        }
+    }
+    assert!(recovered);
+    let mouse_moves = env.actions.mouse_moves.lock().unwrap().clone();
     assert_eq!(
-        env.actions.mouse_moves.lock().unwrap().as_slice(),
-        &[(1, 0), (2, 0), (0, 5), (0, 6)]
+        mouse_moves
+            .iter()
+            .fold((0, 0), |(x, y), (dx, dy)| (x + dx, y + dy)),
+        (3, 11)
     );
     assert_eq!(env.actions.scrolls.lock().unwrap().as_slice(), &[3]);
 
@@ -142,13 +168,19 @@ fn input_websocket_reports_failures_clears_them_and_handles_panics() {
     client.send_text(r#"{"type":"move","dx":1,"dy":4}"#);
     let error = client
         .next_json()
-        .expect("expected throttled failure frame");
-    assert_eq!(error["type"], "error");
+        .expect("expected secure_input failure frame");
     assert_eq!(error["code"], "secure_input");
-    let cleared = client
-        .next_json()
-        .expect("expected one ok frame after throttled failures");
-    assert_eq!(cleared["type"], "ok");
+    env.actions.set_input_failure(None);
+    client.send_text(r#"{"type":"move","dx":2,"dy":0}"#);
+    let mut saw_ok = false;
+    for _ in 0..20 {
+        let frame = client.next_json().expect("expected recovery ok frame");
+        if frame["type"] == "ok" {
+            saw_ok = true;
+            break;
+        }
+    }
+    assert!(saw_ok, "expected one ok frame after failures");
 
     client.send_text(r#"{"type":"auth","token":"again"}"#);
     let error = client

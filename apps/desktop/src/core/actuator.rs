@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use super::PasteStatus;
 use super::action::{ActionError, ActionFailure};
-use super::input::{self, MouseButton, ScrollDelta, ScrollPhase, ZoomPhase};
+use super::input::{self, MouseButton, ScrollDelta, ScrollMotion, ScrollPhase, ZoomPhase};
 use super::keys::{self, KeyChord, KeyId, Modifiers};
 use super::paste::{self, PasteSuffix};
 use super::system;
@@ -22,13 +22,18 @@ pub(crate) trait KeyOutput: Send + Sync {
 }
 
 pub(crate) trait PointerOutput: Send + Sync {
-    fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure>;
+    fn move_mouse(&self, dx: f64, dy: f64) -> Result<(), ActionFailure>;
     fn scroll(&self, steps: i32) -> Result<(), ActionFailure>;
     fn scroll_pixels(
         &self,
         pixels: ScrollDelta,
         phase: Option<ScrollPhase>,
     ) -> Result<(), ActionFailure>;
+    fn scroll_motion(
+        &self,
+        delta: ScrollMotion,
+        phase: Option<ScrollPhase>,
+    ) -> Result<bool, ActionFailure>;
     fn zoom(&self, delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure>;
     fn click(&self, button: MouseButton) -> Result<(), ActionFailure>;
     fn left_button(&self, pressed: bool) -> Result<(), ActionFailure>;
@@ -39,13 +44,13 @@ pub(crate) trait DesktopActions: Send + Sync + 'static {
     fn preflight_window(&self) -> Result<(), ActionFailure>;
     fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure>;
     fn send_key(&self, chord: &KeyChord) -> Result<(), ActionFailure>;
-    fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure>;
+    fn move_mouse(&self, dx: f64, dy: f64) -> Result<(), ActionFailure>;
     fn scroll(&self, steps: i32) -> Result<(), ActionFailure>;
-    fn scroll_pixels(
+    fn scroll_motion(
         &self,
-        pixels: ScrollDelta,
+        delta: ScrollMotion,
         phase: Option<ScrollPhase>,
-    ) -> Result<(), ActionFailure>;
+    ) -> Result<bool, ActionFailure>;
     fn zoom(&self, delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure>;
     fn zoom_end(&self) -> Result<(), ActionFailure>;
     fn click(&self, button: MouseButton) -> Result<(), ActionFailure>;
@@ -158,7 +163,7 @@ impl DesktopActions for SystemActions {
         self.keys.send_key(chord)
     }
 
-    fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure> {
+    fn move_mouse(&self, dx: f64, dy: f64) -> Result<(), ActionFailure> {
         self.preflight()?;
         self.pointer.move_mouse(dx, dy)
     }
@@ -168,13 +173,13 @@ impl DesktopActions for SystemActions {
         self.pointer.scroll(steps)
     }
 
-    fn scroll_pixels(
+    fn scroll_motion(
         &self,
-        pixels: ScrollDelta,
+        delta: ScrollMotion,
         phase: Option<ScrollPhase>,
-    ) -> Result<(), ActionFailure> {
+    ) -> Result<bool, ActionFailure> {
         self.preflight()?;
-        self.pointer.scroll_pixels(pixels, phase)
+        self.pointer.scroll_motion(delta, phase)
     }
 
     fn zoom(&self, delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure> {
@@ -237,7 +242,7 @@ impl KeyOutput for SystemKeyOutput {
 struct SystemPointerOutput;
 
 impl PointerOutput for SystemPointerOutput {
-    fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure> {
+    fn move_mouse(&self, dx: f64, dy: f64) -> Result<(), ActionFailure> {
         input::simulate_mouse_move(dx, dy)
     }
 
@@ -251,6 +256,14 @@ impl PointerOutput for SystemPointerOutput {
         phase: Option<ScrollPhase>,
     ) -> Result<(), ActionFailure> {
         input::simulate_mouse_scroll_pixels(pixels, phase)
+    }
+
+    fn scroll_motion(
+        &self,
+        delta: ScrollMotion,
+        phase: Option<ScrollPhase>,
+    ) -> Result<bool, ActionFailure> {
+        input::simulate_mouse_scroll_motion(delta, phase)
     }
 
     fn zoom(&self, delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure> {
@@ -372,7 +385,7 @@ mod tests {
     }
 
     impl PointerOutput for Recorder {
-        fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure> {
+        fn move_mouse(&self, dx: f64, dy: f64) -> Result<(), ActionFailure> {
             self.push(format!("move:{dx},{dy}"));
             self.take_pointer_failure()
         }
@@ -389,6 +402,19 @@ mod tests {
         ) -> Result<(), ActionFailure> {
             self.push(format!("scroll_pixels:{},{}:{phase:?}", pixels.x, pixels.y));
             self.take_pointer_failure()
+        }
+
+        fn scroll_motion(
+            &self,
+            delta: ScrollMotion,
+            phase: Option<ScrollPhase>,
+        ) -> Result<bool, ActionFailure> {
+            self.push(format!(
+                "scroll_motion:{:.3},{:.3}:{phase:?}",
+                delta.x, delta.y
+            ));
+            self.take_pointer_failure()?;
+            Ok(true)
         }
 
         fn zoom(&self, delta: i32, phase: ZoomPhase) -> Result<(), ActionFailure> {
@@ -453,11 +479,11 @@ mod tests {
                 actions.send_key(&keys::copy_chord()).unwrap_err().error,
                 error
             );
-            assert_eq!(actions.move_mouse(1, 2).unwrap_err().error, error);
+            assert_eq!(actions.move_mouse(1.0, 2.0).unwrap_err().error, error);
             assert_eq!(actions.scroll(1).unwrap_err().error, error);
             assert_eq!(
                 actions
-                    .scroll_pixels(ScrollDelta { x: 0, y: 3 }, None)
+                    .scroll_motion(ScrollMotion { x: 0.0, y: 3.5 }, None)
                     .unwrap_err()
                     .error,
                 error

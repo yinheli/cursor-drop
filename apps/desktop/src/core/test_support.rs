@@ -16,7 +16,7 @@ use crate::core::action::{ActionError, ActionFailure};
 use crate::core::actuator::DesktopActions;
 use crate::core::agents::{AgentFocusError, AgentProvider, AgentStatus, RawAgent};
 use crate::core::focus::{RawSnapshot, TargetPublisher, TargetWatchHandle, TargetWatcher};
-use crate::core::input::{MouseButton, ScrollDelta, ScrollPhase, ZoomPhase};
+use crate::core::input::{MouseButton, ScrollDelta, ScrollMotion, ScrollPhase, ZoomPhase};
 use crate::core::keys::KeyChord;
 use crate::core::paste::PasteSuffix;
 use crate::core::system::Autostart;
@@ -72,8 +72,10 @@ pub(crate) struct FakeActions {
     pub(crate) suffixes: Mutex<Vec<PasteSuffix>>,
     pub(crate) key_chords: Mutex<Vec<KeyChord>>,
     pub(crate) mouse_moves: Mutex<Vec<(i32, i32)>>,
+    pub(crate) mouse_motion_pending: Mutex<[f64; 2]>,
     pub(crate) scrolls: Mutex<Vec<i32>>,
     pub(crate) scroll_pixels: Mutex<Vec<(ScrollDelta, Option<ScrollPhase>)>>,
+    pub(crate) scroll_motion_pending: Mutex<[f64; 2]>,
     pub(crate) zoom_frames: Mutex<Vec<(i32, ZoomPhase)>>,
     pub(crate) clicks: Mutex<Vec<MouseButton>>,
     pub(crate) left_buttons: Mutex<Vec<bool>>,
@@ -189,9 +191,22 @@ impl DesktopActions for FakeActions {
         }
     }
 
-    fn move_mouse(&self, dx: i32, dy: i32) -> Result<(), ActionFailure> {
+    fn move_mouse(&self, dx: f64, dy: f64) -> Result<(), ActionFailure> {
+        let (ix, iy) = {
+            let mut pending = self.mouse_motion_pending.lock().unwrap();
+            pending[0] += dx;
+            pending[1] += dy;
+            let ix = pending[0].trunc() as i32;
+            let iy = pending[1].trunc() as i32;
+            pending[0] -= f64::from(ix);
+            pending[1] -= f64::from(iy);
+            (ix, iy)
+        };
+        if ix == 0 && iy == 0 {
+            return Ok(());
+        }
         self.events.lock().unwrap().push("move-start");
-        self.mouse_moves.lock().unwrap().push((dx, dy));
+        self.mouse_moves.lock().unwrap().push((ix, iy));
         if self.panic_on_input.load(Ordering::SeqCst) {
             panic!("simulated input task panic");
         }
@@ -217,13 +232,42 @@ impl DesktopActions for FakeActions {
         }
     }
 
-    fn scroll_pixels(
+    fn scroll_motion(
         &self,
-        pixels: ScrollDelta,
+        delta: ScrollMotion,
         phase: Option<ScrollPhase>,
-    ) -> Result<(), ActionFailure> {
+    ) -> Result<bool, ActionFailure> {
+        let is_begin = matches!(
+            phase,
+            Some(ScrollPhase::DragBegin | ScrollPhase::MomentumBegin)
+        );
+        let is_end = matches!(phase, Some(ScrollPhase::DragEnd | ScrollPhase::MomentumEnd));
+        let (dx, dy) = {
+            let mut pending = self.scroll_motion_pending.lock().unwrap();
+            if is_begin && pending[0] == 0.0 && pending[1] == 0.0 {
+                *pending = [delta.x, delta.y];
+            } else {
+                pending[0] += delta.x;
+                pending[1] += delta.y;
+            }
+            let dx = pending[0].trunc() as i32;
+            let dy = pending[1].trunc() as i32;
+            pending[0] -= f64::from(dx);
+            pending[1] -= f64::from(dy);
+            if is_end {
+                *pending = [0.0, 0.0];
+            }
+            (dx, dy)
+        };
+        let posted = dx != 0 || dy != 0 || is_end;
+        if !posted {
+            return Ok(false);
+        }
         self.events.lock().unwrap().push("scroll-pixels-start");
-        self.scroll_pixels.lock().unwrap().push((pixels, phase));
+        self.scroll_pixels
+            .lock()
+            .unwrap()
+            .push((ScrollDelta { x: dx, y: dy }, phase));
         if self.panic_on_input.load(Ordering::SeqCst) {
             panic!("simulated input task panic");
         }
@@ -231,7 +275,7 @@ impl DesktopActions for FakeActions {
         self.events.lock().unwrap().push("scroll-pixels-end");
         match failure {
             Some(failure) => Err(failure),
-            None => Ok(()),
+            None => Ok(true),
         }
     }
 
@@ -293,6 +337,7 @@ impl DesktopActions for FakeActions {
     }
 
     fn scroll_end(&self, phase: ScrollPhase) -> Result<(), ActionFailure> {
+        *self.scroll_motion_pending.lock().unwrap() = [0.0, 0.0];
         self.events.lock().unwrap().push("scroll-end-frame");
         self.scroll_pixels
             .lock()
