@@ -255,10 +255,8 @@ export function WindowPanel({ active }: { active: boolean }) {
   }
 
   function togglePin(window: WindowItem) {
-    const appWindows = windows.filter((item) => item.appId === window.appId);
-    const currentlyPinned = appWindows.some((item) => item.pinned);
     setError(null);
-    void client.setWindowPinned(window.appId, !currentlyPinned).then((result) => {
+    void client.setWindowPinned(window.id, !window.pinned).then((result) => {
       if (!result.ok) actionFailed(result);
     });
   }

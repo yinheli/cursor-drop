@@ -88,7 +88,7 @@ fn windows_stream_snapshots_and_updates() {
         env.port,
         &token,
         "/api/windows/pin",
-        json!({ "appId": "com.google.Chrome", "pinned": true }),
+        json!({ "id": "1042", "pinned": true }),
     );
     assert_eq!(pin.status, 200);
     assert_eq!(pin.json()["ok"], true);
@@ -224,7 +224,7 @@ fn windows_action_endpoint_validates_and_reports_errors() {
 }
 
 #[test]
-fn windows_pin_endpoint_validates_and_is_scoped_to_running_apps() {
+fn windows_pin_endpoint_validates_and_is_scoped_to_running_windows() {
     let temp = temp_dir();
     let env = TestEnv::new(&temp.0, free_port());
     env.window_source.set_windows(windows_view());
@@ -238,16 +238,18 @@ fn windows_pin_endpoint_validates_and_is_scoped_to_running_apps() {
         "POST",
         "/api/windows/pin",
         &[("Content-Type", "application/json")],
-        Some(&json!({ "appId": "com.google.Chrome", "pinned": true }).to_string()),
+        Some(&json!({ "id": "1042", "pinned": true }).to_string()),
     );
     assert_eq!(unauthorized.status, 401);
 
     for bad in [
-        json!({ "appId": "com.google.Chrome" }),
+        json!({ "id": "1042" }),
         json!({ "pinned": true }),
-        json!({ "appId": "", "pinned": true }),
-        json!({ "appId": "com.google.Chrome", "pinned": "yes" }),
-        json!({ "appId": "com.google.Chrome", "pinned": true, "extra": 1 }),
+        json!({ "id": "", "pinned": true }),
+        json!({ "id": "has space", "pinned": true }),
+        json!({ "appId": "com.google.Chrome", "pinned": true }),
+        json!({ "id": "1042", "pinned": "yes" }),
+        json!({ "id": "1042", "pinned": true, "extra": 1 }),
     ] {
         let response = post_json(env.port, &token, "/api/windows/pin", bad.clone());
         assert_eq!(response.status, 400, "payload {bad} should be rejected");
@@ -258,20 +260,66 @@ fn windows_pin_endpoint_validates_and_is_scoped_to_running_apps() {
         env.port,
         &token,
         "/api/windows/pin",
-        json!({ "appId": "com.example.missing", "pinned": true }),
+        json!({ "id": "missing", "pinned": true }),
     );
     assert_eq!(missing.status, 200);
     assert_eq!(missing.json()["ok"], false);
-    assert_eq!(missing.json()["code"], "app_not_found");
+    assert_eq!(missing.json()["code"], "window_not_found");
 
     let ok = post_json(
         env.port,
         &token,
         "/api/windows/pin",
-        json!({ "appId": "com.google.Chrome", "pinned": false }),
+        json!({ "id": "1042", "pinned": false }),
     );
     assert_eq!(ok.status, 200);
     assert_eq!(ok.json()["ok"], true);
+    drop(stream);
+}
+
+#[test]
+fn windows_pin_only_marks_the_target_window() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    let mut windows = windows_view();
+    let mut sibling = sample_raw_window(
+        "1043",
+        "com.google.Chrome",
+        "Other Chrome",
+        "2",
+        "DELL U2720Q",
+        false,
+    );
+    sibling.space_id = Some("3".to_string());
+    sibling.space = Some("桌面 1".to_string());
+    windows.push(sibling);
+    env.window_source.set_windows(windows);
+    let token = pair_and_approve(&env, "device-windows-pin-one", "Windows Phone");
+
+    let mut stream = open_sse(&env, &token);
+    let _ = next_event_named(&mut stream, "windows");
+    let ok = post_json(
+        env.port,
+        &token,
+        "/api/windows/pin",
+        json!({ "id": "1042", "pinned": true }),
+    );
+    assert_eq!(ok.status, 200);
+    assert_eq!(ok.json()["ok"], true);
+    let pinned = next_event_named(&mut stream, "windows");
+    let pinned_by_id = |id: &str| {
+        pinned["windows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|window| window["id"] == id)
+            .unwrap()["pinned"]
+            .as_bool()
+            .unwrap()
+    };
+    assert!(pinned_by_id("1042"));
+    assert!(!pinned_by_id("1043"));
+    assert!(!pinned_by_id("7"));
     drop(stream);
 }
 
@@ -286,7 +334,7 @@ fn windows_pin_can_refresh_before_any_sse_subscriber() {
         env.port,
         &token,
         "/api/windows/pin",
-        json!({ "appId": "com.google.Chrome", "pinned": true }),
+        json!({ "id": "1042", "pinned": true }),
     );
     assert_eq!(ok.status, 200);
     assert_eq!(ok.json()["ok"], true);

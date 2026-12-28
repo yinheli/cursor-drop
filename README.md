@@ -18,7 +18,7 @@
 - **One-tap shortcuts** — Fire off Enter, Esc, Tab, and other everyday keys in a tap, with your own quick phrases ready to drop in.
 - **Send it your way** — Choose whether each message lands as-is or gets that final Enter or Option/Alt+Enter for you.
 - **Agents** — Keep your AI agents on a short leash: see which one needs you, which is working, and which is done, then jump straight to it from your phone.
-- **Window switcher** — Every open window on your computer, in your pocket. See what's open across displays and desktops, pin the apps you use most, and tap to jump straight to the window you need.
+- **Window switcher** — Every open window on your computer, in your pocket. See what's open across displays and desktops, pin the individual windows you use most, and tap to jump straight to the window you need.
 - **Five looks, one feel** — Pick the built-in theme and language that fits your desk; switching never loses your draft.
 - **History that stays yours** — Every drop is saved locally, easy to revisit, resend, or clear on your terms.
 - **Local by design** — No account, no cloud relay, no telemetry — just your phone and computer talking over your own Wi-Fi.

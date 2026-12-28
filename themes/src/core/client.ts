@@ -1188,8 +1188,8 @@ export function createClient(options: ClientOptions): Client {
     return windowAction(id, 'toggle_zoom');
   }
 
-  function setWindowPinned(appId: string, pinned: boolean): Promise<WindowActionResult> {
-    const id = String(appId == null ? '' : appId);
+  function setWindowPinned(windowId: string, pinned: boolean): Promise<WindowActionResult> {
+    const id = String(windowId == null ? '' : windowId);
     if (state.phase !== 'authorized' || !deviceToken) {
       return Promise.resolve({ ok: false, reason: 'unauthorized', code: 'unauthorized' });
     }
@@ -1199,7 +1199,7 @@ export function createClient(options: ClientOptions): Client {
     const epoch = authEpoch;
     return api('/api/windows/pin', {
       method: 'POST',
-      body: JSON.stringify({ appId: id, pinned: !!pinned }),
+      body: JSON.stringify({ id, pinned: !!pinned }),
       auth: true,
     }).then((res) => {
       if (epoch !== authEpoch) return { ok: false, reason: 'stale' };

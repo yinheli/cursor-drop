@@ -142,21 +142,21 @@ pub(crate) fn valid_app_id(value: &str) -> bool {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WindowPinError {
-    AppNotFound,
+    WindowNotFound,
     Unsupported,
 }
 
 impl WindowPinError {
     pub(crate) fn code(&self) -> &'static str {
         match self {
-            Self::AppNotFound => "app_not_found",
+            Self::WindowNotFound => "window_not_found",
             Self::Unsupported => "unsupported",
         }
     }
 
     pub(crate) fn message(&self) -> &'static str {
         match self {
-            Self::AppNotFound => "App is no longer running",
+            Self::WindowNotFound => "Window is no longer available",
             Self::Unsupported => "Window switching is not supported on this platform",
         }
     }
@@ -239,7 +239,7 @@ struct WindowServiceInner {
     subscribers: usize,
     generation: u64,
     latest: WindowSnapshot,
-    pinned: HashSet<String>,
+    pinned_windows: HashSet<String>,
     order: Vec<String>,
     stop: Option<Arc<AtomicBool>>,
     wake: Option<Arc<WindowWakeSignal>>,
@@ -271,7 +271,7 @@ impl WindowService {
                 subscribers: 0,
                 generation: 0,
                 latest: WindowSnapshot::default(),
-                pinned: HashSet::new(),
+                pinned_windows: HashSet::new(),
                 order: Vec::new(),
                 stop: None,
                 wake: None,
@@ -288,12 +288,12 @@ impl WindowService {
             if inner.generation != generation || inner.subscribers == 0 {
                 return;
             }
-            let (next, order, pinned) = match read {
-                Ok(raw) => build_snapshot(raw, &inner.pinned, &inner.order),
+            let (next, order, pinned_windows) = match read {
+                Ok(raw) => build_snapshot(raw, &inner.pinned_windows, &inner.order),
                 Err(WindowReadError::AccessibilityMissing) => (
                     WindowSnapshot::unavailable(WindowStatus::AccessibilityMissing),
                     inner.order.clone(),
-                    inner.pinned.clone(),
+                    inner.pinned_windows.clone(),
                 ),
                 Err(WindowReadError::Unsupported) => (
                     WindowSnapshot::unavailable(WindowStatus::Unsupported),
@@ -302,7 +302,7 @@ impl WindowService {
                 ),
             };
             inner.order = order;
-            inner.pinned = pinned;
+            inner.pinned_windows = pinned_windows;
             if next == inner.latest {
                 return;
             }
@@ -404,21 +404,22 @@ impl WindowService {
         self.source.toggle_zoom(id)
     }
 
-    pub(crate) fn set_pinned(&self, app_id: &str, pinned: bool) -> Result<(), WindowPinError> {
+    pub(crate) fn set_pinned(&self, window_id: &str, pinned: bool) -> Result<(), WindowPinError> {
         if pinned
             && !lock(&self.inner)
                 .latest
                 .windows
                 .iter()
-                .any(|w| w.app_id == app_id)
+                .any(|w| w.id == window_id)
         {
             let _read = lock(&self.read_lock);
             let read = self.source.read();
             let mut inner = lock(&self.inner);
             if let Ok(raw) = read {
-                let (next, order, pinned_next) = build_snapshot(raw, &inner.pinned, &inner.order);
+                let (next, order, pinned_next) =
+                    build_snapshot(raw, &inner.pinned_windows, &inner.order);
                 inner.order = order;
-                inner.pinned = pinned_next;
+                inner.pinned_windows = pinned_next;
                 inner.latest = next;
             }
         }
@@ -427,17 +428,17 @@ impl WindowService {
             return Err(WindowPinError::Unsupported);
         }
         if pinned {
-            if !inner.latest.windows.iter().any(|w| w.app_id == app_id) {
-                return Err(WindowPinError::AppNotFound);
+            if !inner.latest.windows.iter().any(|w| w.id == window_id) {
+                return Err(WindowPinError::WindowNotFound);
             }
-            inner.pinned.insert(app_id.to_string());
+            inner.pinned_windows.insert(window_id.to_string());
         } else {
-            inner.pinned.remove(app_id);
+            inner.pinned_windows.remove(window_id);
         }
-        let pinned_set = inner.pinned.clone();
+        let pinned_set = inner.pinned_windows.clone();
         let mut changed = false;
         for window in &mut inner.latest.windows {
-            let next = pinned_set.contains(&window.app_id);
+            let next = pinned_set.contains(&window.id);
             if window.pinned != next {
                 window.pinned = next;
                 changed = true;
@@ -546,9 +547,8 @@ fn build_snapshot(
         }
     }
 
-    let running_apps: HashSet<String> = by_id.values().map(|w| w.app_id.clone()).collect();
     let mut pinned_next = pinned.clone();
-    pinned_next.retain(|app_id| running_apps.contains(app_id));
+    pinned_next.retain(|window_id| by_id.contains_key(window_id));
 
     let mut windows = Vec::with_capacity(order.len());
     for id in &order {
@@ -571,7 +571,7 @@ fn build_snapshot(
                 .map(|value| clean_text(value, MAX_SPACE_CHARS))
                 .filter(|value| !value.is_empty()),
             current: current_id.as_deref() == Some(item.id.as_str()),
-            pinned: pinned_next.contains(&item.app_id),
+            pinned: pinned_next.contains(&item.id),
             zoomed: item.zoomed,
         });
     }
@@ -726,33 +726,52 @@ mod tests {
         assert!(snap.windows[0].current);
         assert_eq!(snap.windows[1].title, "A");
 
-        service.set_pinned("com.example.a", true).unwrap();
+        service.set_pinned("1", true).unwrap();
         let snap = sub.snapshot();
         assert!(snap.windows[1].pinned);
         assert!(!snap.windows[0].pinned);
 
         service.focus("1").unwrap();
         service.refresh();
-        std::thread::sleep(Duration::from_millis(80));
-        let snap = sub.snapshot();
+        let snap = wait_for(&service, |snapshot| {
+            snapshot.windows.first().map(|window| window.id.as_str()) == Some("1")
+        });
         assert_eq!(snap.windows[0].id, "1");
         assert_eq!(snap.windows[0].app_id, "com.example.a");
         assert!(snap.windows[0].pinned);
     }
 
     #[test]
-    fn pin_is_dropped_when_app_exits_and_never_persisted() {
+    fn pin_is_scoped_to_one_window_of_an_app() {
+        let source = FakeSource::new(vec![
+            raw("1", "com.example.a", "A1", "D1", None, true),
+            raw("2", "com.example.a", "A2", "D1", None, false),
+        ]);
+        let service = WindowService::new(source);
+        let sub = service.subscribe();
+        service.set_pinned("1", true).unwrap();
+        let snap = sub.snapshot();
+        assert_eq!(snap.windows.len(), 2);
+        assert!(snap.windows.iter().find(|w| w.id == "1").unwrap().pinned);
+        assert!(!snap.windows.iter().find(|w| w.id == "2").unwrap().pinned);
+        service.set_pinned("1", false).unwrap();
+        let snap = sub.snapshot();
+        assert!(snap.windows.iter().all(|w| !w.pinned));
+    }
+
+    #[test]
+    fn pin_is_dropped_when_window_closes_and_never_persisted() {
         let source = FakeSource::new(vec![raw("1", "com.example.a", "A", "D1", None, true)]);
         let service = WindowService::new(source.clone());
         let _sub = service.subscribe();
-        service.set_pinned("com.example.a", true).unwrap();
+        service.set_pinned("1", true).unwrap();
         source.set(Vec::new());
         let snap = wait_for(&service, |snapshot| snapshot.windows.is_empty());
         assert!(snap.windows.is_empty());
         source.set(vec![raw("1", "com.example.a", "A", "D1", None, true)]);
         let snap = wait_for(&service, |snapshot| !snapshot.windows.is_empty());
         assert!(!snap.windows[0].pinned);
-        assert!(!service.set_pinned("com.example.missing", true).is_ok());
+        assert!(!service.set_pinned("missing", true).is_ok());
     }
 
     #[test]

@@ -802,6 +802,33 @@ describe('send target events stream', () => {
   });
 });
 
+describe('client window actions', () => {
+  it('pins an individual window by id and returns honest failures', async () => {
+    const { client } = await bootAuthorized();
+    fetchMock.enqueue(200, { ok: true });
+    expect(await client.setWindowPinned('1042', true)).toEqual({ ok: true });
+    const success = fetchMock.calls[fetchMock.calls.length - 1];
+    expect(success.path).toBe('/api/windows/pin');
+    expect(success.init.method).toBe('POST');
+    expect(bodyOf(success)).toEqual({ id: '1042', pinned: true });
+    expect(authOf(success)).toBe('Bearer dt_existing');
+
+    fetchMock.enqueue(200, { ok: false, code: 'window_not_found', error: 'Gone' });
+    expect(await client.setWindowPinned('missing', true)).toEqual({
+      ok: false,
+      reason: 'window_not_found',
+      code: 'window_not_found',
+      detail: null,
+    });
+
+    expect(await client.setWindowPinned('', true)).toEqual({
+      ok: false,
+      reason: 'invalid_request',
+      code: 'invalid_request',
+    });
+  });
+});
+
 describe('client agents stream and focus', () => {
   it('parses agents snapshots from the SSE stream', async () => {
     storage.setItem('cursordrop.deviceToken', 'dt_existing');

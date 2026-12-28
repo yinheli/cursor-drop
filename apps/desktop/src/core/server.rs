@@ -1226,26 +1226,26 @@ async fn window_pin(
         return json_error(
             StatusCode::BAD_REQUEST,
             "invalid_request",
-            "Window pin request must contain appId and pinned",
+            "Window pin request must contain id and pinned",
         );
     }
-    let app_id = map.get("appId").and_then(Value::as_str);
+    let window_id = map.get("id").and_then(Value::as_str);
     let pinned = map.get("pinned").and_then(Value::as_bool);
-    let (Some(app_id), Some(pinned)) = (app_id, pinned) else {
+    let (Some(window_id), Some(pinned)) = (window_id, pinned) else {
         return json_error(
             StatusCode::BAD_REQUEST,
             "invalid_request",
-            "Window pin request must contain appId and pinned",
+            "Window pin request must contain id and pinned",
         );
     };
-    if !super::windows::valid_app_id(app_id) {
+    if !super::windows::valid_window_id(window_id) {
         return json_error(
             StatusCode::BAD_REQUEST,
             "invalid_request",
             "Invalid window pin request",
         );
     }
-    match inner.windows.set_pinned(app_id, pinned) {
+    match inner.windows.set_pinned(window_id, pinned) {
         Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
         Err(error) => {
             let code = error.code();

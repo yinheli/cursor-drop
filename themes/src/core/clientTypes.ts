@@ -301,7 +301,7 @@ export interface Client {
   toggleAgentZoom(provider: string, id: string): Promise<AgentActionResult>;
   focusWindow(id: string): Promise<WindowActionResult>;
   toggleWindowZoom(id: string): Promise<WindowActionResult>;
-  setWindowPinned(appId: string, pinned: boolean): Promise<WindowActionResult>;
+  setWindowPinned(windowId: string, pinned: boolean): Promise<WindowActionResult>;
   setWindowsActive(active: boolean): void;
   openInputChannel(): InputChannel;
   reconnectTarget(): void;
