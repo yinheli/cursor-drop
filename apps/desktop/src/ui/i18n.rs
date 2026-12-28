@@ -175,7 +175,7 @@ static ZH: Strings = Strings {
 
     permissions_title: "权限与状态",
     accessibility: "辅助功能权限",
-    accessibility_desc: "用于模拟粘贴落字",
+    accessibility_desc: "用于落字、窗口切换与焦点控制",
     granted: "已授权",
     not_granted: "未授权",
     check_again: "重新检查",
@@ -297,7 +297,7 @@ static EN: Strings = Strings {
 
     permissions_title: "Permissions & status",
     accessibility: "Accessibility access",
-    accessibility_desc: "Used to paste at the cursor",
+    accessibility_desc: "Used for dropping text, switching windows, and focus control",
     granted: "Granted",
     not_granted: "Not granted",
     check_again: "Check again",

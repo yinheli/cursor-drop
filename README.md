@@ -13,14 +13,15 @@
 
 ## Features
 
-- **Phone input** — type or use voice input on your phone, then send it to the cursor on your computer.
-- **Remote trackpad & mouse** — use your phone as a pocket trackpad: move the pointer, scroll, pinch-zoom, click, drag-select, and trigger copy/paste on the computer.
-- **Quick buttons** — key combos like Enter or Esc go straight to the computer; saved phrases fill the input for editing.
-- **Send suffix** — optionally follow a message with Enter or Option/Alt+Enter.
-- **Agents** — when supported, an extra tab lists running agents and their status; tap to focus, double-tap to maximize, long-press to copy agent info.
-- **Themes** — five built-in themes in Chinese and English; switching keeps your draft.
-- **History** — stored locally; delete one message on the phone or clear older ones on the desktop.
-- **Local only** — no account, no cloud relay, no telemetry.
+- **Type once, land anywhere** — Turn your phone into the fastest keyboard for your computer: type or dictate on your phone, and the text lands right where your cursor is.
+- **A trackpad that fits in your thumb** — Move the pointer, scroll with momentum, pinch-zoom, click, and drag-select your computer from across the room.
+- **One-tap shortcuts** — Fire off Enter, Esc, Tab, and other everyday keys in a tap, with your own quick phrases ready to drop in.
+- **Send it your way** — Choose whether each message lands as-is or gets that final Enter or Option/Alt+Enter for you.
+- **Agents** — Keep your AI agents on a short leash: see which one needs you, which is working, and which is done, then jump straight to it from your phone.
+- **Window switcher** — Every open window on your computer, in your pocket. See what's open across displays and desktops, pin the apps you use most, and tap to jump straight to the window you need.
+- **Five looks, one feel** — Pick the built-in theme and language that fits your desk; switching never loses your draft.
+- **History that stays yours** — Every drop is saved locally, easy to revisit, resend, or clear on your terms.
+- **Local by design** — No account, no cloud relay, no telemetry — just your phone and computer talking over your own Wi-Fi.
 
 ## License
 

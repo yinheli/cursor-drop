@@ -3,6 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 
 import { AgentsPanel } from './AgentsPanel';
 import { ControlPanel } from './ControlPanel';
+import { WindowPanel } from './WindowPanel';
 import { useApp } from './context';
 
 interface HistoryControlDockProps {
@@ -29,14 +30,15 @@ export function HistoryControlDock({
   tabsAriaLabel,
 }: HistoryControlDockProps) {
   const { state, lang, t, refreshHistory, openStats } = useApp();
-  const [dockTab, setDockTab] = useState<'history' | 'control' | 'agents'>('history');
+  const [dockTab, setDockTab] = useState<'history' | 'control' | 'windows' | 'agents'>('history');
   const [agentAnnouncement, setAgentAnnouncement] = useState('');
   const [agentAlert, setAgentAlert] = useState<string | null>(null);
   const tablistRef = useRef<HTMLDivElement>(null);
   const historyTabRef = useRef<HTMLButtonElement>(null);
   const controlTabRef = useRef<HTMLButtonElement>(null);
+  const windowsTabRef = useRef<HTMLButtonElement>(null);
   const agentsTabRef = useRef<HTMLButtonElement>(null);
-  const lastNonAgentsTabRef = useRef<'history' | 'control'>('history');
+  const lastNonAgentsTabRef = useRef<'history' | 'control' | 'windows'>('history');
   const everHadAgentsRef = useRef(false);
   const focusInAgentsRef = useRef(false);
   const restoreFrameRef = useRef(0);
@@ -46,11 +48,11 @@ export function HistoryControlDock({
   const hasAgents = state.agents.providers.length > 0;
   if (hasAgents) everHadAgentsRef.current = true;
   const hasBlocked = state.agents.agents.some((agent) => agent.status === 'blocked');
-  const fallbackTab: 'history' | 'control' =
+  const fallbackTab: 'history' | 'control' | 'windows' =
     typeof document !== 'undefined' && document.hidden
       ? 'history'
       : lastNonAgentsTabRef.current;
-  const activeTab: 'history' | 'control' | 'agents' =
+  const activeTab: 'history' | 'control' | 'windows' | 'agents' =
     dockTab === 'agents' && !hasAgents ? fallbackTab : dockTab;
 
   useEffect(() => {
@@ -67,7 +69,12 @@ export function HistoryControlDock({
       restoreFrameRef.current = 0;
       const active = document.activeElement;
       if (active !== null && active !== document.body) return;
-      const ref = fallbackTab === 'history' ? historyTabRef : controlTabRef;
+      const ref =
+        fallbackTab === 'history'
+          ? historyTabRef
+          : fallbackTab === 'control'
+            ? controlTabRef
+            : windowsTabRef;
       ref.current?.focus({ preventScroll: true });
     });
   }, [hasAgents, dockTab, fallbackTab]);
@@ -89,7 +96,9 @@ export function HistoryControlDock({
         ? historyTabRef.current
         : activeTab === 'control'
           ? controlTabRef.current
-          : agentsTabRef.current;
+          : activeTab === 'windows'
+            ? windowsTabRef.current
+            : agentsTabRef.current;
     const label = tab?.querySelector<HTMLElement>('.tab-label');
     if (!tablist || !label) return;
     const listRect = tablist.getBoundingClientRect();
@@ -118,7 +127,7 @@ export function HistoryControlDock({
     if (activeTab === 'history') refreshHistoryRef.current();
   }, [activeTab]);
 
-  function selectTab(next: 'history' | 'control' | 'agents'): void {
+  function selectTab(next: 'history' | 'control' | 'windows' | 'agents'): void {
     setDockTab(next);
     if (next !== 'history' && document.activeElement instanceof HTMLTextAreaElement) {
       document.activeElement.blur();
@@ -126,11 +135,11 @@ export function HistoryControlDock({
   }
 
   function onTabKeyDown(event: ReactKeyboardEvent<HTMLButtonElement>): void {
-    const order: Array<'history' | 'control' | 'agents'> = hasAgents
-      ? ['history', 'control', 'agents']
-      : ['history', 'control'];
+    const order: Array<'history' | 'control' | 'windows' | 'agents'> = hasAgents
+      ? ['history', 'control', 'windows', 'agents']
+      : ['history', 'control', 'windows'];
     const current = order.indexOf(activeTab);
-    let next: 'history' | 'control' | 'agents' | null = null;
+    let next: 'history' | 'control' | 'windows' | 'agents' | null = null;
     if (event.key === 'ArrowRight') {
       next = order[(Math.max(current, 0) + 1) % order.length];
     } else if (event.key === 'ArrowLeft') {
@@ -149,7 +158,9 @@ export function HistoryControlDock({
           ? historyTabRef
           : next === 'control'
             ? controlTabRef
-            : agentsTabRef;
+            : next === 'windows'
+              ? windowsTabRef
+              : agentsTabRef;
       ref.current?.focus({ preventScroll: true });
     });
   }
@@ -175,7 +186,10 @@ export function HistoryControlDock({
         <div
           className="hc-tabs-list"
           role="tablist"
-          aria-label={tabsAriaLabel ?? (hasAgents ? t.agents.tabsAria : t.control.tabsAria)}
+          aria-label={
+            tabsAriaLabel ??
+            (hasAgents ? t.windows.tabsAria : t.windows.tabsAriaNoAgents)
+          }
         >
         <button
           className={tabClassName}
@@ -204,6 +218,20 @@ export function HistoryControlDock({
           onKeyDown={onTabKeyDown}
         >
           <span className="tab-label">{t.control.controlTab}</span>
+        </button>
+        <button
+          className={tabClassName}
+          id="tab-windows"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'windows' ? 'true' : 'false'}
+          aria-controls="panel-windows"
+          tabIndex={activeTab === 'windows' ? 0 : -1}
+          ref={windowsTabRef}
+          onClick={() => selectTab('windows')}
+          onKeyDown={onTabKeyDown}
+        >
+          <span className="tab-label">{t.windows.tab}</span>
         </button>
         {hasAgents ? (
           <button
@@ -259,6 +287,15 @@ export function HistoryControlDock({
           hidden={activeTab !== 'control'}
         >
           <ControlPanel active={activeTab === 'control'} />
+        </section>
+        <section
+          className="hc-panel hc-windows-panel"
+          id="panel-windows"
+          role="tabpanel"
+          aria-labelledby="tab-windows"
+          hidden={activeTab !== 'windows'}
+        >
+          <WindowPanel active={activeTab === 'windows'} />
         </section>
         {everHadAgentsRef.current ? (
           <section

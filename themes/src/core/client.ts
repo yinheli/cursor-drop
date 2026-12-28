@@ -5,6 +5,7 @@ import { consumeThemeSwitchFlag } from './themeStorage';
 import { SoundKit, clamp01, type SoundKind, type SoundSettings } from './sounds';
 
 import { emptyAgentSnapshot, normalizeAgentSnapshot } from './agentsStream';
+import { emptyWindowSnapshot, normalizeWindowSnapshot } from './windowsStream';
 import { createApi, apiError, apiErrorCode } from './clientHttp';
 import {
   clearDeviceToken,
@@ -54,6 +55,7 @@ import type {
   ThemeInfo,
   ThemeListResult,
   WheelSide,
+  WindowActionResult,
 } from './clientTypes';
 import { openInputChannel as createInputChannel } from './inputChannel';
 import {
@@ -113,6 +115,7 @@ export function createClient(options: ClientOptions): Client {
     themeSwitchingId: null,
     target: null,
     agents: emptyAgentSnapshot(),
+    windows: emptyWindowSnapshot(),
   };
 
   let deviceToken = loadDeviceToken();
@@ -216,6 +219,12 @@ export function createClient(options: ClientOptions): Client {
     if (notifyListeners) notify('agents', {});
   }
 
+  function clearWindowsState(notifyListeners: boolean): void {
+    if (state.windows.status === 'ok' && state.windows.windows.length === 0) return;
+    state.windows = emptyWindowSnapshot();
+    if (notifyListeners) notify('windows', {});
+  }
+
   function stopTargetStream(): void {
     targetGen++;
     if (targetAbort) {
@@ -272,7 +281,7 @@ export function createClient(options: ClientOptions): Client {
           const decoder = new TextDecoder();
           const parser = createSseParser((eventName, data) => {
             if (gen !== targetGen || epoch !== authEpoch) return;
-            if (eventName !== 'target' && eventName !== 'agents') return;
+            if (eventName !== 'target' && eventName !== 'agents' && eventName !== 'windows') return;
             let parsed: unknown;
             try {
               parsed = JSON.parse(data);
@@ -284,6 +293,13 @@ export function createClient(options: ClientOptions): Client {
               if (!snapshot) return;
               state.target = snapshot;
               notify('target', { state: snapshot.state });
+              return;
+            }
+            if (eventName === 'windows') {
+              const snapshot = normalizeWindowSnapshot(parsed);
+              if (!snapshot) return;
+              state.windows = snapshot;
+              notify('windows', {});
               return;
             }
             const snapshot = normalizeAgentSnapshot(parsed);
@@ -304,6 +320,7 @@ export function createClient(options: ClientOptions): Client {
         clearTargetState(true);
       }
       clearAgentsState(true);
+      clearWindowsState(true);
       const delay = Math.min(10000, 1000 * 2 ** attempt) + Math.floor(Math.random() * 200);
       attempt = Math.min(attempt + 1, 4);
       await new Promise<void>((resolve) => {
@@ -386,6 +403,7 @@ export function createClient(options: ClientOptions): Client {
     stopTargetStream();
     state.target = null;
     state.agents = emptyAgentSnapshot();
+    state.windows = emptyWindowSnapshot();
     invalidateFlow();
     state.phase = 'gate';
     state.pairing = null;
@@ -647,6 +665,7 @@ export function createClient(options: ClientOptions): Client {
     themesInFlight = null;
     state.target = null;
     state.agents = emptyAgentSnapshot();
+    state.windows = emptyWindowSnapshot();
     notify('authorized', { via });
     void loadHistory('initial');
     startTargetStream();
@@ -674,6 +693,7 @@ export function createClient(options: ClientOptions): Client {
     themesInFlight = null;
     state.target = null;
     state.agents = emptyAgentSnapshot();
+    state.windows = emptyWindowSnapshot();
     state.gateReason = 'reapproval';
     notify('authLost', { text: draftText == null ? null : draftText, after: after || 'send' });
     stopPoll();
@@ -1020,6 +1040,84 @@ export function createClient(options: ClientOptions): Client {
     return agentAction(provider, id, 'toggle_zoom');
   }
 
+  function windowAction(id: string, action: 'focus' | 'toggle_zoom'): Promise<WindowActionResult> {
+    const windowId = String(id == null ? '' : id);
+    if (state.phase !== 'authorized' || !deviceToken) {
+      return Promise.resolve({ ok: false, reason: 'unauthorized', code: 'unauthorized' });
+    }
+    if (!windowId) {
+      return Promise.resolve({ ok: false, reason: 'invalid_request', code: 'invalid_request' });
+    }
+    const epoch = authEpoch;
+    return api('/api/windows/action', {
+      method: 'POST',
+      body: JSON.stringify({ action, id: windowId }),
+      auth: true,
+    }).then((res) => {
+      if (epoch !== authEpoch) return { ok: false, reason: 'stale' };
+      if (res.networkError) return { ok: false, reason: 'network', code: 'network' };
+      if (res.status === 401) {
+        handleUnauthorized(null, 'window');
+        return { ok: false, reason: 'unauthorized', code: 'unauthorized' };
+      }
+      if (res.status === 400) {
+        const code = apiErrorCode(res, 'invalid_request');
+        return { ok: false, reason: code, code };
+      }
+      if (res.status !== 200 || !res.json || typeof res.json.ok !== 'boolean') {
+        return { ok: false, reason: 'server', code: 'server' };
+      }
+      if (res.json.ok === true) return { ok: true };
+      const code =
+        typeof res.json.code === 'string' && res.json.code ? res.json.code : 'internal';
+      const detail = typeof res.json.errorDetail === 'string' ? res.json.errorDetail : null;
+      return { ok: false, reason: code, code, detail };
+    });
+  }
+
+  function focusWindow(id: string): Promise<WindowActionResult> {
+    return windowAction(id, 'focus');
+  }
+
+  function toggleWindowZoom(id: string): Promise<WindowActionResult> {
+    return windowAction(id, 'toggle_zoom');
+  }
+
+  function setWindowPinned(appId: string, pinned: boolean): Promise<WindowActionResult> {
+    const id = String(appId == null ? '' : appId);
+    if (state.phase !== 'authorized' || !deviceToken) {
+      return Promise.resolve({ ok: false, reason: 'unauthorized', code: 'unauthorized' });
+    }
+    if (!id) {
+      return Promise.resolve({ ok: false, reason: 'invalid_request', code: 'invalid_request' });
+    }
+    const epoch = authEpoch;
+    return api('/api/windows/pin', {
+      method: 'POST',
+      body: JSON.stringify({ appId: id, pinned: !!pinned }),
+      auth: true,
+    }).then((res) => {
+      if (epoch !== authEpoch) return { ok: false, reason: 'stale' };
+      if (res.networkError) return { ok: false, reason: 'network', code: 'network' };
+      if (res.status === 401) {
+        handleUnauthorized(null, 'window');
+        return { ok: false, reason: 'unauthorized', code: 'unauthorized' };
+      }
+      if (res.status === 400) {
+        const code = apiErrorCode(res, 'invalid_request');
+        return { ok: false, reason: code, code };
+      }
+      if (res.status !== 200 || !res.json || typeof res.json.ok !== 'boolean') {
+        return { ok: false, reason: 'server', code: 'server' };
+      }
+      if (res.json.ok === true) return { ok: true };
+      const code =
+        typeof res.json.code === 'string' && res.json.code ? res.json.code : 'internal';
+      const detail = typeof res.json.errorDetail === 'string' ? res.json.errorDetail : null;
+      return { ok: false, reason: code, code, detail };
+    });
+  }
+
   function openInputChannel(): InputChannel {
     return createInputChannel({
       getToken: () => deviceToken,
@@ -1312,6 +1410,7 @@ export function createClient(options: ClientOptions): Client {
         stopTargetStream();
         clearTargetState(true);
         clearAgentsState(true);
+        clearWindowsState(true);
         return;
       }
       if (
@@ -1329,6 +1428,7 @@ export function createClient(options: ClientOptions): Client {
       stopTargetStream();
       clearTargetState(true);
       clearAgentsState(true);
+      clearWindowsState(true);
     });
     window.addEventListener('pageshow', () => {
       if (state.phase === 'authorized' && !(typeof document !== 'undefined' && document.hidden)) {
@@ -1361,11 +1461,15 @@ export function createClient(options: ClientOptions): Client {
     sendKey,
     focusAgent,
     toggleAgentZoom,
+    focusWindow,
+    toggleWindowZoom,
+    setWindowPinned,
     openInputChannel,
     reconnectTarget: () => {
       if (state.phase !== 'authorized') return;
       clearTargetState(true);
       clearAgentsState(true);
+      clearWindowsState(true);
       startTargetStream();
     },
     play,

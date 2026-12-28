@@ -10,6 +10,7 @@ mod stats;
 mod target_events;
 mod themes;
 mod tls;
+mod windows;
 
 use std::fs;
 use std::net::TcpListener;

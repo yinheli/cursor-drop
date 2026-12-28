@@ -453,6 +453,27 @@ export interface UiMessages {
       background?: boolean,
     ): string;
   };
+  windows: {
+    tab: string;
+    tabsAria: string;
+    tabsAriaNoAgents: string;
+    title: string;
+    hint: string;
+    pinned: string;
+    current: string;
+    zoomed: string;
+    empty: string;
+    permissionMissing: string;
+    unsupported: string;
+    cardAria(
+      title: string,
+      app: string,
+      location: string,
+      current: boolean,
+      pinned: boolean,
+      zoomed: boolean,
+    ): string;
+  };
   history: {
     loadingMore: string;
     loadOlder: string;
@@ -778,6 +799,30 @@ export const ui: Record<Language, UiMessages> = {
           status,
           age,
           current ? (background ? '当前对焦（后台）' : '当前对焦') : '',
+        ]
+          .filter(Boolean)
+          .join('，'),
+    },
+    windows: {
+      tab: '窗口',
+      tabsAria: '历史消息、控制、窗口与 Agents',
+      tabsAriaNoAgents: '历史消息、控制与窗口',
+      title: '窗口',
+      hint: '长按卡片固定应用',
+      pinned: '已固定',
+      current: '当前',
+      zoomed: '已放大',
+      empty: '没有打开的窗口。',
+      permissionMissing: '需要辅助功能权限才能列出窗口，请在电脑端开启后重试。',
+      unsupported: '当前平台暂不支持窗口切换。',
+      cardAria: (title, app, location, current, pinned, zoomed) =>
+        [
+          title || app,
+          app,
+          location,
+          current ? '当前窗口' : '',
+          pinned ? '已固定' : '',
+          zoomed ? '已放大' : '',
         ]
           .filter(Boolean)
           .join('，'),
@@ -1116,6 +1161,30 @@ export const ui: Record<Language, UiMessages> = {
           .filter(Boolean)
           .join(', '),
     },
+    windows: {
+      tab: 'Windows',
+      tabsAria: 'History, control, windows and Agents',
+      tabsAriaNoAgents: 'History, control and windows',
+      title: 'Windows',
+      hint: 'Hold a card to pin its app',
+      pinned: 'Pinned',
+      current: 'Current',
+      zoomed: 'Maximized',
+      empty: 'No open windows.',
+      permissionMissing: 'Accessibility permission is required to list windows. Enable it on the computer and try again.',
+      unsupported: 'Window switching is not supported on this platform yet.',
+      cardAria: (title, app, location, current, pinned, zoomed) =>
+        [
+          title || app,
+          app,
+          location,
+          current ? 'current window' : '',
+          pinned ? 'pinned' : '',
+          zoomed ? 'maximized' : '',
+        ]
+          .filter(Boolean)
+          .join(', '),
+    },
     history: {
       loadingMore: 'Loading…',
       loadOlder: 'Load older',
@@ -1236,7 +1305,7 @@ export function localizeDeviceName(
 
 const ERRORS: Record<Language, Record<string, string>> = {
   zh: {
-    accessibility_missing: '电脑未授予辅助功能权限，无法粘贴',
+    accessibility_missing: '电脑未授予辅助功能权限，无法完成操作',
     secure_input: '电脑处于安全输入状态，无法模拟粘贴',
     clipboard_read: '读取电脑剪贴板失败',
     clipboard_write: '写入电脑剪贴板失败',
@@ -1247,7 +1316,10 @@ const ERRORS: Record<Language, Record<string, string>> = {
     enter_failed: '文字已粘贴，但附加按键失败，请在电脑上手动操作',
     target_not_focused: '电脑上的落字面板仍在前台，请先切回要落字的窗口',
     agent_not_found: '这个 Agent 已不可用',
-    focus_failed: '对焦到 Agent 失败',
+    focus_failed: '切换焦点失败',
+    window_not_found: '这个窗口已不可用',
+    app_not_found: '这个应用已退出',
+    unsupported: '当前平台暂不支持窗口切换',
     cannot_zoom: '这个 Agent 所在的 Pane 无法最大化',
     zoom_failed: '切换最大化失败',
     internal: '电脑端内部错误',
@@ -1259,7 +1331,7 @@ const ERRORS: Record<Language, Record<string, string>> = {
     busy: '上一条还在落字，请稍候',
   },
   en: {
-    accessibility_missing: 'Accessibility permission is not granted on the computer; cannot paste',
+    accessibility_missing: 'Accessibility permission is not granted on the computer',
     secure_input: 'Secure input is active on the computer; cannot simulate paste',
     clipboard_read: 'Failed to read the computer clipboard',
     clipboard_write: 'Failed to write to the computer clipboard',
@@ -1270,7 +1342,10 @@ const ERRORS: Record<Language, Record<string, string>> = {
     enter_failed: 'Text pasted, but the follow-up key failed; press it on the computer',
     target_not_focused: 'The drop panel is still in front on the computer; switch back to the target window first',
     agent_not_found: 'This agent is no longer available',
-    focus_failed: 'Could not focus the agent',
+    focus_failed: 'Could not focus the target',
+    window_not_found: 'This window is no longer available',
+    app_not_found: 'This app is no longer running',
+    unsupported: 'Window switching is not supported on this platform yet',
     cannot_zoom: 'This agent\'s pane cannot be maximized',
     zoom_failed: 'Could not toggle maximization',
     internal: 'Internal computer-side error',

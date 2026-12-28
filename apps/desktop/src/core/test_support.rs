@@ -20,6 +20,9 @@ use crate::core::input::{MouseButton, ScrollDelta, ScrollPhase, ZoomPhase};
 use crate::core::keys::KeyChord;
 use crate::core::paste::PasteSuffix;
 use crate::core::system::Autostart;
+use crate::core::windows::{
+    RawWindow, WindowActionError, WindowReadError, WindowSource, WindowWake, WindowWatchHandle,
+};
 use crate::core::{Backend, PasteStatus};
 
 pub(crate) const TEST_PAIR_TOKEN: &str = "test_pair_token_0123456789abcdefghijklmnopqrstuvwxyz";
@@ -149,6 +152,10 @@ impl DesktopActions for FakeActions {
             Some(failure) => Err(failure),
             None => Ok(()),
         }
+    }
+
+    fn preflight_window(&self) -> Result<(), ActionFailure> {
+        self.preflight()
     }
 
     fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure> {
@@ -479,6 +486,111 @@ impl AgentProvider for FakeAgentProvider {
     }
 }
 
+pub(crate) struct FakeWindowSource {
+    windows: Mutex<Vec<RawWindow>>,
+    pub(crate) focus_calls: Mutex<Vec<String>>,
+    pub(crate) zoom_calls: Mutex<Vec<String>>,
+    pub(crate) focus_error: Mutex<Option<WindowActionError>>,
+    pub(crate) zoom_error: Mutex<Option<WindowActionError>>,
+    wake: Mutex<Option<WindowWake>>,
+}
+
+struct FakeWindowHandle;
+
+impl WindowWatchHandle for FakeWindowHandle {
+    fn stop(self: Box<Self>) {}
+}
+
+impl FakeWindowSource {
+    pub(crate) fn new() -> Arc<Self> {
+        Arc::new(Self {
+            windows: Mutex::new(Vec::new()),
+            focus_calls: Mutex::new(Vec::new()),
+            zoom_calls: Mutex::new(Vec::new()),
+            focus_error: Mutex::new(None),
+            zoom_error: Mutex::new(None),
+            wake: Mutex::new(None),
+        })
+    }
+
+    pub(crate) fn set_windows(&self, windows: Vec<RawWindow>) {
+        *self.windows.lock().unwrap() = windows;
+        let wake = self.wake.lock().unwrap().clone();
+        if let Some(wake) = wake {
+            wake();
+        }
+    }
+
+    pub(crate) fn focus_calls(&self) -> Vec<String> {
+        self.focus_calls.lock().unwrap().clone()
+    }
+
+    pub(crate) fn zoom_calls(&self) -> Vec<String> {
+        self.zoom_calls.lock().unwrap().clone()
+    }
+}
+
+impl WindowSource for FakeWindowSource {
+    fn read(&self) -> Result<Vec<RawWindow>, WindowReadError> {
+        Ok(self.windows.lock().unwrap().clone())
+    }
+
+    fn focus(&self, id: &str) -> Result<(), WindowActionError> {
+        self.focus_calls.lock().unwrap().push(id.to_string());
+        if let Some(error) = self.focus_error.lock().unwrap().clone() {
+            return Err(error);
+        }
+        let mut windows = self.windows.lock().unwrap();
+        if !windows.iter().any(|w| w.id == id) {
+            return Err(WindowActionError::NotFound);
+        }
+        for w in windows.iter_mut() {
+            w.current = w.id == id;
+        }
+        Ok(())
+    }
+
+    fn toggle_zoom(&self, id: &str) -> Result<(), WindowActionError> {
+        self.zoom_calls.lock().unwrap().push(id.to_string());
+        if let Some(error) = self.zoom_error.lock().unwrap().clone() {
+            return Err(error);
+        }
+        let mut windows = self.windows.lock().unwrap();
+        let Some(window) = windows.iter_mut().find(|w| w.id == id) else {
+            return Err(WindowActionError::NotFound);
+        };
+        window.zoomed = !window.zoomed;
+        Ok(())
+    }
+
+    fn watch(&self, wake: WindowWake) -> Box<dyn WindowWatchHandle> {
+        *self.wake.lock().unwrap() = Some(wake);
+        Box::new(FakeWindowHandle)
+    }
+}
+
+pub(crate) fn sample_raw_window(
+    id: &str,
+    app_id: &str,
+    title: &str,
+    display_id: &str,
+    display: &str,
+    current: bool,
+) -> RawWindow {
+    RawWindow {
+        id: id.to_string(),
+        app_id: app_id.to_string(),
+        app: app_id.to_string(),
+        title: title.to_string(),
+        display_id: display_id.to_string(),
+        display: display.to_string(),
+        space_id: Some("1".to_string()),
+        space: Some("桌面 1".to_string()),
+        current,
+        zoomed: false,
+    }
+}
+
 pub(crate) fn sample_raw_agent(
     id: &str,
     space: &str,
@@ -509,6 +621,7 @@ pub(crate) struct TestEnv {
     pub(crate) wake_count: Arc<AtomicUsize>,
     pub(crate) target_watcher: Arc<FakeTargetWatcher>,
     pub(crate) agent_provider: Arc<FakeAgentProvider>,
+    pub(crate) window_source: Arc<FakeWindowSource>,
 }
 
 impl TestEnv {
@@ -556,6 +669,7 @@ impl TestEnv {
             Arc::new(move || *status_for_provider.lock().unwrap());
         let target_watcher = FakeTargetWatcher::new();
         let agent_provider = FakeAgentProvider::new();
+        let window_source = FakeWindowSource::new();
         let backend = Backend::create_for_test(
             data_dir.to_path_buf(),
             actions.clone(),
@@ -563,6 +677,7 @@ impl TestEnv {
             provider,
             target_watcher.clone(),
             vec![agent_provider.clone()],
+            window_source.clone(),
             ttl,
         )
         .expect("create backend");
@@ -583,6 +698,7 @@ impl TestEnv {
             wake_count,
             target_watcher,
             agent_provider,
+            window_source,
         }
     }
 

@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use super::agents::AgentSubscription;
 use super::http::json_error;
 use super::server::{bearer_token, query_param};
+use super::windows::WindowSubscription;
 use super::{Inner, Lang, devices};
 
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -592,11 +593,14 @@ struct EventsStreamState {
     lang: Lang,
     subscription: TargetSubscription,
     agents_subscription: AgentSubscription,
+    window_subscription: WindowSubscription,
     _permit: tokio::sync::OwnedSemaphorePermit,
     rx: watch::Receiver<u64>,
     agents_rx: watch::Receiver<u64>,
+    window_rx: watch::Receiver<u64>,
     last: Option<String>,
     last_agents: Option<String>,
+    last_windows: Option<String>,
     recheck: tokio::time::Interval,
     expires_at: tokio::time::Instant,
 }
@@ -607,10 +611,12 @@ fn build_target_stream(
     lang: Lang,
     subscription: TargetSubscription,
     agents_subscription: AgentSubscription,
+    window_subscription: WindowSubscription,
     permit: tokio::sync::OwnedSemaphorePermit,
 ) -> impl Stream<Item = Result<Event, Infallible>> {
     let rx = inner.targets.generation_receiver();
     let agents_rx = inner.agents.generation_receiver();
+    let window_rx = inner.windows.generation_receiver();
     let recheck = tokio::time::interval_at(
         tokio::time::Instant::now() + EVENT_RECHECK_INTERVAL,
         EVENT_RECHECK_INTERVAL,
@@ -622,11 +628,14 @@ fn build_target_stream(
         lang,
         subscription,
         agents_subscription,
+        window_subscription,
         _permit: permit,
         rx,
         agents_rx,
+        window_rx,
         last: None,
         last_agents: None,
+        last_windows: None,
         recheck,
         expires_at,
     };
@@ -637,11 +646,14 @@ fn build_target_stream(
             lang,
             subscription,
             agents_subscription,
+            window_subscription,
             _permit,
             mut rx,
             mut agents_rx,
+            mut window_rx,
             mut last,
             mut last_agents,
+            mut last_windows,
             mut recheck,
             expires_at,
         } = state;
@@ -667,11 +679,14 @@ fn build_target_stream(
                         lang,
                         subscription,
                         agents_subscription,
+                        window_subscription,
                         _permit,
                         rx,
                         agents_rx,
+                        window_rx,
                         last,
                         last_agents,
+                        last_windows,
                         recheck,
                         expires_at,
                     },
@@ -693,11 +708,47 @@ fn build_target_stream(
                             lang,
                             subscription,
                             agents_subscription,
+                            window_subscription,
                             _permit,
                             rx,
                             agents_rx,
+                            window_rx,
                             last,
                             last_agents,
+                            last_windows,
+                            recheck,
+                            expires_at,
+                        },
+                    ));
+                }
+            }
+            let windows_snapshot = window_subscription.snapshot();
+            if !windows_snapshot.windows.is_empty()
+                || windows_snapshot.status != super::windows::WindowStatus::Ok
+                || last_windows.is_some()
+            {
+                let Ok(windows_json) = serde_json::to_string(&windows_snapshot) else {
+                    return None;
+                };
+                if last_windows.as_deref() != Some(windows_json.as_str()) {
+                    last_windows = Some(windows_json.clone());
+                    let event = Event::default().event("windows").data(windows_json);
+                    return Some((
+                        Ok::<Event, Infallible>(event),
+                        EventsStreamState {
+                            inner,
+                            token,
+                            lang,
+                            subscription,
+                            agents_subscription,
+                            window_subscription,
+                            _permit,
+                            rx,
+                            agents_rx,
+                            window_rx,
+                            last,
+                            last_agents,
+                            last_windows,
                             recheck,
                             expires_at,
                         },
@@ -711,6 +762,11 @@ fn build_target_stream(
                     }
                 }
                 changed = agents_rx.changed() => {
+                    if changed.is_err() {
+                        return None;
+                    }
+                }
+                changed = window_rx.changed() => {
                     if changed.is_err() {
                         return None;
                     }
@@ -764,26 +820,29 @@ pub(crate) async fn events_handler(
     };
     let targets = Arc::clone(&inner.targets);
     let agents = Arc::clone(&inner.agents);
-    let (subscription, agents_subscription) = match tokio::task::spawn_blocking(move || {
-        (targets.subscribe(), agents.subscribe())
-    })
-    .await
-    {
-        Ok(subscriptions) => subscriptions,
-        Err(_) => {
-            return json_error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal",
-                "Could not start target events",
-            );
-        }
-    };
+    let windows = Arc::clone(&inner.windows);
+    let (subscription, agents_subscription, window_subscription) =
+        match tokio::task::spawn_blocking(move || {
+            (targets.subscribe(), agents.subscribe(), windows.subscribe())
+        })
+        .await
+        {
+            Ok(subscriptions) => subscriptions,
+            Err(_) => {
+                return json_error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "internal",
+                    "Could not start target events",
+                );
+            }
+        };
     let stream = build_target_stream(
         inner.clone(),
         token,
         lang,
         subscription,
         agents_subscription,
+        window_subscription,
         permit,
     );
     Sse::new(stream)

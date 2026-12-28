@@ -29,6 +29,7 @@ mod themes;
 mod tls;
 mod updater;
 mod web;
+mod windows;
 
 #[cfg(test)]
 mod test_support;
@@ -310,6 +311,7 @@ pub(crate) struct Inner {
     pub(crate) actions: Arc<dyn actuator::DesktopActions>,
     pub(crate) targets: Arc<focus::TargetService>,
     pub(crate) agents: Arc<agents::AgentService>,
+    pub(crate) windows: Arc<windows::WindowService>,
     pub(crate) autostart: Arc<dyn system::Autostart>,
     pub(crate) paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
     pub(crate) tls: tls::TlsIdentity,
@@ -569,12 +571,14 @@ impl Backend {
             status_provider,
             Arc::new(focus::SystemTargetWatcher::new()),
             vec![Arc::new(agents::HerdrAgentProvider::new())],
+            windows::system_window_source(),
             Duration::from_secs(120),
         )?;
         updater::spawn(backend.inner.clone());
         Ok(backend)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn create(
         data_dir: PathBuf,
         actions: Arc<dyn actuator::DesktopActions>,
@@ -582,6 +586,7 @@ impl Backend {
         paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
         target_watcher: Arc<dyn focus::TargetWatcher>,
         agent_providers: Vec<Arc<dyn agents::AgentProvider>>,
+        window_source: Arc<dyn windows::WindowSource>,
         resolved_ttl: Duration,
     ) -> Result<Self, CoreError> {
         std::fs::create_dir_all(&data_dir).map_err(CoreError::Io)?;
@@ -691,6 +696,7 @@ impl Backend {
             actions,
             targets: focus::TargetService::new(target_watcher),
             agents: agents::AgentService::new(agent_providers),
+            windows: windows::WindowService::new(window_source),
             autostart,
             paste_status_provider,
             tls: tls_identity,
@@ -738,6 +744,7 @@ impl Backend {
     }
 
     #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn create_for_test(
         data_dir: PathBuf,
         actions: Arc<dyn actuator::DesktopActions>,
@@ -745,6 +752,7 @@ impl Backend {
         paste_status_provider: Arc<dyn Fn() -> PasteStatus + Send + Sync>,
         target_watcher: Arc<dyn focus::TargetWatcher>,
         agent_providers: Vec<Arc<dyn agents::AgentProvider>>,
+        window_source: Arc<dyn windows::WindowSource>,
         resolved_ttl: Duration,
     ) -> Result<Self, CoreError> {
         Self::create(
@@ -754,6 +762,7 @@ impl Backend {
             paste_status_provider,
             target_watcher,
             agent_providers,
+            window_source,
             resolved_ttl,
         )
     }
@@ -761,6 +770,11 @@ impl Backend {
     #[cfg(test)]
     pub(crate) fn refresh_agents_for_test(&self) {
         self.inner.agents.refresh();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn refresh_windows_for_test(&self) {
+        self.inner.windows.refresh();
     }
 
     pub fn was_first_run(&self) -> bool {

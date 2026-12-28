@@ -73,6 +73,7 @@ const SKIPPED_HISTORY_REASONS: ReadonlySet<ClientEventReason> = new Set([
   'layout',
   'target',
   'agents',
+  'windows',
 ]);
 
 export function ThemeApp({ theme }: { theme: ThemeRuntime }) {

@@ -320,6 +320,8 @@ fn build_router(inner: Arc<Inner>) -> Router {
         .route("/api/ping", get(ping_handler))
         .route("/api/keys", post(send_key_chord))
         .route("/api/agents/action", post(agent_action))
+        .route("/api/windows/action", post(window_action))
+        .route("/api/windows/pin", post(window_pin))
         .route("/api/input", get(input_session::input_socket))
         .route("/api/events", get(super::focus::events_handler))
         .route("/api/themes", get(list_themes))
@@ -1037,7 +1039,7 @@ async fn agent_action(
     let result = tokio::task::spawn_blocking(
         move || -> Result<Result<(), super::agents::AgentFocusError>, super::action::ActionFailure> {
             let _permit = permit;
-            actions.preflight()?;
+            actions.preflight_window()?;
             let outcome = if toggle_zoom {
                 agents.toggle_zoom(&provider, &agent_id)
             } else {
@@ -1086,6 +1088,172 @@ async fn agent_action(
                 "internal",
                 "Agent action task failed",
             )
+        }
+    }
+}
+
+async fn window_action(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Response {
+    if let Err(response) = authorize_api_device(&inner, &headers) {
+        return response;
+    }
+    let map = match parse_json_map(body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    if map.len() != 2 {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Window action request must contain action and id",
+        );
+    }
+    let action = map.get("action").and_then(Value::as_str);
+    let id = map.get("id").and_then(Value::as_str);
+    let (Some(action), Some(id)) = (action, id) else {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Window action request must contain action and id",
+        );
+    };
+    if !super::windows::valid_window_id(id) {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Invalid window action request",
+        );
+    }
+    let toggle_zoom = match action {
+        "focus" => false,
+        "toggle_zoom" => true,
+        _ => {
+            return json_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "action must be focus or toggle_zoom",
+            );
+        }
+    };
+
+    let permit = match inner.send_gate.clone().acquire_owned().await {
+        Ok(permit) => permit,
+        Err(_) => {
+            return json_error(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "internal",
+                "Action queue is unavailable",
+            );
+        }
+    };
+    let actions = inner.actions.clone();
+    let windows = inner.windows.clone();
+    let id = id.to_string();
+    let result = tokio::task::spawn_blocking(
+        move || -> Result<Result<(), super::windows::WindowActionError>, super::action::ActionFailure> {
+            let _permit = permit;
+            actions.preflight()?;
+            let outcome = if toggle_zoom {
+                windows.toggle_zoom(&id)
+            } else {
+                windows.focus(&id)
+            };
+            Ok(outcome)
+        },
+    )
+    .await;
+    match result {
+        Ok(Ok(Ok(()))) => {
+            inner.windows.refresh();
+            (StatusCode::OK, Json(json!({ "ok": true }))).into_response()
+        }
+        Ok(Ok(Err(error))) => {
+            inner.windows.refresh();
+            let code = error.code();
+            let mut body = json!({
+                "ok": false,
+                "code": code,
+                "error": error.message(),
+            });
+            if let Some(detail) = error.detail() {
+                body["errorDetail"] = Value::String(detail.to_string());
+            }
+            (StatusCode::OK, Json(body)).into_response()
+        }
+        Ok(Err(failure)) => {
+            let code = failure.code();
+            let mut body = json!({
+                "ok": false,
+                "code": code,
+                "error": failure_message(code),
+            });
+            if let Some(detail) = failure.detail {
+                body["errorDetail"] = Value::String(detail);
+            }
+            (StatusCode::OK, Json(body)).into_response()
+        }
+        Err(join_error) => {
+            tracing::warn!("window action task did not complete: {join_error}");
+            json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "Window action task failed",
+            )
+        }
+    }
+}
+
+async fn window_pin(
+    State(inner): State<Arc<Inner>>,
+    headers: HeaderMap,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Response {
+    if let Err(response) = authorize_api_device(&inner, &headers) {
+        return response;
+    }
+    let map = match parse_json_map(body) {
+        Ok(map) => map,
+        Err(response) => return response,
+    };
+    if map.len() != 2 {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Window pin request must contain appId and pinned",
+        );
+    }
+    let app_id = map.get("appId").and_then(Value::as_str);
+    let pinned = map.get("pinned").and_then(Value::as_bool);
+    let (Some(app_id), Some(pinned)) = (app_id, pinned) else {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Window pin request must contain appId and pinned",
+        );
+    };
+    if !super::windows::valid_app_id(app_id) {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Invalid window pin request",
+        );
+    }
+    match inner.windows.set_pinned(app_id, pinned) {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
+        Err(error) => {
+            let code = error.code();
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "ok": false,
+                    "code": code,
+                    "error": error.message(),
+                })),
+            )
+                .into_response()
         }
     }
 }

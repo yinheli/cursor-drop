@@ -20,6 +20,7 @@ function context(agents: AgentSnapshot): AppContextValue {
     phase: 'authorized',
     wheelSide: 'left',
     agents,
+    windows: { status: 'ok', windows: [] },
   } as unknown as ClientState;
   return {
     state,
@@ -28,6 +29,9 @@ function context(agents: AgentSnapshot): AppContextValue {
     client: {
       focusAgent: () => Promise.resolve({ ok: true }),
       toggleAgentZoom: () => Promise.resolve({ ok: true }),
+      focusWindow: () => Promise.resolve({ ok: true }),
+      toggleWindowZoom: () => Promise.resolve({ ok: true }),
+      setWindowPinned: () => Promise.resolve({ ok: true }),
     },
     refreshHistory: () => {},
     openStats: () => {},

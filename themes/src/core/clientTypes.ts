@@ -4,8 +4,10 @@ import type { LatencyProbeResult } from './latencyTest';
 import type { QuickActionProfile } from './quickActions';
 import type { SoundKind, SoundProfile, SoundSettings } from './sounds';
 import type { TargetSnapshot } from './targetStream';
+import type { WindowSnapshot } from './windowsStream';
 
 export type { AgentPanel, AgentProviderInfo, AgentSnapshot, AgentStatus } from './agentsStream';
+export type { WindowPanel, WindowSnapshot, WindowStatus } from './windowsStream';
 export type { SwipeDirection, ZoomPhase } from './controlInput';
 export type {
   TargetDetail,
@@ -49,8 +51,16 @@ export interface SendKeyResult {
 }
 
 export type AgentAction = 'focus' | 'toggle_zoom';
+export type WindowAction = 'focus' | 'toggle_zoom';
 
 export interface AgentActionResult {
+  ok: boolean;
+  reason?: string;
+  code?: string;
+  detail?: string | null;
+}
+
+export interface WindowActionResult {
   ok: boolean;
   reason?: string;
   code?: string;
@@ -144,6 +154,7 @@ export interface ClientState {
   themeSwitchingId: string | null;
   target: TargetSnapshot | null;
   agents: AgentSnapshot;
+  windows: WindowSnapshot;
 }
 
 export type ClientEventReason =
@@ -167,7 +178,8 @@ export type ClientEventReason =
   | 'themes'
   | 'theme'
   | 'target'
-  | 'agents';
+  | 'agents'
+  | 'windows';
 
 export interface ClientEventPayload {
   after?: string;
@@ -287,6 +299,9 @@ export interface Client {
   sendKey(chord: KeyChordPayload): Promise<SendKeyResult>;
   focusAgent(provider: string, id: string): Promise<AgentActionResult>;
   toggleAgentZoom(provider: string, id: string): Promise<AgentActionResult>;
+  focusWindow(id: string): Promise<WindowActionResult>;
+  toggleWindowZoom(id: string): Promise<WindowActionResult>;
+  setWindowPinned(appId: string, pinned: boolean): Promise<WindowActionResult>;
   openInputChannel(): InputChannel;
   reconnectTarget(): void;
   play(kind: SoundKind): void;
