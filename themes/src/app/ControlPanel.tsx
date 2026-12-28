@@ -8,9 +8,12 @@ import {
   createTwoFingerGestureClassifier,
   decayVelocity,
   flingVelocity,
+  oneEuroAlpha,
   panPhaseForEpoch,
-  pointerFollowAlpha,
   pointerGainForSpeed,
+  POINTER_DERIVATIVE_CUTOFF_HZ,
+  POINTER_MIN_CUTOFF_HZ,
+  POINTER_SPEED_BETA,
   scrollFollowAlpha,
   selectionGainForSpeed,
   scrollPixelsForPanDelta,
@@ -101,7 +104,6 @@ interface PadGesture {
   swipeStartX: number;
   swipeStartY: number;
   swipeFired: boolean;
-  moveSamples: Array<{ t: number; x: number; y: number }>;
   tapPoints: Array<{ x: number; y: number }>;
 }
 
@@ -592,12 +594,19 @@ export function ControlPanel({ active }: { active: boolean }) {
     
     const padPointers = new Map<number, PadPointer>();
     let padGesture: PadGesture | null = null;
-    let padSmoothX = 0;
-    let padSmoothY = 0;
+    let padRawX = 0;
+    let padRawY = 0;
+    let padPrevRawX = 0;
+    let padPrevRawY = 0;
+    let padFilteredX = 0;
+    let padFilteredY = 0;
+    let padFilteredVelX = 0;
+    let padFilteredVelY = 0;
     let padSmoothTargetX = 0;
     let padSmoothTargetY = 0;
     let padSentX = 0;
     let padSentY = 0;
+    let padGain = 2;
     let padSmoothRaf = 0;
     let padSmoothLastTime = 0;
     let twoFingerFrame = 0;
@@ -663,17 +672,35 @@ export function ControlPanel({ active }: { active: boolean }) {
 
     const resetPadSmooth = () => {
       stopPadSmooth();
-      padSmoothX = 0;
-      padSmoothY = 0;
+      padRawX = 0;
+      padRawY = 0;
+      padPrevRawX = 0;
+      padPrevRawY = 0;
+      padFilteredX = 0;
+      padFilteredY = 0;
+      padFilteredVelX = 0;
+      padFilteredVelY = 0;
       padSmoothTargetX = 0;
       padSmoothTargetY = 0;
       padSentX = 0;
       padSentY = 0;
+      padGain = 2;
       padSmoothLastTime = 0;
     };
 
+    const padSelectionMode = () =>
+      Boolean(padGesture?.continuing || selectionLockedRef.current);
+
     const flushPadNow = () => {
       stopPadSmooth();
+      const residualX = padRawX - padFilteredX;
+      const residualY = padRawY - padFilteredY;
+      if (residualX !== 0 || residualY !== 0) {
+        padSmoothTargetX += residualX * padGain;
+        padSmoothTargetY += residualY * padGain;
+        padFilteredX = padRawX;
+        padFilteredY = padRawY;
+      }
       const dx = padSmoothTargetX - padSentX;
       const dy = padSmoothTargetY - padSentY;
       if (dx !== 0 || dy !== 0) {
@@ -688,16 +715,33 @@ export function ControlPanel({ active }: { active: boolean }) {
       if (!padGesture || !padGesture.dragging || padPointers.size !== 1) return;
       const dt = clamp((now - padSmoothLastTime) / 1000, 0.001, 0.05);
       padSmoothLastTime = now;
-      const speed = vectorPathSpeed(padGesture.moveSamples, now);
-      const alpha = pointerFollowAlpha(dt, speed);
-      padSmoothX += (padSmoothTargetX - padSmoothX) * alpha;
-      padSmoothY += (padSmoothTargetY - padSmoothY) * alpha;
-      if (Math.abs(padSmoothTargetX - padSmoothX) < 0.002) padSmoothX = padSmoothTargetX;
-      if (Math.abs(padSmoothTargetY - padSmoothY) < 0.002) padSmoothY = padSmoothTargetY;
-      const dx = padSmoothX - padSentX;
-      const dy = padSmoothY - padSentY;
-      padSentX = padSmoothX;
-      padSentY = padSmoothY;
+      const rawVX = (padRawX - padPrevRawX) / dt;
+      const rawVY = (padRawY - padPrevRawY) / dt;
+      padPrevRawX = padRawX;
+      padPrevRawY = padRawY;
+      const velocityAlpha = oneEuroAlpha(dt, POINTER_DERIVATIVE_CUTOFF_HZ);
+      padFilteredVelX += (rawVX - padFilteredVelX) * velocityAlpha;
+      padFilteredVelY += (rawVY - padFilteredVelY) * velocityAlpha;
+      const speed = Math.hypot(padFilteredVelX, padFilteredVelY);
+      const cutoff = POINTER_MIN_CUTOFF_HZ + POINTER_SPEED_BETA * speed;
+      const alpha = oneEuroAlpha(dt, cutoff);
+      let nextX = padFilteredX + (padRawX - padFilteredX) * alpha;
+      let nextY = padFilteredY + (padRawY - padFilteredY) * alpha;
+      if (Math.abs(padRawX - nextX) < 0.002) nextX = padRawX;
+      if (Math.abs(padRawY - nextY) < 0.002) nextY = padRawY;
+      const deltaX = nextX - padFilteredX;
+      const deltaY = nextY - padFilteredY;
+      padFilteredX = nextX;
+      padFilteredY = nextY;
+      padGain = padSelectionMode()
+        ? selectionGainForSpeed(speed)
+        : pointerGainForSpeed(speed);
+      padSmoothTargetX += deltaX * padGain;
+      padSmoothTargetY += deltaY * padGain;
+      const dx = padSmoothTargetX - padSentX;
+      const dy = padSmoothTargetY - padSentY;
+      padSentX = padSmoothTargetX;
+      padSentY = padSmoothTargetY;
       channelRef.current?.sendMove(dx, dy);
       padSmoothRaf = window.requestAnimationFrame(stepPadSmooth);
     };
@@ -708,20 +752,20 @@ export function ControlPanel({ active }: { active: boolean }) {
       padSmoothRaf = window.requestAnimationFrame(stepPadSmooth);
     };
 
-    const startPadMotion = (dx: number, dy: number) => {
+    const startPadMotion = (dx: number, dy: number, rawX: number, rawY: number) => {
+      padRawX = rawX;
+      padRawY = rawY;
+      padPrevRawX = rawX;
+      padPrevRawY = rawY;
+      padFilteredX = rawX;
+      padFilteredY = rawY;
+      padFilteredVelX = 0;
+      padFilteredVelY = 0;
       padSmoothTargetX = dx;
       padSmoothTargetY = dy;
-      padSmoothX = dx;
-      padSmoothY = dy;
       padSentX = dx;
       padSentY = dy;
       if (dx !== 0 || dy !== 0) channelRef.current?.sendMove(dx, dy);
-      startPadSmooth();
-    };
-
-    const addPadMotion = (dx: number, dy: number) => {
-      padSmoothTargetX += dx;
-      padSmoothTargetY += dy;
       startPadSmooth();
     };
 
@@ -918,7 +962,6 @@ export function ControlPanel({ active }: { active: boolean }) {
           swipeStartX: 0,
           swipeStartY: 0,
           swipeFired: false,
-          moveSamples: [{ t: performance.now(), x: 0, y: 0 }],
           tapPoints: locked ? [] : [{ x: event.clientX, y: event.clientY }],
         };
         padGesture = gesture;
@@ -995,7 +1038,6 @@ export function ControlPanel({ active }: { active: boolean }) {
           padGesture.tapPoints.push({ x: event.clientX, y: event.clientY });
         }
         resetPadSmooth();
-        padGesture.moveSamples = [{ t: performance.now(), x: 0, y: 0 }];
         setPadVisual(0, 0);
       }
     };
@@ -1007,8 +1049,6 @@ export function ControlPanel({ active }: { active: boolean }) {
       const totalX = event.clientX - pointer.startX;
       const totalY = event.clientY - pointer.startY;
       padGesture.maxMove = Math.max(padGesture.maxMove, Math.hypot(totalX, totalY));
-      const stepX = event.clientX - pointer.lastX;
-      const stepY = event.clientY - pointer.lastY;
       pointer.lastX = event.clientX;
       pointer.lastY = event.clientY;
       if (
@@ -1111,15 +1151,12 @@ export function ControlPanel({ active }: { active: boolean }) {
       }
       if (padPointers.size !== 1 || padGesture.pointers !== 1) return;
       setPadVisual(totalX, totalY);
-      const sampleNow = performance.now();
-      const moveSamples = padGesture.moveSamples;
-      moveSamples.push({ t: sampleNow, x: totalX, y: totalY });
-      while (moveSamples.length > 2 && sampleNow - moveSamples[0].t > 100) {
-        moveSamples.shift();
-      }
-      const speed = vectorPathSpeed(moveSamples, sampleNow);
+      padRawX = totalX;
+      padRawY = totalY;
       if (!padGesture.dragging) {
         if (padGesture.maxMove < PAD_DRAG_THRESHOLD) return;
+        const elapsed = Math.max((performance.now() - padGesture.startedAt) / 1000, 0.016);
+        const speed = Math.hypot(totalX, totalY) / elapsed;
         if (padGesture.armed && !padGesture.continuing) {
           const sent = channelRef.current?.sendDrag('begin') ?? false;
           if (!sent) {
@@ -1132,7 +1169,8 @@ export function ControlPanel({ active }: { active: boolean }) {
           pad.classList.remove('is-arming');
           setSelectionLock(true);
           const gain = selectionGainForSpeed(speed);
-          startPadMotion(totalX * gain, totalY * gain);
+          padGain = gain;
+          startPadMotion(totalX * gain, totalY * gain, totalX, totalY);
           return;
         }
         padGesture.dragging = true;
@@ -1144,14 +1182,11 @@ export function ControlPanel({ active }: { active: boolean }) {
         const gain = padGesture.continuing
           ? selectionGainForSpeed(speed)
           : pointerGainForSpeed(speed);
-        startPadMotion(totalX * gain, totalY * gain);
+        padGain = gain;
+        startPadMotion(totalX * gain, totalY * gain, totalX, totalY);
         return;
       }
-      const gain =
-        padGesture.continuing || selectionLockedRef.current
-          ? selectionGainForSpeed(speed)
-          : pointerGainForSpeed(speed);
-      addPadMotion(stepX * gain, stepY * gain);
+      startPadSmooth();
     };
 
     const endPadPointer = (event: PointerEvent | undefined, invalid: boolean) => {

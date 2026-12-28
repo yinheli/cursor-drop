@@ -13,8 +13,9 @@ export const WHEEL_FLING_MIN_VELOCITY = 70;
 export const WHEEL_STOP_VELOCITY = 36;
 export const WHEEL_MAX_VELOCITY = 5000;
 export const PAN_SCROLL_GAIN = 1.35;
-export const POINTER_FOLLOW_MIN_HZ = 9;
-export const POINTER_FOLLOW_SPEED_HZ = 0.05;
+export const POINTER_MIN_CUTOFF_HZ = 2;
+export const POINTER_SPEED_BETA = 0.2;
+export const POINTER_DERIVATIVE_CUTOFF_HZ = 2;
 export const PAN_START_PX = 8;
 export const PINCH_START_PX = 8;
 export const SWIPE_START_PX = 12;
@@ -35,15 +36,18 @@ function exponentialGain(distance: number, base: number, spread: number, scale: 
   return base + spread * (1 - Math.exp(-distance / scale));
 }
 
-function followAlpha(dtSeconds: number, speed: number, minHz: number, speedHz: number): number {
+function cutoffAlpha(dtSeconds: number, cutoffHz: number): number {
   if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return 1;
-  const normalizedSpeed = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  const cutoff = minHz + speedHz * normalizedSpeed;
-  return 1 - Math.exp(-dtSeconds * 2 * Math.PI * cutoff);
+  return 1 - Math.exp(-dtSeconds * 2 * Math.PI * cutoffHz);
 }
 
-export function pointerFollowAlpha(dtSeconds: number, speed: number): number {
-  return followAlpha(dtSeconds, speed, POINTER_FOLLOW_MIN_HZ, POINTER_FOLLOW_SPEED_HZ);
+export function oneEuroAlpha(dtSeconds: number, cutoffHz: number): number {
+  return cutoffAlpha(dtSeconds, cutoffHz);
+}
+
+function followAlpha(dtSeconds: number, speed: number, minHz: number, speedHz: number): number {
+  if (!Number.isFinite(speed) || speed <= 0) return cutoffAlpha(dtSeconds, minHz);
+  return cutoffAlpha(dtSeconds, minHz + speedHz * speed);
 }
 
 export function pointerGainForSpeed(speed: number): number {

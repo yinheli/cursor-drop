@@ -22,10 +22,10 @@ import {
   decayVelocity,
   momentumFriction,
   flingVelocity,
+  oneEuroAlpha,
   panPhaseForEpoch,
-  selectionGainForSpeed,
-  pointerFollowAlpha,
   pointerGainForSpeed,
+  selectionGainForSpeed,
   scrollAcceleration,
   scrollFollowAlpha,
   scrollPixelsForPanDelta,
@@ -45,13 +45,10 @@ import {
 
 describe('control input math', () => {
   it('follows fractional pointer motion with speed-adaptive gain and filtering', () => {
-    expect(pointerFollowAlpha(0, 100)).toBe(1);
-    expect(pointerFollowAlpha(Number.NaN, 100)).toBe(1);
-    const slow = pointerFollowAlpha(1 / 60, 20);
-    const fast = pointerFollowAlpha(1 / 60, 1200);
-    expect(slow).toBeGreaterThan(0.5);
-    expect(fast).toBeGreaterThan(slow);
-    expect(fast).toBeLessThanOrEqual(1);
+    expect(oneEuroAlpha(0, 2)).toBe(1);
+    expect(oneEuroAlpha(Number.NaN, 2)).toBe(1);
+    expect(oneEuroAlpha(1 / 60, 2)).toBeGreaterThan(0.15);
+    expect(oneEuroAlpha(1 / 60, 30)).toBeGreaterThan(oneEuroAlpha(1 / 60, 2));
     expect(pointerGainForSpeed(0)).toBeCloseTo(2, 5);
     expect(pointerGainForSpeed(2000)).toBeGreaterThan(pointerGainForSpeed(100));
     expect(pointerGainForSpeed(10000)).toBeLessThanOrEqual(4.8);
