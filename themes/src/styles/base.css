@@ -1045,14 +1045,6 @@ button[data-lang-toggle] {
   font-family: var(--font-ui, inherit);
 }
 
-.suffix-cap {
-  padding: 0 3px 0 5px;
-  font-size: 10.5px;
-  letter-spacing: .04em;
-  color: var(--qb-muted, inherit);
-  white-space: nowrap;
-}
-
 .suffix-opt {
   min-height: 28px;
   padding: 0 7px;
@@ -1078,12 +1070,6 @@ button[data-lang-toggle] {
   font-family: var(--qb-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace), "Apple Symbols", "Segoe UI Symbol";
   font-variant-ligatures: none;
   font-synthesis: none;
-}
-
-@media (max-width: 360px) {
-  .suffix-cap {
-    display: none;
-  }
 }
 
 .composer-tools {

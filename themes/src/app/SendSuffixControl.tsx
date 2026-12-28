@@ -26,9 +26,6 @@ export function SendSuffixControl({ className = '' }: SendSuffixControlProps) {
       aria-label={s.groupAria}
       data-suffix-ctl
     >
-      <span className="suffix-cap" aria-hidden="true">
-        {s.label}
-      </span>
       {options.map((option) => (
         <button
           key={option.id}

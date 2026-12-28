@@ -247,7 +247,6 @@ export interface UiMessages {
     wheelRight: string;
   };
   suffix: {
-    label: string;
     groupAria: string;
     none: string;
     noneTitle: string;
@@ -577,7 +576,6 @@ export const ui: Record<Language, UiMessages> = {
       wheelRight: '滚轮在右',
     },
     suffix: {
-      label: '附加',
       groupAria: '发送后附加的按键',
       none: '无',
       noneTitle: '只发送文字',
@@ -935,7 +933,6 @@ export const ui: Record<Language, UiMessages> = {
       wheelRight: 'Wheel right',
     },
     suffix: {
-      label: 'After',
       groupAria: 'Key sent after the text',
       none: 'None',
       noneTitle: 'Text only',
