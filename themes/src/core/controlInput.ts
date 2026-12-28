@@ -31,67 +31,71 @@ export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-export function scalePointerDelta(dx: number, dy: number): { dx: number; dy: number } {
-  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return { dx: 0, dy: 0 };
-  const distance = Math.hypot(dx, dy);
-  if (distance === 0) return { dx: 0, dy: 0 };
-  const gain = 2 + 2.8 * (1 - Math.exp(-distance / 11));
-  return { dx: dx * gain, dy: dy * gain };
+function exponentialGain(distance: number, base: number, spread: number, scale: number): number {
+  return base + spread * (1 - Math.exp(-distance / scale));
 }
 
-export function scaleSelectionDelta(dx: number, dy: number): { dx: number; dy: number } {
-  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return { dx: 0, dy: 0 };
-  const distance = Math.hypot(dx, dy);
-  if (distance === 0) return { dx: 0, dy: 0 };
-  const gain =
-    SELECTION_GAIN_SLOW +
-    SELECTION_GAIN_SPREAD * (1 - Math.exp(-distance / SELECTION_GAIN_DISTANCE));
-  return { dx: dx * gain, dy: dy * gain };
+function followAlpha(dtSeconds: number, speed: number, minHz: number, speedHz: number): number {
+  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return 1;
+  const normalizedSpeed = Number.isFinite(speed) && speed > 0 ? speed : 0;
+  const cutoff = minHz + speedHz * normalizedSpeed;
+  return 1 - Math.exp(-dtSeconds * 2 * Math.PI * cutoff);
 }
 
 export function pointerFollowAlpha(dtSeconds: number, speed: number): number {
-  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return 1;
-  const normalizedSpeed = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  const cutoff = POINTER_FOLLOW_MIN_HZ + POINTER_FOLLOW_SPEED_HZ * normalizedSpeed;
-  return 1 - Math.exp(-dtSeconds * 2 * Math.PI * cutoff);
+  return followAlpha(dtSeconds, speed, POINTER_FOLLOW_MIN_HZ, POINTER_FOLLOW_SPEED_HZ);
 }
 
 export function pointerGainForSpeed(speed: number): number {
   const normalized = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  return 2 + 2.8 * (1 - Math.exp(-normalized / 660));
+  return exponentialGain(normalized, 2, 2.8, 660);
 }
 
 export function selectionGainForSpeed(speed: number): number {
   const normalized = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  return 0.9 + 1.6 * (1 - Math.exp(-normalized / 840));
+  return exponentialGain(
+    normalized,
+    SELECTION_GAIN_SLOW,
+    SELECTION_GAIN_SPREAD,
+    SELECTION_GAIN_DISTANCE * 60,
+  );
+}
+
+function splitPair<T>(
+  dx: number,
+  dy: number,
+  max: number,
+  truncate: boolean,
+  make: (x: number, y: number) => T,
+): T[] {
+  let x = Number.isFinite(dx) ? dx : 0;
+  let y = Number.isFinite(dy) ? dy : 0;
+  if (truncate) {
+    x = Math.trunc(x);
+    y = Math.trunc(y);
+  }
+  if (x === 0 && y === 0) return [];
+  const chunks = Math.max(1, Math.ceil(Math.abs(x) / max), Math.ceil(Math.abs(y) / max));
+  const out: T[] = [];
+  let sentX = 0;
+  let sentY = 0;
+  for (let i = 1; i <= chunks; i++) {
+    const targetX = truncate ? Math.trunc((x * i) / chunks) : (x * i) / chunks;
+    const targetY = truncate ? Math.trunc((y * i) / chunks) : (y * i) / chunks;
+    const stepX = targetX - sentX;
+    const stepY = targetY - sentY;
+    sentX = targetX;
+    sentY = targetY;
+    if (!truncate || stepX !== 0 || stepY !== 0) out.push(make(stepX, stepY));
+  }
+  return out;
 }
 
 export function splitMoveMotion(
   dx: number,
   dy: number,
 ): Array<{ dx: number; dy: number }> {
-  const x = Number.isFinite(dx) ? dx : 0;
-  const y = Number.isFinite(dy) ? dy : 0;
-  if (x === 0 && y === 0) return [];
-  const chunks = Math.max(
-    1,
-    Math.ceil(Math.abs(x) / MAX_MOVE_DELTA),
-    Math.ceil(Math.abs(y) / MAX_MOVE_DELTA),
-  );
-  if (chunks === 1) return [{ dx: x, dy: y }];
-  const out: Array<{ dx: number; dy: number }> = [];
-  let sentX = 0;
-  let sentY = 0;
-  for (let i = 1; i <= chunks; i++) {
-    const targetX = (x * i) / chunks;
-    const targetY = (y * i) / chunks;
-    const stepX = targetX - sentX;
-    const stepY = targetY - sentY;
-    sentX = targetX;
-    sentY = targetY;
-    out.push({ dx: stepX, dy: stepY });
-  }
-  return out;
+  return splitPair(dx, dy, MAX_MOVE_DELTA, false, (x, y) => ({ dx: x, dy: y }));
 }
 
 export function scrollStepsForWheelOffset(offset: number): number {
@@ -107,10 +111,7 @@ export function scrollAcceleration(speed: number): number {
 }
 
 export function scrollFollowAlpha(dtSeconds: number, speed: number): number {
-  if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return 1;
-  const normalizedSpeed = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  const cutoff = WHEEL_FOLLOW_MIN_HZ + WHEEL_FOLLOW_SPEED_HZ * normalizedSpeed;
-  return 1 - Math.exp(-dtSeconds * 2 * Math.PI * cutoff);
+  return followAlpha(dtSeconds, speed, WHEEL_FOLLOW_MIN_HZ, WHEEL_FOLLOW_SPEED_HZ);
 }
 
 export function acceleratedScrollVelocity(velocity: number): number {
@@ -243,26 +244,7 @@ export function decayVelocity(velocity: number, dtSeconds: number): number {
 }
 
 export function splitMoveDelta(dx: number, dy: number): Array<{ dx: number; dy: number }> {
-  const x = Math.trunc(Number.isFinite(dx) ? dx : 0);
-  const y = Math.trunc(Number.isFinite(dy) ? dy : 0);
-  if (x === 0 && y === 0) return [];
-  const chunks = Math.max(
-    1,
-    Math.ceil(Math.max(Math.abs(x), Math.abs(y)) / MAX_MOVE_DELTA),
-  );
-  const out: Array<{ dx: number; dy: number }> = [];
-  let sentX = 0;
-  let sentY = 0;
-  for (let i = 1; i <= chunks; i++) {
-    const targetX = Math.trunc((x * i) / chunks);
-    const targetY = Math.trunc((y * i) / chunks);
-    const stepX = targetX - sentX;
-    const stepY = targetY - sentY;
-    sentX = targetX;
-    sentY = targetY;
-    if (stepX !== 0 || stepY !== 0) out.push({ dx: stepX, dy: stepY });
-  }
-  return out;
+  return splitPair(dx, dy, MAX_MOVE_DELTA, true, (x, y) => ({ dx: x, dy: y }));
 }
 
 export function splitScrollSteps(steps: number): number[] {
@@ -300,55 +282,14 @@ export function splitScrollPixels(pixels: number): number[] {
 }
 
 export function splitScrollVector(dx: number, dy: number): Array<{ x: number; y: number }> {
-  const x = Number.isFinite(dx) ? Math.trunc(dx) : 0;
-  const y = Number.isFinite(dy) ? Math.trunc(dy) : 0;
-  if (x === 0 && y === 0) return [];
-  const chunks = Math.max(
-    1,
-    Math.ceil(Math.abs(x) / MAX_SCROLL_PIXELS),
-    Math.ceil(Math.abs(y) / MAX_SCROLL_PIXELS),
-  );
-  const out: Array<{ x: number; y: number }> = [];
-  let sentX = 0;
-  let sentY = 0;
-  for (let i = 1; i <= chunks; i++) {
-    const targetX = Math.trunc((x * i) / chunks);
-    const targetY = Math.trunc((y * i) / chunks);
-    const stepX = targetX - sentX;
-    const stepY = targetY - sentY;
-    sentX = targetX;
-    sentY = targetY;
-    if (stepX !== 0 || stepY !== 0) out.push({ x: stepX, y: stepY });
-  }
-  return out;
+  return splitPair(dx, dy, MAX_SCROLL_PIXELS, true, (x, y) => ({ x, y }));
 }
 
 export function splitScrollMotion(
   dx: number,
   dy: number,
 ): Array<{ x: number; y: number }> {
-  const x = Number.isFinite(dx) ? dx : 0;
-  const y = Number.isFinite(dy) ? dy : 0;
-  if (x === 0 && y === 0) return [];
-  const chunks = Math.max(
-    1,
-    Math.ceil(Math.abs(x) / MAX_SCROLL_PIXELS),
-    Math.ceil(Math.abs(y) / MAX_SCROLL_PIXELS),
-  );
-  if (chunks === 1) return [{ x, y }];
-  const out: Array<{ x: number; y: number }> = [];
-  let sentX = 0;
-  let sentY = 0;
-  for (let i = 1; i <= chunks; i++) {
-    const targetX = (x * i) / chunks;
-    const targetY = (y * i) / chunks;
-    const stepX = targetX - sentX;
-    const stepY = targetY - sentY;
-    sentX = targetX;
-    sentY = targetY;
-    out.push({ x: stepX, y: stepY });
-  }
-  return out;
+  return splitPair(dx, dy, MAX_SCROLL_PIXELS, false, (x, y) => ({ x, y }));
 }
 
 export type ZoomPhase = 'begin' | 'change' | 'end';

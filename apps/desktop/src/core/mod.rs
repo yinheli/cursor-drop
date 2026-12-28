@@ -20,6 +20,7 @@ mod http;
 mod input;
 mod input_session;
 mod keys;
+mod motion;
 mod net;
 mod paste;
 mod quick_actions;

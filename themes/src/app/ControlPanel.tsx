@@ -174,20 +174,6 @@ function wheelSampleSpeed(
   return path / (span / 1000);
 }
 
-function panSampleSpeed(
-  samples: Array<{ t: number; x: number; y: number }>,
-  now: number,
-): number {
-  return vectorPathSpeed(samples, now);
-}
-
-function moveSampleSpeed(
-  samples: Array<{ t: number; x: number; y: number }>,
-  now: number,
-): number {
-  return vectorPathSpeed(samples, now);
-}
-
 export function ControlPanel({ active }: { active: boolean }) {
   const { client, state, t, reportControlError } = useApp();
   const wheelRef = useRef<HTMLElement>(null);
@@ -614,10 +600,6 @@ export function ControlPanel({ active }: { active: boolean }) {
     let padSentY = 0;
     let padSmoothRaf = 0;
     let padSmoothLastTime = 0;
-    let panPendingX = 0;
-    let panPendingY = 0;
-    let panFrame = 0;
-    let lastPanSend = 0;
     let twoFingerFrame = 0;
     let twoFingerClassifier = createTwoFingerGestureClassifier();
     let longPressTimer = 0;
@@ -706,7 +688,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       if (!padGesture || !padGesture.dragging || padPointers.size !== 1) return;
       const dt = clamp((now - padSmoothLastTime) / 1000, 0.001, 0.05);
       padSmoothLastTime = now;
-      const speed = moveSampleSpeed(padGesture.moveSamples, now);
+      const speed = vectorPathSpeed(padGesture.moveSamples, now);
       const alpha = pointerFollowAlpha(dt, speed);
       padSmoothX += (padSmoothTargetX - padSmoothX) * alpha;
       padSmoothY += (padSmoothTargetY - padSmoothY) * alpha;
@@ -784,21 +766,8 @@ export function ControlPanel({ active }: { active: boolean }) {
       }
     };
 
-    const flushPan = (gesture: PadGesture): void => {
-      if (panFrame) {
-        window.cancelAnimationFrame(panFrame);
-        panFrame = 0;
-      }
-      if (!gesture.panning) {
-        panPendingX = 0;
-        panPendingY = 0;
-        return;
-      }
-      const dx = panPendingX;
-      const dy = panPendingY;
+    const sendPanScroll = (gesture: PadGesture, dx: number, dy: number): void => {
       if (dx === 0 && dy === 0) return;
-      panPendingX = 0;
-      panPendingY = 0;
       const channel = channelRef.current;
       if (!channel || channel.getState().status !== 'ready') {
         gesture.panPhaseOpen = false;
@@ -809,21 +778,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       if (channel.sendScrollPixels2D(dx, dy, phase)) {
         gesture.panPhaseOpen = true;
         gesture.panEpoch = epoch;
-        lastPanSend = performance.now();
       }
-    };
-
-    const queuePanFlush = (gesture: PadGesture): void => {
-      const now = performance.now();
-      if (now - lastPanSend >= MOVE_SEND_INTERVAL_MS) {
-        flushPan(gesture);
-        return;
-      }
-      if (panFrame) return;
-      panFrame = window.requestAnimationFrame(() => {
-        panFrame = 0;
-        if (padGesture && padGesture.panning) flushPan(padGesture);
-      });
     };
 
     const startPadPan = (gesture: PadGesture, centroid: { x: number; y: number }): void => {
@@ -838,19 +793,14 @@ export function ControlPanel({ active }: { active: boolean }) {
         { t: now, x: 0, y: 0 },
         { t: now, x: gesture.panOffsetX, y: gesture.panOffsetY },
       ];
-      panPendingX = 0;
-      panPendingY = 0;
-      lastPanSend = 0;
       const scaled = scrollPixelsForPanDelta(
         gesture.panOffsetX,
         gesture.panOffsetY,
-        panSampleSpeed(gesture.panSamples, now),
+        vectorPathSpeed(gesture.panSamples, now),
       );
-      panPendingX += scaled.x;
-      panPendingY += scaled.y;
       pad.classList.add('is-panning');
       setPadPanVisual(gesture);
-      queuePanFlush(gesture);
+      sendPanScroll(gesture, scaled.x, scaled.y);
       haptic();
     };
 
@@ -895,7 +845,6 @@ export function ControlPanel({ active }: { active: boolean }) {
 
     const endPadPan = (gesture: PadGesture | null, allowMomentum: boolean): void => {
       if (!gesture || !gesture.panning) return;
-      flushPan(gesture);
       const fling = allowMomentum
         ? flingVelocity(gesture.panSamples, performance.now())
         : { x: 0, y: 0 };
@@ -921,12 +870,6 @@ export function ControlPanel({ active }: { active: boolean }) {
       gesture.panning = false;
       pad.classList.remove('is-panning');
       setPadVisual(0, 0);
-      if (panFrame) {
-        window.cancelAnimationFrame(panFrame);
-        panFrame = 0;
-      }
-      panPendingX = 0;
-      panPendingY = 0;
     };
 
     const onPadDown = (event: PointerEvent) => {
@@ -980,14 +923,8 @@ export function ControlPanel({ active }: { active: boolean }) {
         };
         padGesture = gesture;
         resetPadSmooth();
-        panPendingX = 0;
-        panPendingY = 0;
         cancelTwoFingerFrame();
         twoFingerClassifier = createTwoFingerGestureClassifier();
-        if (panFrame) {
-          window.cancelAnimationFrame(panFrame);
-          panFrame = 0;
-        }
         pad.classList.add('is-active');
         if (!locked) {
           reticle.classList.remove('is-tap');
@@ -1132,12 +1069,10 @@ export function ControlPanel({ active }: { active: boolean }) {
             const scaled = scrollPixelsForPanDelta(
               dx,
               dy,
-              panSampleSpeed(padGesture.panSamples, now),
+              vectorPathSpeed(padGesture.panSamples, now),
             );
-            panPendingX += scaled.x;
-            panPendingY += scaled.y;
             setPadPanVisual(padGesture);
-            queuePanFlush(padGesture);
+            sendPanScroll(padGesture, scaled.x, scaled.y);
           }
           return;
         }
@@ -1182,7 +1117,7 @@ export function ControlPanel({ active }: { active: boolean }) {
       while (moveSamples.length > 2 && sampleNow - moveSamples[0].t > 100) {
         moveSamples.shift();
       }
-      const speed = moveSampleSpeed(moveSamples, sampleNow);
+      const speed = vectorPathSpeed(moveSamples, sampleNow);
       if (!padGesture.dragging) {
         if (padGesture.maxMove < PAD_DRAG_THRESHOLD) return;
         if (padGesture.armed && !padGesture.continuing) {
@@ -1351,7 +1286,6 @@ export function ControlPanel({ active }: { active: boolean }) {
       stopWheelSmooth();
       stopPadSmooth();
       if (wheelFlushRaf) window.cancelAnimationFrame(wheelFlushRaf);
-      if (panFrame) window.cancelAnimationFrame(panFrame);
       lane.removeEventListener('pointerdown', onWheelDown);
       lane.removeEventListener('pointermove', onWheelMove);
       lane.removeEventListener('pointerup', onWheelUp);

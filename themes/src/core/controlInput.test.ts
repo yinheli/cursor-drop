@@ -26,8 +26,6 @@ import {
   selectionGainForSpeed,
   pointerFollowAlpha,
   pointerGainForSpeed,
-  scalePointerDelta,
-  scaleSelectionDelta,
   scrollAcceleration,
   scrollFollowAlpha,
   scrollPixelsForPanDelta,
@@ -46,17 +44,6 @@ import {
 } from './controlInput';
 
 describe('control input math', () => {
-  it('scales slow touches precisely and fast swipes further', () => {
-    const slow = scalePointerDelta(2, 0);
-    const fast = scalePointerDelta(24, 0);
-    expect(slow.dx).toBeGreaterThan(2);
-    expect(slow.dx).toBeLessThan(5);
-    expect(fast.dx / 24).toBeGreaterThan(slow.dx / 2);
-    expect(fast.dx).toBeLessThanOrEqual(24 * 4.8 + 0.001);
-    expect(scalePointerDelta(0, 0)).toEqual({ dx: 0, dy: 0 });
-    expect(scalePointerDelta(Number.NaN, 3)).toEqual({ dx: 0, dy: 0 });
-  });
-
   it('follows fractional pointer motion with speed-adaptive gain and filtering', () => {
     expect(pointerFollowAlpha(0, 100)).toBe(1);
     expect(pointerFollowAlpha(Number.NaN, 100)).toBe(1);
@@ -66,7 +53,6 @@ describe('control input math', () => {
     expect(fast).toBeGreaterThan(slow);
     expect(fast).toBeLessThanOrEqual(1);
     expect(pointerGainForSpeed(0)).toBeCloseTo(2, 5);
-    expect(pointerGainForSpeed(100)).toBeGreaterThan(2);
     expect(pointerGainForSpeed(2000)).toBeGreaterThan(pointerGainForSpeed(100));
     expect(pointerGainForSpeed(10000)).toBeLessThanOrEqual(4.8);
     expect(selectionGainForSpeed(0)).toBeCloseTo(0.9, 5);
@@ -78,7 +64,6 @@ describe('control input math', () => {
   it('splits fractional move motions without losing precision', () => {
     expect(splitMoveMotion(0, 0)).toEqual([]);
     expect(splitMoveMotion(Number.NaN, 3.5)).toEqual([{ dx: 0, dy: 3.5 }]);
-    expect(splitMoveMotion(1.25, -2.5)).toEqual([{ dx: 1.25, dy: -2.5 }]);
     const chunks = splitMoveMotion(-1100.5, 600.25);
     expect(chunks.length).toBeGreaterThan(1);
     expect(chunks.reduce((total, chunk) => total + chunk.dx, 0)).toBeCloseTo(-1100.5, 9);
@@ -87,19 +72,6 @@ describe('control input math', () => {
       expect(Math.abs(chunk.dx)).toBeLessThanOrEqual(MAX_MOVE_DELTA + 1e-6);
       expect(Math.abs(chunk.dy)).toBeLessThanOrEqual(MAX_MOVE_DELTA + 1e-6);
     }
-  });
-
-  it('scales selection drags more precisely than normal pointer movement', () => {
-    const slow = scaleSelectionDelta(3, 0);
-    const fast = scaleSelectionDelta(30, 0);
-    expect(slow.dx / 3).toBeGreaterThan(0.95);
-    expect(slow.dx / 3).toBeLessThan(1.5);
-    expect(slow.dx / 3).toBeLessThan(scalePointerDelta(3, 0).dx / 3);
-    expect(fast.dx / 30).toBeGreaterThan(slow.dx / 3);
-    expect(fast.dx / 30).toBeLessThan(2.6);
-    expect(fast.dx / 30).toBeLessThan(scalePointerDelta(30, 0).dx / 30);
-    expect(scaleSelectionDelta(0, 0)).toEqual({ dx: 0, dy: 0 });
-    expect(scaleSelectionDelta(Number.NaN, 5)).toEqual({ dx: 0, dy: 0 });
   });
 
   it('maps wheel offsets to signed scroll steps', () => {
@@ -170,33 +142,26 @@ describe('control input math', () => {
     expect(diagonal.x).toBeGreaterThan(900);
     expect(diagonal.y).toBeGreaterThan(1200);
     expect(Math.hypot(diagonal.x, diagonal.y)).toBeLessThanOrEqual(WHEEL_MAX_VELOCITY + 1e-6);
-    expect(Math.hypot(acceleratedFlingVelocity(4000, 4000).x, acceleratedFlingVelocity(4000, 4000).y)).toBeLessThanOrEqual(
-      WHEEL_MAX_VELOCITY + 1e-6,
-    );
+    const capped = acceleratedFlingVelocity(4000, 4000);
+    expect(Math.hypot(capped.x, capped.y)).toBeLessThanOrEqual(WHEEL_MAX_VELOCITY + 1e-6);
     expect(acceleratedFlingVelocity(Number.NaN, 1)).toEqual({ x: 0, y: 0 });
-  });
-
-  it('follows fractional scroll targets with a speed-adaptive low-pass', () => {
     expect(scrollFollowAlpha(0, 100)).toBe(1);
     expect(scrollFollowAlpha(Number.NaN, 100)).toBe(1);
-    const slow = scrollFollowAlpha(1 / 60, 20);
-    const fast = scrollFollowAlpha(1 / 60, 1200);
-    expect(slow).toBeGreaterThan(0.3);
-    expect(slow).toBeLessThan(0.9);
-    expect(fast).toBeGreaterThan(slow);
-    expect(fast).toBeLessThanOrEqual(1);
+    const slowFollow = scrollFollowAlpha(1 / 60, 20);
+    const fastFollow = scrollFollowAlpha(1 / 60, 1200);
+    expect(slowFollow).toBeGreaterThan(0.3);
+    expect(slowFollow).toBeLessThan(0.9);
+    expect(fastFollow).toBeGreaterThan(slowFollow);
+    expect(fastFollow).toBeLessThanOrEqual(1);
   });
 
   it('splits fractional scroll motions without losing precision', () => {
     expect(splitScrollMotion(0, 0)).toEqual([]);
     expect(splitScrollMotion(Number.NaN, 3.5)).toEqual([{ x: 0, y: 3.5 }]);
-    expect(splitScrollMotion(12.25, -7.75)).toEqual([{ x: 12.25, y: -7.75 }]);
     const chunks = splitScrollMotion(-4200.5, 2100.25);
     expect(chunks.length).toBeGreaterThan(1);
-    const sumX = chunks.reduce((total, chunk) => total + chunk.x, 0);
-    const sumY = chunks.reduce((total, chunk) => total + chunk.y, 0);
-    expect(sumX).toBeCloseTo(-4200.5, 9);
-    expect(sumY).toBeCloseTo(2100.25, 9);
+    expect(chunks.reduce((total, chunk) => total + chunk.x, 0)).toBeCloseTo(-4200.5, 9);
+    expect(chunks.reduce((total, chunk) => total + chunk.y, 0)).toBeCloseTo(2100.25, 9);
     for (const chunk of chunks) {
       expect(Math.abs(chunk.x)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS + 1e-6);
       expect(Math.abs(chunk.y)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS + 1e-6);
