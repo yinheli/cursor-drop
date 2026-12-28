@@ -488,6 +488,7 @@ impl AgentProvider for FakeAgentProvider {
 
 pub(crate) struct FakeWindowSource {
     windows: Mutex<Vec<RawWindow>>,
+    read_error: Mutex<Option<WindowReadError>>,
     pub(crate) focus_calls: Mutex<Vec<String>>,
     pub(crate) zoom_calls: Mutex<Vec<String>>,
     pub(crate) focus_error: Mutex<Option<WindowActionError>>,
@@ -505,6 +506,7 @@ impl FakeWindowSource {
     pub(crate) fn new() -> Arc<Self> {
         Arc::new(Self {
             windows: Mutex::new(Vec::new()),
+            read_error: Mutex::new(None),
             focus_calls: Mutex::new(Vec::new()),
             zoom_calls: Mutex::new(Vec::new()),
             focus_error: Mutex::new(None),
@@ -521,6 +523,10 @@ impl FakeWindowSource {
         }
     }
 
+    pub(crate) fn set_read_error(&self, error: Option<WindowReadError>) {
+        *self.read_error.lock().unwrap() = error;
+    }
+
     pub(crate) fn focus_calls(&self) -> Vec<String> {
         self.focus_calls.lock().unwrap().clone()
     }
@@ -532,6 +538,9 @@ impl FakeWindowSource {
 
 impl WindowSource for FakeWindowSource {
     fn read(&self) -> Result<Vec<RawWindow>, WindowReadError> {
+        if let Some(error) = *self.read_error.lock().unwrap() {
+            return Err(error);
+        }
         Ok(self.windows.lock().unwrap().clone())
     }
 

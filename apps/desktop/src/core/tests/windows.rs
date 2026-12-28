@@ -324,6 +324,56 @@ fn windows_pin_only_marks_the_target_window() {
 }
 
 #[test]
+fn windows_pin_reports_missing_accessibility_and_allows_unpin() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    env.window_source.set_windows(windows_view());
+    let token = pair_and_approve(&env, "device-windows-pin-accessibility", "Windows Phone");
+    let first = post_json(
+        env.port,
+        &token,
+        "/api/windows/pin",
+        json!({ "id": "1042", "pinned": true }),
+    );
+    assert_eq!(first.status, 200);
+    assert_eq!(first.json()["ok"], true);
+
+    env.window_source.set_read_error(Some(
+        crate::core::windows::WindowReadError::AccessibilityMissing,
+    ));
+    let pin = post_json(
+        env.port,
+        &token,
+        "/api/windows/pin",
+        json!({ "id": "9999", "pinned": true }),
+    );
+    assert_eq!(pin.status, 200);
+    assert_eq!(pin.json()["ok"], false);
+    assert_eq!(pin.json()["code"], "accessibility_missing");
+
+    let unpin = post_json(
+        env.port,
+        &token,
+        "/api/windows/pin",
+        json!({ "id": "1042", "pinned": false }),
+    );
+    assert_eq!(unpin.status, 200);
+    assert_eq!(unpin.json()["ok"], true);
+
+    env.window_source.set_read_error(None);
+    let mut stream = open_sse(&env, &token);
+    let snapshot = next_event_named(&mut stream, "windows");
+    assert_eq!(snapshot["status"], "ok");
+    let windows = snapshot["windows"].as_array().unwrap();
+    assert!(
+        windows
+            .iter()
+            .all(|window| window["pinned"].as_bool() == Some(false))
+    );
+    drop(stream);
+}
+
+#[test]
 fn windows_pin_can_refresh_before_any_sse_subscriber() {
     let temp = temp_dir();
     let env = TestEnv::new(&temp.0, free_port());

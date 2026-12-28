@@ -143,6 +143,7 @@ pub(crate) fn valid_app_id(value: &str) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WindowPinError {
     WindowNotFound,
+    AccessibilityMissing,
     Unsupported,
 }
 
@@ -150,6 +151,7 @@ impl WindowPinError {
     pub(crate) fn code(&self) -> &'static str {
         match self {
             Self::WindowNotFound => "window_not_found",
+            Self::AccessibilityMissing => "accessibility_missing",
             Self::Unsupported => "unsupported",
         }
     }
@@ -157,6 +159,7 @@ impl WindowPinError {
     pub(crate) fn message(&self) -> &'static str {
         match self {
             Self::WindowNotFound => "Window is no longer available",
+            Self::AccessibilityMissing => "Accessibility permission is missing",
             Self::Unsupported => "Window switching is not supported on this platform",
         }
     }
@@ -280,6 +283,12 @@ impl WindowService {
         })
     }
 
+    fn notify_changed(&self) {
+        self.notify.send_modify(|generation| {
+            *generation = generation.wrapping_add(1);
+        });
+    }
+
     fn reload(&self, generation: u64) {
         let _read = lock(&self.read_lock);
         let read = self.source.read();
@@ -288,29 +297,12 @@ impl WindowService {
             if inner.generation != generation || inner.subscribers == 0 {
                 return;
             }
-            let (next, order, pinned_windows) = match read {
-                Ok(raw) => build_snapshot(raw, &inner.pinned_windows, &inner.order),
-                Err(WindowReadError::AccessibilityMissing) => (
-                    WindowSnapshot::unavailable(WindowStatus::AccessibilityMissing),
-                    inner.order.clone(),
-                    inner.pinned_windows.clone(),
-                ),
-                Err(WindowReadError::Unsupported) => (
-                    WindowSnapshot::unavailable(WindowStatus::Unsupported),
-                    Vec::new(),
-                    HashSet::new(),
-                ),
-            };
-            inner.order = order;
-            inner.pinned_windows = pinned_windows;
-            if next == inner.latest {
+            if !apply_read_locked(&mut inner, read) {
                 return;
             }
-            inner.latest = next;
         }
-        self.notify.send_modify(|generation| {
-            *generation = generation.wrapping_add(1);
-        });
+        drop(_read);
+        self.notify_changed();
     }
 
     pub(crate) fn subscribe(self: &Arc<Self>) -> WindowSubscription {
@@ -405,52 +397,49 @@ impl WindowService {
     }
 
     pub(crate) fn set_pinned(&self, window_id: &str, pinned: bool) -> Result<(), WindowPinError> {
-        if pinned
+        let needs_refresh = pinned
             && !lock(&self.inner)
                 .latest
                 .windows
                 .iter()
-                .any(|w| w.id == window_id)
-        {
-            let _read = lock(&self.read_lock);
-            let read = self.source.read();
-            let mut inner = lock(&self.inner);
-            if let Ok(raw) = read {
-                let (next, order, pinned_next) =
-                    build_snapshot(raw, &inner.pinned_windows, &inner.order);
-                inner.order = order;
-                inner.pinned_windows = pinned_next;
-                inner.latest = next;
-            }
-        }
+                .any(|w| w.id == window_id);
+        // Hold read_lock across the on-demand refresh and pin update, matching reload's lock order.
+        let _read = needs_refresh.then(|| lock(&self.read_lock));
+        let read = needs_refresh.then(|| self.source.read());
         let mut inner = lock(&self.inner);
-        if inner.latest.status == WindowStatus::Unsupported {
-            return Err(WindowPinError::Unsupported);
-        }
-        if pinned {
-            if !inner.latest.windows.iter().any(|w| w.id == window_id) {
-                return Err(WindowPinError::WindowNotFound);
+        let mut snapshot_changed = match read {
+            Some(read) => apply_read_locked(&mut inner, read),
+            None => false,
+        };
+
+        let result = if pinned {
+            match inner.latest.status {
+                WindowStatus::Unsupported => Err(WindowPinError::Unsupported),
+                WindowStatus::AccessibilityMissing => Err(WindowPinError::AccessibilityMissing),
+                WindowStatus::Ok => {
+                    if !inner.latest.windows.iter().any(|w| w.id == window_id) {
+                        Err(WindowPinError::WindowNotFound)
+                    } else {
+                        inner.pinned_windows.insert(window_id.to_string());
+                        snapshot_changed |= sync_pinned_flags(&mut inner);
+                        Ok(())
+                    }
+                }
             }
-            inner.pinned_windows.insert(window_id.to_string());
+        } else if inner.latest.status == WindowStatus::Unsupported {
+            Err(WindowPinError::Unsupported)
         } else {
             inner.pinned_windows.remove(window_id);
+            snapshot_changed |= sync_pinned_flags(&mut inner);
+            Ok(())
+        };
+
+        drop(inner);
+        drop(_read);
+        if snapshot_changed {
+            self.notify_changed();
         }
-        let pinned_set = inner.pinned_windows.clone();
-        let mut changed = false;
-        for window in &mut inner.latest.windows {
-            let next = pinned_set.contains(&window.id);
-            if window.pinned != next {
-                window.pinned = next;
-                changed = true;
-            }
-        }
-        if changed {
-            drop(inner);
-            self.notify.send_modify(|generation| {
-                *generation = generation.wrapping_add(1);
-            });
-        }
-        Ok(())
+        result
     }
 
     fn snapshot(&self) -> WindowSnapshot {
@@ -495,6 +484,45 @@ fn window_watch_loop(
         };
         service.reload(generation);
     }
+}
+
+/// Applies one source read to the locked service state; returns whether the snapshot changed.
+fn apply_read_locked(
+    inner: &mut WindowServiceInner,
+    read: Result<Vec<RawWindow>, WindowReadError>,
+) -> bool {
+    let (next, order, pinned_windows) = match read {
+        Ok(raw) => build_snapshot(raw, &inner.pinned_windows, &inner.order),
+        Err(WindowReadError::AccessibilityMissing) => (
+            WindowSnapshot::unavailable(WindowStatus::AccessibilityMissing),
+            inner.order.clone(),
+            inner.pinned_windows.clone(),
+        ),
+        Err(WindowReadError::Unsupported) => (
+            WindowSnapshot::unavailable(WindowStatus::Unsupported),
+            Vec::new(),
+            HashSet::new(),
+        ),
+    };
+    inner.order = order;
+    inner.pinned_windows = pinned_windows;
+    if next == inner.latest {
+        return false;
+    }
+    inner.latest = next;
+    true
+}
+
+fn sync_pinned_flags(inner: &mut WindowServiceInner) -> bool {
+    let mut changed = false;
+    for window in &mut inner.latest.windows {
+        let next = inner.pinned_windows.contains(&window.id);
+        if window.pinned != next {
+            window.pinned = next;
+            changed = true;
+        }
+    }
+    changed
 }
 
 fn build_snapshot(
@@ -613,6 +641,7 @@ mod tests {
 
     struct FakeSource {
         windows: Mutex<Vec<RawWindow>>,
+        read_error: Mutex<Option<WindowReadError>>,
         focus_calls: Mutex<Vec<String>>,
         zoom_calls: Mutex<Vec<String>>,
         zoom_error: Mutex<Option<WindowActionError>>,
@@ -623,6 +652,7 @@ mod tests {
         fn new(windows: Vec<RawWindow>) -> Arc<Self> {
             Arc::new(Self {
                 windows: Mutex::new(windows),
+                read_error: Mutex::new(None),
                 focus_calls: Mutex::new(Vec::new()),
                 zoom_calls: Mutex::new(Vec::new()),
                 zoom_error: Mutex::new(None),
@@ -637,10 +667,17 @@ mod tests {
                 wake();
             }
         }
+
+        fn set_read_error(&self, error: Option<WindowReadError>) {
+            *self.read_error.lock().unwrap() = error;
+        }
     }
 
     impl WindowSource for FakeSource {
         fn read(&self) -> Result<Vec<RawWindow>, WindowReadError> {
+            if let Some(error) = *self.read_error.lock().unwrap() {
+                return Err(error);
+            }
             Ok(self.windows.lock().unwrap().clone())
         }
 
@@ -757,6 +794,58 @@ mod tests {
         service.set_pinned("1", false).unwrap();
         let snap = sub.snapshot();
         assert!(snap.windows.iter().all(|w| !w.pinned));
+    }
+
+    #[test]
+    fn pin_reports_missing_accessibility_and_unpin_stays_idempotent() {
+        let source = FakeSource::new(vec![raw("1", "com.example.a", "A", "D1", None, true)]);
+        let service = WindowService::new(source.clone());
+        let sub = service.subscribe();
+        service.set_pinned("1", true).unwrap();
+        let mut changes = service.generation_receiver();
+        let _ = changes.borrow_and_update();
+
+        source.set_read_error(Some(WindowReadError::AccessibilityMissing));
+        let error = service.set_pinned("2", true).unwrap_err();
+        assert_eq!(error, WindowPinError::AccessibilityMissing);
+        assert_eq!(error.code(), "accessibility_missing");
+        assert!(changes.has_changed().unwrap());
+        let snap = sub.snapshot();
+        assert_eq!(snap.status, WindowStatus::AccessibilityMissing);
+        assert!(snap.windows.is_empty());
+
+        service.set_pinned("1", false).unwrap();
+        source.set_read_error(None);
+        service.refresh();
+        let snap = wait_for(&service, |snapshot| {
+            snapshot.windows.first().map(|window| window.id.as_str()) == Some("1")
+        });
+        assert!(!snap.windows[0].pinned);
+    }
+
+    #[test]
+    fn pin_and_unpin_report_unsupported_without_mutating_state() {
+        let source = FakeSource::new(vec![raw("1", "com.example.a", "A", "D1", None, true)]);
+        source.set_read_error(Some(WindowReadError::Unsupported));
+        let service = WindowService::new(source.clone());
+        let sub = service.subscribe();
+        assert_eq!(sub.snapshot().status, WindowStatus::Unsupported);
+
+        assert_eq!(
+            service.set_pinned("1", true).unwrap_err(),
+            WindowPinError::Unsupported
+        );
+        assert_eq!(
+            service.set_pinned("1", false).unwrap_err(),
+            WindowPinError::Unsupported
+        );
+
+        source.set_read_error(None);
+        service.refresh();
+        let snap = wait_for(&service, |snapshot| {
+            snapshot.status == WindowStatus::Ok && !snapshot.windows.is_empty()
+        });
+        assert!(snap.windows.iter().all(|window| !window.pinned));
     }
 
     #[test]
