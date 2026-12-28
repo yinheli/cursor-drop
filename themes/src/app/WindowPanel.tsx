@@ -47,22 +47,36 @@ function orderWindows(windows: WindowItem[], order: string[]): WindowItem[] {
   return out;
 }
 
-function buildGroups(windows: WindowItem[], pinnedLabel: string): WindowGroup[] {
+export function buildGroups(windows: WindowItem[], pinnedLabel: string): WindowGroup[] {
   const pinned = windows.filter((window) => window.pinned);
   const groups: WindowGroup[] = [];
   if (pinned.length > 0) {
     groups.push({ key: 'pinned', label: pinnedLabel, pinned: true, windows: pinned });
   }
+  const spacesByDisplay = new Map<string, Set<string>>();
+  for (const window of windows) {
+    if (window.pinned) continue;
+    const displayKey = window.displayId || window.display;
+    let spaces = spacesByDisplay.get(displayKey);
+    if (!spaces) {
+      spaces = new Set();
+      spacesByDisplay.set(displayKey, spaces);
+    }
+    spaces.add(window.spaceId || '');
+  }
   const byKey = new Map<string, WindowGroup>();
   for (const window of windows) {
     if (window.pinned) continue;
+    const displayKey = window.displayId || window.display;
     const key = window.displayId + '\u0000' + (window.spaceId || '');
     let group = byKey.get(key);
     if (!group) {
       const display = window.display || window.displayId;
+      const showSpace =
+        (spacesByDisplay.get(displayKey)?.size ?? 0) > 1 && !!window.space;
       group = {
         key,
-        label: window.space ? `${display} · ${window.space}` : display,
+        label: showSpace ? `${display} · ${window.space}` : display,
         pinned: false,
         windows: [],
       };
@@ -353,6 +367,7 @@ export function WindowPanel({ active }: { active: boolean }) {
   const ordered = orderWindows(windows, order);
   const groups = buildGroups(ordered, t.windows.pinned);
   const unavailable = statusMessage(snapshot.status, lang);
+  const showPinHintNow = !windows.some((window) => window.pinned);
 
   return (
     <div className="windows-panel" data-status={snapshot.status}>
@@ -361,7 +376,7 @@ export function WindowPanel({ active }: { active: boolean }) {
           <h2 className="windows-title">{t.windows.title}</h2>
           <span className="windows-count">{windows.length}</span>
         </span>
-        <span className="windows-hint">{t.windows.hint}</span>
+        {showPinHintNow ? <span className="windows-hint">{t.windows.hint}</span> : null}
       </div>
 
       {error ? (

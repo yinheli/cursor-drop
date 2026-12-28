@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { AgentSnapshot, ClientState, WindowSnapshot } from '../core/client';
 import { ui } from '../i18n';
 import { HistoryControlDock } from './HistoryControlDock';
-import { WindowPanel } from './WindowPanel';
+import { WindowPanel, buildGroups } from './WindowPanel';
 import { AppContext, type AppContextValue } from './context';
 
 function snapshot(windows: WindowSnapshot['windows'], status: WindowSnapshot['status'] = 'ok'): WindowSnapshot {
@@ -173,5 +173,79 @@ describe('HistoryControlDock window tab', () => {
     );
     expect(html).toContain('id="tab-windows"');
     expect(html).not.toContain('id="tab-agents"');
+  });
+});
+
+describe('window group labels', () => {
+  const window = (
+    id: string,
+    displayId: string,
+    display: string,
+    spaceId: string | null,
+    space: string | null,
+    pinned = false,
+  ): WindowSnapshot['windows'][number] => ({
+    id,
+    appId: 'app',
+    app: 'App',
+    title: `Window ${id}`,
+    displayId,
+    display,
+    spaceId,
+    space,
+    current: false,
+    pinned,
+    zoomed: false,
+  });
+
+  test('omits the desktop suffix when a display has only one occupied desktop', () => {
+    const groups = buildGroups(
+      [
+        window('1', 'dell', 'DELL U2720Q', '676', '桌面 1'),
+        window('2', 'dell', 'DELL U2720Q', '676', '桌面 1'),
+        window('3', 'builtin', '内置显示器', null, null),
+      ],
+      '已固定',
+    );
+    expect(groups.map((group) => group.label)).toEqual(['DELL U2720Q', '内置显示器']);
+  });
+
+  test('keeps desktop suffixes when a display has multiple occupied desktops', () => {
+    const groups = buildGroups(
+      [
+        window('1', 'dell', 'DELL U2720Q', '676', '桌面 1'),
+        window('2', 'dell', 'DELL U2720Q', '698', '桌面 2'),
+        window('3', 'builtin', '内置显示器', null, null),
+      ],
+      '已固定',
+    );
+    expect(groups.map((group) => group.label)).toEqual([
+      'DELL U2720Q · 桌面 1',
+      'DELL U2720Q · 桌面 2',
+      '内置显示器',
+    ]);
+  });
+
+  test('keeps labels distinct when a known desktop coexists with an unknown one', () => {
+    const groups = buildGroups(
+      [
+        window('1', 'dell', 'DELL U2720Q', '676', '桌面 1'),
+        window('2', 'dell', 'DELL U2720Q', null, null),
+      ],
+      '已固定',
+    );
+    expect(groups.map((group) => group.label)).toEqual(['DELL U2720Q · 桌面 1', 'DELL U2720Q']);
+  });
+
+  test('ignores pinned windows when deciding visible desktop labels', () => {
+    const groups = buildGroups(
+      [
+        window('1', 'dell', 'DELL U2720Q', '676', '桌面 1'),
+        window('2', 'dell', 'DELL U2720Q', '698', '桌面 2', true),
+      ],
+      '已固定',
+    );
+    expect(groups[0].label).toBe('已固定');
+    expect(groups[1].label).toBe('DELL U2720Q');
   });
 });

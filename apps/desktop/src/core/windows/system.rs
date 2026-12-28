@@ -600,6 +600,7 @@ mod macos {
             }
             let spaces_count = unsafe { CFArrayGetCount(spaces_value as CFArrayRef) }.max(0);
             let mut ordinal = 0usize;
+            let mut display_spaces: Vec<(i64, usize)> = Vec::new();
             for space_index in 0..spaces_count {
                 let space = unsafe {
                     CFArrayGetValueAtIndex(spaces_value as CFArrayRef, space_index)
@@ -649,8 +650,17 @@ mod macos {
                 } != 0
                 {
                     ordinal += 1;
-                    labels.insert(id, format!("桌面 {ordinal}"));
+                    display_spaces.push((id, ordinal));
                 }
+            }
+            let multiple = display_spaces.len() > 1;
+            for (id, ordinal) in display_spaces {
+                let label = if multiple {
+                    format!("桌面 {ordinal}")
+                } else {
+                    String::new()
+                };
+                labels.insert(id, label);
             }
         }
         for key in [key_spaces, key_id, key_type].into_iter().flatten() {
