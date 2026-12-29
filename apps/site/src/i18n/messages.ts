@@ -1,1017 +1,122 @@
-import type { Lang } from '../types';
+import { HOME } from '../content/home.ts';
+import {
+  FAQ,
+  PROMPT_META,
+  PROMPT_PAGE,
+  THEME_PROMPT_SHORT,
+} from '../content/siteCopy.ts';
+import { formatMessage, shared } from './shared.ts';
 
-// Single place for all bilingual site copy. `zh` is the source shape; `en` must
-// match every key so TypeScript (and the i18n parity test) catches drift.
+export { formatMessage };
+
+const meta = {
+  zh: {
+    homeTitle: '落字 Cursor Drop — 手机就是电脑遥控器：局域网输入与触控板',
+    homeDescription:
+      '落字 Cursor Drop 是本地优先的手机到电脑遥控器：手机浏览器扫码连上同一 Wi-Fi 下的电脑，即可轻声说话、打字直达光标，还能当触控板、切换 Agent 和窗口。不装 App、不注册，免费开源，支持 macOS 与 Windows。',
+    promptTitle: PROMPT_META.zh.title,
+    promptDescription: PROMPT_META.zh.description,
+  },
+  en: {
+    homeTitle: "Cursor Drop — your phone is your computer's remote",
+    homeDescription:
+      'Cursor Drop is a local-first phone remote for your computer: type or whisper into the cursor, use the phone as a trackpad, and switch agents over Wi-Fi. No app or account. Free and open source.',
+    promptTitle: PROMPT_META.en.title,
+    promptDescription: PROMPT_META.en.description,
+  },
+};
+
+const faqCopy = {
+  zh: {
+    title: '常见问题',
+    lead: '关于安装、系统、隐私和自定义主题，直接回答。',
+    items: FAQ.zh,
+    more: '展开其余 {count} 个问题',
+    less: '收起更多问题',
+  },
+  en: {
+    title: 'Questions',
+    lead: 'Install, systems, privacy, and custom themes — straight answers.',
+    items: FAQ.en,
+    more: 'Show {count} more questions',
+    less: 'Show fewer questions',
+  },
+};
+
+const ui = {
+  zh: {
+    navAria: '页面导航',
+    menu: {
+      features: '功能',
+      themes: '主题',
+      stats: '统计',
+      privacy: '隐私',
+      faq: '常见问题',
+      prompt: '主题提示词',
+      download: '下载',
+    },
+    heroAria: '落字 Cursor Drop 实时 3D 演示：手机界面、输入、触控板、Agents、窗口与统计循环播放',
+    loading: '字，正在落下来。',
+    loadingSub: '正在铺开手机与界面，稍等片刻。',
+    heroError: '3D 演示暂时无法加载，已显示静态画面。',
+    scrollHint: '向下滚动',
+    themePromptLink: '主题制作提示词 →',
+    downloadAria: '下载落字 Cursor Drop',
+    themeAlt: '「{name}」主题手机首屏预览：{description}',
+    defaultBadge: '默认主题',
+    themeReelAria: '五套内置主题的首屏截图',
+  },
+  en: {
+    navAria: 'Site navigation',
+    menu: {
+      features: 'Features',
+      themes: 'Themes',
+      stats: 'Stats',
+      privacy: 'Privacy',
+      faq: 'FAQ',
+      prompt: 'Theme prompt',
+      download: 'Download',
+    },
+    heroAria: 'Cursor Drop live 3D demo: phone interface, typing, trackpad, Agents, windows and stats on loop',
+    loading: 'The words are on their way down.',
+    loadingSub: 'Unfolding the phone and its screens…',
+    heroError: 'The 3D demo could not load. A static frame is shown instead.',
+    scrollHint: 'Scroll down',
+    themePromptLink: 'Theme authoring prompt →',
+    downloadAria: 'Download Cursor Drop',
+    themeAlt: '“{name}” theme phone preview: {description}',
+    defaultBadge: 'Default',
+    themeReelAria: 'First screens of the five built-in themes',
+  },
+};
 
 export const zh = {
-  meta: {
-    homeTitle: '落字 Cursor Drop — 手机耳语输入，文字直接落进电脑光标',
-    homeDescription:
-      '落字 Cursor Drop 是本地优先的手机到电脑输入工具：用手机语音输入法或键盘打字，文字直达 Mac 与 Windows 当前光标；同一 Wi-Fi 下手机还能当作随身触控板，移动、滚动、双指缩放、点击、拖选与复制粘贴。无账号、无云端、不录音。',
-    promptTitle: '落字 Cursor Drop 主题制作提示词 — 让 AI 生成手机界面主题',
-    promptDescription:
-      '落字 Cursor Drop 主题制作提示词：交给 AI 编程助手即可制作手机端主题，包含 manifest 字段、目录结构、配对与消息 API、离线约束、界面要求与自测清单；页面还提供可直接复制的短提示词与完整字段速查表，方便一次生成自包含的静态主题。',
-  },
-  seo: {
-    keywords: {
-      home: '落字, Cursor Drop, CursorDrop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, 剪贴板工具, 远程触控板, 手机鼠标, phone trackpad, macOS, Windows, Claude Code',
-      prompt: '落字 Cursor Drop, 主题制作提示词, 手机主题, manifest.json, AI 编程助手, 静态主题, 自定义界面',
-      software: '落字, Cursor Drop, 手机语音输入法, 手机到电脑输入, 局域网输入, 语音听写, macOS, Windows',
-    },
-    ogImageAlt: {
-      home: '落字 Cursor Drop — 手机语音输入与随身触控板，文字落进电脑光标',
-      prompt: '落字 Cursor Drop 主题制作提示词',
-    },
-    twitter: {
-      homeDescription:
-        '本地优先的手机到电脑输入工具：手机语音输入法耳语一句，整理好的文字通过局域网直接落进 Mac 与 Windows 当前光标；同一 Wi-Fi 下，手机也能当触控板操作电脑。无账号、无云端、不录音。',
-      promptDescription:
-        '把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题。',
-    },
-    organizationDescription:
-      '落字 Cursor Drop 是本地优先的手机到电脑输入工具，用手机语音输入法或键盘把文字通过局域网送进 macOS 与 Windows 当前光标，也能把手机当触控板和鼠标操作电脑。',
-    websiteDescription:
-      '落字 Cursor Drop 官方网站：手机语音输入法耳语一句，整理好的文字直接落进电脑当前光标；手机也能当随身触控板。',
-    applicationSubCategory: 'Phone-to-computer text input, dictation, and remote trackpad utility',
-    applicationDescription:
-      '本地优先的手机到电脑输入工具：用手机语音输入法听写或打字，通过局域网把文字直接粘贴到 macOS 或 Windows 当前聚焦光标；手机还能当随身触控板，移动指针、滚动、双指缩放、点击、拖选与复制粘贴。手机端无需安装 App，无账号、无云端、无遥测、不录音。',
-    featureList: [
-      '手机浏览器扫码配对，手机端无需安装 App 或注册账号',
-      '配合手机语音输入法听写，电脑端不需要麦克风，落字不录音',
-      '局域网直连，把文字粘贴到 macOS 与 Windows 当前聚焦光标',
-      '五套内置主题都在输入框上方显示当前发送目标（App、窗口标题，以及 Herdr 的 space/tab/agent 或 Chrome 标签页，点开可看详情），不发消息只做提示',
-      '五套内置主题都带控制页：同一 Wi-Fi 下把手机当随身触控板，移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选与复制/取消/粘贴，滚轮可在设置中放左侧或右侧，剪贴板内容不离开电脑',
-      '五套内置主题还带 Agents 标签页：列出可聚焦的 Agent 面板与状态（等你处理、工作中、已完成、空闲），用克制的 SSH 小标签标出远程运行的 Agent；只有等你处理时在标签上显示小圆点，单击卡片让电脑端对焦过去，双击同一张卡片（或键盘聚焦后按 Shift+Enter）切换 Pane 最大化/还原，长按卡片（或按 Shift+C）可复制紧凑的单行协作信息（含 ID 与 hc 收发命令提示）到手机剪贴板；没有 Agent 适配器时整个入口隐藏；另有始终显示的「窗口」标签页（在 Agents 左侧）：按显示屏与桌面分组、两列卡片列出电脑上打开的窗口，单击切到前台，双击放大/还原，长按固定当前窗口（固定后该窗口移到顶部，取消即移回，同应用其他窗口不受影响），不显示图标、缩略图或搜索框',
-      '粘贴成功后可附加回车或 Option/Alt+Enter，也可用快捷条一键发送组合键或把常用语句填入输入框；快捷条支持多组按钮，保存在电脑上并可在快捷条编辑里切换，失败时如实报告原因并可重试',
-      '五套内置中英双语主题，支持纯静态自定义主题',
-      '本地消息历史，支持编辑、重发、重试与单条删除',
-      '本地优先：无账号、无云端、无公网中继、无遥测',
-    ],
-    audienceType: 'macOS and Windows users who want local phone-to-computer text input and a pocket trackpad',
-    articleDescription:
-      '把短提示词交给 AI 编程助手，读取 GitHub 上的完整主题规范，生成自包含、离线可用的落字手机主题，并按 JSON Schema 校验 manifest。',
-    articleSection: 'Theme authoring',
-    breadcrumbPrompt: '主题制作提示词',
-  },
-  common: {
-    brandPrimary: '落字',
-    brandSecondary: 'Cursor Drop',
-    brandHomeAria: '落字 Cursor Drop，回到顶部',
-    brandPromptAria: '落字 Cursor Drop 首页',
-    navAria: '页面导航',
-    skipToMain: '跳到主要内容',
-    download: '下载',
-    github: 'GitHub',
-    switchToEnglish: 'Switch to English',
-    switchToChinese: '切换到中文',
-    langEn: 'EN',
-    langZh: '中',
-  },
-  themePrompt: {
-    short: '请先打开并完整阅读 GitHub 上的这个原始文件：\n{url}\n\n然后严格遵照文件里的指导，为我制作一套落字 Cursor Drop 手机主题。',
-  },
-  nav: {
-    demo: '演示',
-    why: '为什么',
-    ime: '手机语音输入法',
-    custom: 'AI 主题',
-    themes: '五套主题',
-    mini: 'Mac mini',
-    control: '远程控制',
-    flow: '怎么用',
-    local: '隐私',
-    faq: '常见问题',
-    prompt: '主题制作',
-  },
-  footer: {
-    tagline: '落字 Cursor Drop · 手机听写，落到光标',
-    navAria: '页脚导航',
-    demo: '演示',
-    themes: '五套主题',
-    mini: 'Mac mini',
-    control: '远程控制',
-    flow: '怎么用',
-    local: '隐私',
-    faq: '常见问题',
-    prompt: '主题制作',
-    github: 'GitHub ↗',
-    fontLink: '字体 OFL 1.1',
-  },
-  hero: {
-    titleLine1: '夜深了，',
-    titleGlow: '耳语',
-    titleLine2: '就行。',
-    leadBefore: '不用开麦，也别吵醒谁。用',
-    leadStrong: '手机语音输入法',
-    leadAfter:
-      '（像豆包、微信里的语音输入）耳语一句——它会把话变成带标点的文字；点一下发送，字就落进电脑当前光标。',
-  },
-  demo: {
-    formAria: '手机语音输入法与 Claude Code 终端交互演示',
-    initialBubble: '先把首页 hero 的文案收一收。',
-    samples: [
-      '把首页 hero 的文案收一收，别超过两行。',
-      '看看这个报错：找不到本地配置，先别改代码，把路径补回来。',
-      '给登录逻辑补一个边界测试，只改必要的地方。',
-    ],
-    transcriptAsk: '看看首页 hero 现在写了什么',
-    delivered: '已落',
-    retry: '再试试',
-    clock: '02:14',
-    browserTitle: '落字 · 手机浏览器',
-    connected: '已连',
-    phoneLogo: '落字',
-    target: 'Mac mini · Claude Code',
-    deskLink: '同一 Wi-Fi · 局域网直连',
-    chatLogAria: '手机对话',
-    textareaLabel: '手机上要发送的文字',
-    charUnit: '字',
-    send: '发送',
-    sending: '正在落字…',
-    terminalAria: 'Mac mini 上的 Claude Code 终端',
-    inputMethodLabel: '手机语音输入法',
-    micGroupAria: '手机语音输入法',
-    micAria: '模拟手机语音输入法听写',
-    modes: {
-      voice: '语音输入',
-      listening: '语音输入中…',
-      transcribed: '已转成文字 · 可修改',
-      sent: '已发送 · 历史可重发',
-    },
-    hints: {
-      listening: '正在听写这一句…',
-      ready: '听写好了，可以改一改再发送。',
-      sending: '正在通过局域网送到电脑…',
-      sent: '已落进电脑当前光标，历史可重发。',
-      empty: '还没写内容，先写一句再发送。',
-      edit: '可以直接改，然后点「发送」。',
-    },
-  },
-  why: {
-    titleLine1: '凌晨一点，',
-    titleLine2: '输入不该这么难。',
-    leadBefore:
-      '半夜写点东西：开口怕吵醒人，摸黑敲字又慢；桌上的 Mac mini 连麦克风都没有。',
-    leadStrong: '手机就在手边，而它的输入法，早就会听写了。',
-    volume: {
-      label: '如果把这段话念出来，你的音量会是多少？',
-      desc: '越往左越安静。只要嘴唇动一动，手机语音输入法就能接住；落字把整理好的那一版送进电脑。',
-      words: {
-        whisper: '耳语',
-        soft: '轻声',
-        normal: '正常',
-        outLoud: '放开说',
-      },
-      states: {
-        quiet: '房间：安静，听写照样听得清',
-        light: '房间：有一点声音，但还算轻',
-        looks: '旁边的人：开始抬头看了',
-        awake: '旁边的人：已经被吵醒了',
-      },
-      scale: ['0 · 气声耳语', '25 · 轻声', '50 · 正常', '75 · 放开说', '100'],
-      hint: '仅作音量对照 · 不会发出真实声音',
-      captionStrong: '落字不碰声音。',
-      captionRest:
-        '听写和整理都发生在手机语音输入法里；电脑这边收到的，是可以落进光标的内容。',
-    },
-  },
-  ime: {
-    titleLine1: '手机语音输入法，',
-    titleLine2: '负责听和整理。',
-    leadBefore:
-      '像豆包、微信里的语音输入，一口气听写一大段、顺手加标点、把口癖理一理，都已经很在行。',
-    leadStrong: '落字不抢麦克风，也不多录一遍',
-    leadAfter: '，把整理好的那一版送去电脑。不同输入法略有差异。',
-    tabsAria: '选择听写示例',
-    via: '语音识别在手机语音输入法内完成',
-    rawLabel: '说出来的',
-    rawMeta: '语音听写',
-    cleanLabel: '手机上整理好的',
-    cleanMeta: '可改，再发送',
-    footStrong: '一口气说一大段',
-    footRest: '也能接住；标点、口癖、断句，交给你的手机语音输入法。',
-    footEnd: '落字只负责最后一小步：送到光标。',
-    examples: [
-      {
-        id: 'weekly',
-        tab: '写周报',
-        raw: '呃 明天 那个 周报 帮我 整理成三点 语气别太正式',
-        cleanBefore: '帮我把明天的周报整理成三点，',
-        cleanMark: '语气别太正式',
-        cleanAfter: '。',
-      },
-      {
-        id: 'error',
-        tab: '改报错',
-        raw: '那个 这段 报错 我 看不懂 帮我看看 是不是 路径 写错了',
-        cleanBefore: '这段报错看不懂，帮我看看',
-        cleanMark: '是不是路径写错了',
-        cleanAfter: '。',
-      },
-      {
-        id: 'prompt',
-        tab: '记需求',
-        raw: '给 Agent 那个 补一句需求 就是 先把 首页 hero 收一收 别超过两行',
-        cleanBefore: '给 Agent 补一句需求：',
-        cleanMark: '先把首页 hero 收一收，别超过两行',
-        cleanAfter: '。',
-      },
-    ],
-  },
-  custom: {
-    titleLine1: '手机页面不顺手？',
-    titleEm: '让 AI',
-    titleLine2: ' 给你写一版。',
-    leadBefore:
-      '手机网页端不是只能换颜色。它是一套纯静态页面——布局、字体、输入区、回执样式都可以按你的习惯彻底重做。',
-    leadStrong: '用 AI 直接生成一套完全个性化的界面。',
-    points: [
-      {
-        title: '完全个性化',
-        text: '半夜打字、单手操作，喜欢极简还是复古，都可以做成你自己的手机 UI。',
-      },
-      {
-        title: '纯静态、不联网',
-        text: '一个主题一个文件夹，页面不请求外网资源，断网也能用。',
-      },
-    ],
-    cardTitle: '主题制作提示词',
-    cardMeta: '短提示词 · AI 读取 GitHub 原始规范',
-    promptAria: '主题制作提示词：让 AI 读取 GitHub 原始文件',
-    copy: '复制提示词',
-    copied: '已复制',
-    copyFailed: '复制失败',
-    copyOkState: '已复制提示词（{count} 字符），AI 会读取 GitHub 上的完整规范。',
-    copyFailState: '没能自动复制，请打开主题制作页复制。',
-    openPrompt: '打开主题制作页',
-  },
-  themes: {
-    titleLine1: '五套内置主题，',
-    titleLine2: '先挑一套顺手的。',
-    leadBefore: '同一套配对、真实回执与历史，不同的界面结构和气质。默认使用「',
-    leadAfter: '」；点选任意一套，看看手机那一端的样子。',
-    pickerAria: '选择一套内置主题',
-    previewAlt: '「{name}」主题手机首屏预览：{description}',
-    defaultBadge: '默认主题',
-    tagsAria: '标签',
-    customNoteBefore: '自定义主题放进数据目录的 ',
-    customNoteCode: 'themes/<id>/',
-    customNoteAfter: '，重新打开面板即可加载；或者',
-    customNoteLink: '让 AI 帮你做一套',
-    customNoteEnd: '。',
-  },
-  control: {
-    kicker: '远程触控板',
-    titleLine1: '离开键盘，',
-    titleLine2: '也能操作电脑。',
-    leadBefore: '手机也是电脑的随身触控板。',
-    leadStrong: '不用为了滚一下、点一下、复制一段又坐回电脑前。',
-    leadAfter: '大屏继续亮着，人站起来、走到旁边，单手就能接着操作。',
-    pointsAria: '远程触控板的使用场景',
-    points: [
-      {
-        title: '站起身，接着操作',
-        text: '同一 Wi-Fi 下，手机就是触控板和鼠标：移动指针、带惯性滚动、双指捏合缩放、左右点击，不用回到桌前找键鼠。',
-      },
-      {
-        title: '单手选中、复制、粘贴',
-        text: '长按触控板锁定左键拖动，抬起拇指还能继续拖；右下角就是复制、取消、粘贴。滚轮在设置里可放左侧或右侧。',
-      },
-      {
-        title: '手机发完，顺手操作大屏',
-        text: '给 Claude Code 这类终端 Agent 发完需求，顺手滚动看输出、选中复制、点击确认，手不用在手机和键盘之间来回切换。',
-      },
-    ],
-    facts: ['五套内置主题都带控制页', '同一 Wi-Fi · 不投屏', '剪贴板内容不离开电脑'],
-    mock: {
-      visualAria: '手机控制页的触控板与滚轮操作电脑大屏上文字选区的示意图',
-      desktopLabel: '电脑大屏',
-      desktopTitle: '终端 · 正在运行',
-      desktopLine1: '检查页面滚动和文字选区',
-      desktopLine2Before: '已选中',
-      desktopLine2Mark: '这一段文字',
-      desktopLine2After: '，准备复制。',
-      desktopHint: '光标和选区留在电脑上，手机只负责操作',
-      phoneLabel: '手机控制页',
-      tabsHistory: '历史消息',
-      tabsControl: '控制',
-      wheelLabel: '滚轮',
-      clickLeft: '左键',
-      clickRight: '右键',
-      linkLabel: '同一 Wi-Fi · 不投屏 · 无云端',
-    },
-  },
-  mini: {
-    titleLine1: 'Mac mini 上，',
-    titleLine2: '也能这样输入。',
-    leadBefore:
-      '它安静地待在桌上，没有麦克风，也不方便随时凑过去打字。用手机语音输入法耳语一句，发送，字就落进当前光标——比如跑着 ',
-    leadStrong: 'Claude Code',
-    leadAfter:
-      ' 这类终端 Agent 时，就是它的输入框；换成文档或聊天框也一样。',
-    points: [
-      {
-        title: '手机语音输入法负责听',
-        text: '豆包、微信这类语音输入把耳语变成文字；不用给 Mac mini 添麦克风。',
-      },
-      {
-        title: '字落进当前光标',
-        text: '跑 Claude Code 这类 Agent 时，就是把下一段需求递进它的输入框；换成文档、聊天框也一样。',
-      },
-      {
-        title: '手机零安装',
-        text: '扫一下二维码，浏览器打开就能用；不装 App，不注册账号。',
-      },
-    ],
-    mock: {
-      label: '手机语音输入法',
-      waveLabel: '耳语输入中',
-      promptLine: '把首页 hero 的文案收一收',
-      inputLine: '把首页 hero 的文案收一收，别超过两行。',
-    },
-  },
-  flow: {
-    titleLine1: '三步，',
-    titleLine2: '把耳语送进光标。',
-    steps: [
-      {
-        title: '扫码打开',
-        text: '点开电脑菜单栏里的落字，手机扫面板上的二维码。浏览器直接进入输入页，不装 App，不注册账号。',
-      },
-      {
-        title: '在电脑上允许一次',
-        text: '新手机第一次连接会发来请求：电脑弹出通知，面板里点「允许」或「拒绝」。允许过的设备可以记住，也能随时移除。',
-      },
-      {
-        title: '耳语，整理，发送',
-        text: '用手机语音输入法听写或直接打字，点发送；字落进此刻焦点所在的光标。发送时可附加回车或 Option+回车（Windows 为 Alt+回车）；输入框上方的快捷条还能一键发送组合键，或把常用语句填入输入框，多组按钮保存在电脑上并可在快捷条编辑里切换。历史里留着每条消息，点一下就能重发。',
-      },
-    ],
-    footStrong: '它不是远程桌面。',
-    footRest: '不切换窗口；内置主题里可选的滚轮、触控板与点击控制让手机也能操作电脑；其余时候落字只负责把内容送到当前光标。',
-  },
-  honest: {
-    titleLine1: '没落到，',
-    titleLine2: '就说没落到。',
-    lead: '粘贴没成功时，手机不会看到「已落」。原因写清楚，消息留在历史里，可以马上重发；动画里不藏一次没发生的粘贴。',
-    rowsAria: '落字结果示例',
-    rows: [
-      {
-        tone: 'ok',
-        mark: '✓',
-        title: '已落入当前光标',
-        detail: '文字落进此刻焦点所在的输入框，手机上看到同一句结果。',
-        tag: '成功',
-      },
-      {
-        tone: 'bad',
-        mark: '×',
-        title: '辅助功能未授权，落字会失败',
-        detail: '去系统设置里授权后再试；这条消息还在历史里。',
-        tag: '失败',
-      },
-      {
-        tone: 'bad',
-        mark: '×',
-        title: '安全输入已开启，暂时不能粘贴',
-        detail: '密码框或终端的安全输入会拦住模拟粘贴；关掉再重发。',
-        tag: '失败',
-      },
-    ],
-    notes: [
-      '发送后切了窗口，文字会落在新的前台焦点；发送前看一眼光标。',
-      '粘贴完成后，原来的剪贴板内容会放回去；Windows 恢复文本/文件列表/图片，并避免消息进入剪贴板历史或云同步。',
-      'Windows 首次监听时会询问防火墙权限，请允许专用网络；按程序放行即可覆盖端口回退。',
-    ],
-  },
-  local: {
-    titleLine1: '声音留在手机，',
-    titleLine2: '文字只走局域网。',
-    lead: '手机和电脑在同一个 Wi-Fi 下直连。无账号、无云端、无公网转发；消息与历史留在这台电脑上，不请求外网资源。',
-    facts: [
-      ['纯局域网', '扫码配对后直连，不经过第三方服务器。'],
-      ['设备可管', '新设备首次连接要在电脑上确认；允许过的可以记住，也能单独或全部移除。'],
-      ['不录声音', '听写由手机语音输入法完成；落字不碰声音，也不录音。'],
-      ['断网也能开', '手机页面是纯静态的，不拉外部资源。'],
-    ],
-    orbitAria:
-      '局域网直连：手机语音输入法与 Mac mini 在同一 Wi-Fi 下直连，不经过云端、账号或公网转发',
-    sameWifi: '同一 Wi-Fi',
-    localOnly: 'local only',
-    nodePhone: '手机语音输入法',
-    nodeMac: 'Mac mini · Agent',
-    cloud: '云端 · 账号 · 公网转发',
-    cloudCross: '都不经过',
-  },
-  faq: {
-    titleLine1: '常见问题，',
-    titleLine2: '一次说清楚。',
-    lead: '关于安装、隐私、系统支持和自定义主题的常见疑问，直接回答。',
-    items: [
-      {
-        q: '落字 Cursor Drop 是什么？',
-        a: '一款本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，点一下发送，整理好的文字就会落进电脑当前光标。',
-      },
-      {
-        q: '需要安装手机 App 或注册账号吗？',
-        a: '不需要。手机浏览器扫描电脑面板上的二维码就能打开输入页，不用安装 App，也不用注册或登录账号。',
-      },
-      {
-        q: '支持哪些系统？是免费开源的吗？',
-        a: '支持 macOS（Universal，Apple Silicon 与 Intel）和 Windows（x64）。应用免费下载，源码以 MIT OR Apache-2.0 开源。',
-      },
-      {
-        q: '文字会经过云端吗？会录音吗？',
-        a: '不会。手机和电脑在同一 Wi-Fi 下局域网直连，无账号、无云端、无公网中继；落字不录音，听写由手机语音输入法完成，消息历史只保存在本机。',
-      },
-      {
-        q: '手机语音输入法怎么配合？',
-        a: '在手机语音输入法里完成听写和整理，再点发送；落字只负责把文字通过局域网送到电脑光标。像在 Claude Code 或聊天框里，就是把下一句直接递进输入框。',
-      },
-      {
-        q: '可以换成自己的手机界面吗？',
-        a: '可以。内置五套中英双语主题；也可以在数据目录放入静态自定义主题，或按主题制作提示词让 AI 帮你生成一套。',
-      },
-      {
-        q: '手机可以当触控板和鼠标用吗？',
-        a: '可以。五套内置主题都带「控制」页：同一 Wi-Fi 下移动指针、带惯性滚动、双指捏合缩放、左右点击、长按拖选，以及复制/取消/粘贴；设置里可把滚轮放左侧或右侧。它不投屏，复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。',
-      },
-      {
-        q: '手机可以查看并切换电脑上的 Agent 吗？',
-        a: '可以。电脑端适配了 Agent 工具（首批为 Herdr）后，主题会显示 Agents 标签页：列出每个 Agent 的状态（等你处理、工作中、已完成、空闲）与 SSH 远程标记，单击卡片把电脑端焦点切过去，双击同一张卡片（或键盘聚焦后按 Shift+Enter）切换 Pane 最大化/还原，长按卡片（或按 Shift+C）可复制紧凑的单行协作信息（含 ID 与 hc 收发命令提示）到手机剪贴板，方便直接粘给另一个 Agent；只有「等你处理」时标签上会有一个小圆点提醒。没装这类工具时整个标签隐藏，对普通用户没有影响。',
-      },
-      {
-        q: '可以在手机上按回车或组合键吗？',
-        a: '可以。每次发送都可选择附加回车或 Option/Alt+回车；输入框上方的快捷条点一下就会向电脑发送组合键（如回车、Esc、Tab、⌘N，还可添加 F1–F12 与字母组合），或者把常用语句填入输入框而不自动发送。快捷条可在手机上编辑、排序并分成多组，保存在电脑上，重新扫码或换浏览器也不会丢失，可在快捷条编辑里切换。',
-      },
-    ],
-  },
-  get: {
-    titleLine1: '下一句，',
-    titleLine2: '耳语就行。',
-    lead: '下载落字 Cursor Drop，把手机语音输入法的文字送进电脑当前光标。支持 macOS 与 Windows。',
-    latest: '最新版 · 免费下载',
-    cardTitle: '下载落字 Cursor Drop',
-    soon: '安装后即可把手机语音输入法的文字送进光标。',
-    macBadge: '推荐',
-    winBadge: '推荐',
-    macAria: '下载 macOS 版 dmg 安装包',
-    macDownload: '下载 macOS 版',
-    winAria: '下载 Windows 版 msi 安装包',
-    winDownload: '下载 Windows 版',
-    brewTop: '或用 Homebrew 安装',
-    brewCopy: '复制命令',
-    brewCopied: '已复制',
-    brewSelected: '已选中',
-    brewOk: '已复制到剪贴板，粘贴到终端里执行即可。',
-    brewFail: '没能自动复制，已选中命令，按 ⌘/Ctrl+C 复制。',
-    winNote: '首次启动会询问防火墙权限，请允许专用网络。',
-    github: '在 GitHub 查看源码',
-    facts: [
-      'macOS 安装后，在「隐私与安全性」里开启辅助功能权限，才能在光标处粘贴。',
-      'macOS 首次打开若被 Gatekeeper 拦截，在「隐私与安全性」里选择「仍要打开」。',
-      'Windows 首次运行若出现 SmartScreen 提示，选择「更多信息 → 仍要运行」。',
-      '手机端打开浏览器即可，无需安装 App。',
-    ],
-  },
-  prompt: {
-    heroTitleBefore: '让 AI 帮你做一套',
-    heroTitleGlow: '落字手机主题。',
-    lede: '不用再复制一整页规范。把下面这句短提示词交给 AI 编程助手，它会先去 GitHub 读取原始文件，再严格按文件里的要求制作落字手机主题。',
-    copy: '复制提示词',
-    copied: '已复制',
-    copyFailed: '复制失败',
-    copyOk: '已复制短提示词（{count} 字符）。AI 会读取 GitHub 上的完整规范并开始制作。',
-    copyFail: '复制失败：请手动选中提示词卡片里的内容复制。',
-    facts: '短提示词 {count} 字符 · AI 读取 GitHub 原始规范 · 与 manifest 契约同步',
-    rawLink: '查看 GitHub 原始文件',
-    cardTitle: '复制给 AI 的短提示词',
-    cardHead: 'prompt.txt',
-    cardBadge: 'GitHub raw',
-    manifestTitle: 'Manifest 字段速查',
-    manifestLead: '这张表在构建时由共享 JSON Schema 生成，与提示词、桌面端校验使用同一份字段契约（schemaVersion 1）。字段不允许额外键，目录名必须等于 <code>id</code>。',
-    tableAria: 'manifest 字段参考表',
-    colField: '字段',
-    colRequired: '必填',
-    colConstraint: '约束',
-    colNote: '说明',
-    yes: '是',
-    no: '否',
-  },
+  ...shared.zh,
+  meta: meta.zh,
+  faq: faqCopy.zh,
+  home: HOME.zh,
+  promptPage: PROMPT_PAGE.zh,
+  themePromptShort: THEME_PROMPT_SHORT.zh,
+  ui: ui.zh,
 };
 
-export type Messages = typeof zh;
+type Widen<T> = T extends string
+  ? string
+  : T extends readonly (infer U)[]
+    ? readonly Widen<U>[]
+    : T extends object
+      ? { readonly [K in keyof T]: Widen<T[K]> }
+      : T;
+export type Messages = Widen<typeof zh>;
 
 export const en: Messages = {
-  meta: {
-    homeTitle: 'Cursor Drop — Whisper on your phone, land at the cursor',
-    homeDescription:
-      'Whisper or type on your phone, send to your computer’s cursor over LAN, or use the phone as a pocket trackpad. No app, account, cloud, or recording.',
-    promptTitle: 'Cursor Drop theme prompt — let AI build a phone theme',
-    promptDescription:
-      'Cursor Drop theme prompt for AI coding assistants: manifest fields, APIs, offline rules, UI requirements, and a self-test checklist to build a phone theme.',
-  },
-  seo: {
-    keywords: {
-      home: 'Cursor Drop, CursorDrop, phone voice input, phone to computer input, LAN input, voice dictation, clipboard tool, remote trackpad, phone mouse, phone trackpad, macOS, Windows, Claude Code',
-      prompt: 'Cursor Drop, theme authoring prompt, phone theme, manifest.json, AI coding assistant, static theme, custom interface',
-      software: 'Cursor Drop, phone voice input, phone to computer input, LAN input, voice dictation, remote trackpad, phone mouse, macOS, Windows',
-    },
-    ogImageAlt: {
-      home: 'Cursor Drop — phone voice input and pocket trackpad for your computer',
-      prompt: 'Cursor Drop theme authoring prompt',
-    },
-    twitter: {
-      homeDescription:
-        'A local-first phone-to-computer input tool: whisper with your phone voice input and land the tidied text at the cursor on macOS and Windows over your LAN — or use the phone as a pocket trackpad to move, scroll, pinch-zoom, click, drag-select, and copy/paste. No account, cloud, or recording.',
-      promptDescription:
-        'Hand the short prompt to an AI coding assistant — it reads the full theme spec on GitHub and builds a self-contained, offline Cursor Drop phone theme.',
-    },
-    organizationDescription:
-      'Cursor Drop is a local-first phone-to-computer input tool that sends text from phone voice input or typing straight to the focused cursor on macOS and Windows over your local network, and can turn the phone into a pocket trackpad and mouse.',
-    websiteDescription:
-      'Cursor Drop official site: whisper a line with your phone voice input and land the tidied text at your computer’s cursor — or use your phone as a pocket trackpad.',
-    applicationSubCategory: 'Phone-to-computer text input, dictation, and remote trackpad utility',
-    applicationDescription:
-      'Local-first phone-to-computer input tool: dictate or type with phone voice input and paste text straight into the focused cursor on macOS or Windows over your LAN; the phone also works as a pocket trackpad for pointer movement, momentum scrolling, pinch-zoom, clicks, drag-selection, and copy/paste. No phone app, account, cloud, or telemetry.',
-    featureList: [
-      'Pair by scanning a QR code in the phone browser — no phone app to install and no account to register',
-      'Dictate with your phone voice input; no microphone needed on the computer, and Cursor Drop never records audio',
-      'Direct LAN connection pastes text at the focused cursor on macOS and Windows',
-      'Every built-in theme shows the current send target above the input (app, window title, Herdr space/tab/agent, or the Chrome tab, with tap-to-open details) as an informational strip that never sends by itself',
-      'Every built-in theme includes a remote trackpad control page: move the pointer, scroll with momentum, pinch-zoom, left/right click, long-press to drag-select, and copy/cancel/paste over the same LAN, with the wheel on either side in Settings — clipboard contents stay on the computer',
-      'Every built-in theme also has an Agents tab listing focusable agent panels with status (needs you, working, done, idle) and a restrained SSH badge for remote agents, a single dot on the tab only when one needs you, one-tap focus from the phone, double-tap on the same card (or Shift+Enter from the keyboard) to maximize/restore its pane, and long-press (or Shift+C) to copy a compact one-line collaborator reference with its ID and hc send/read hints to the phone clipboard; the tab is hidden when no agent provider is available; a separate always-visible Windows tab (left of Agents) lists open desktop windows as two-column cards grouped by display and desktop, with tap to focus, double-tap to maximize/restore, hold to pin that window (the pinned window moves to the top and leaves its display group while other windows of the same app stay put), and no icons, thumbnails, or search',
-      'Optionally follow a successful paste with Enter or Option/Alt+Enter, or use the quick bar to send key combos or fill the input with saved phrases; multiple quick-bar groups are saved on the computer and can be switched in the quick bar editor, and failures are reported honestly and can be retried',
-      'Five built-in bilingual themes plus static custom themes',
-      'Local message history with edit, resend, retry, and single-message delete',
-      'Local-first: no account, cloud, public relay, or telemetry',
-    ],
-    audienceType: 'macOS and Windows users who want local phone-to-computer text input and a pocket trackpad',
-    articleDescription:
-      'Hand the short prompt to an AI coding assistant; it reads the full theme spec on GitHub, builds a self-contained offline Cursor Drop phone theme, and validates the manifest against the JSON Schema.',
-    articleSection: 'Theme authoring',
-    breadcrumbPrompt: 'Theme prompt',
-  },
-  common: {
-    brandPrimary: 'Cursor Drop',
-    brandSecondary: '',
-    brandHomeAria: 'Cursor Drop — back to top',
-    brandPromptAria: 'Cursor Drop home',
-    navAria: 'Site navigation',
-    skipToMain: 'Skip to main content',
-    download: 'Download',
-    github: 'GitHub',
-    switchToEnglish: 'Switch to English',
-    switchToChinese: '切换到中文',
-    langEn: 'EN',
-    langZh: '中',
-  },
-  themePrompt: {
-    short: 'Open and read this raw file on GitHub in full first:\n{url}\n\nThen follow its instructions exactly to build a Cursor Drop phone theme for me.',
-  },
-  nav: {
-    demo: 'Demo',
-    why: 'Why',
-    ime: 'Voice input',
-    custom: 'AI themes',
-    themes: 'Themes',
-    mini: 'Mac mini',
-    control: 'Remote control',
-    flow: 'How it works',
-    local: 'Privacy',
-    faq: 'FAQ',
-    prompt: 'Theme prompt',
-  },
-  footer: {
-    tagline: 'Cursor Drop · Dictate on your phone, land at the cursor',
-    navAria: 'Footer navigation',
-    demo: 'Demo',
-    themes: 'Themes',
-    mini: 'Mac mini',
-    control: 'Remote control',
-    flow: 'How it works',
-    local: 'Privacy',
-    faq: 'FAQ',
-    prompt: 'Theme prompt',
-    github: 'GitHub ↗',
-    fontLink: 'Font OFL 1.1',
-  },
-  hero: {
-    titleLine1: 'Late night.',
-    titleGlow: 'Whisper',
-    titleLine2: ' it.',
-    leadBefore: 'No microphone on, no one woken up. Use your ',
-    leadStrong: 'phone voice input',
-    leadAfter:
-      ' (like voice typing in Doubao or WeChat) and whisper a line. It turns speech into punctuated text; tap send, and it lands at your computer’s cursor.',
-  },
-  demo: {
-    formAria: 'Interactive demo: phone voice input sends text to Claude Code on the right',
-    initialBubble: 'Tighten up the homepage hero copy first.',
-    samples: [
-      'Tighten up the homepage hero copy — two lines max.',
-      'Missing local config — don’t touch the code yet, put the path back.',
-      'Add a boundary test for login, only where it’s needed.',
-    ],
-    transcriptAsk: 'See what the homepage hero says now',
-    delivered: 'Dropped',
-    retry: 'Try again',
-    clock: '02:14',
-    browserTitle: 'Cursor Drop · Phone browser',
-    connected: 'Connected',
-    phoneLogo: 'Cursor Drop',
-    target: 'Mac mini · Claude Code',
-    deskLink: 'Same Wi-Fi · LAN direct',
-    chatLogAria: 'Phone conversation',
-    textareaLabel: 'Text to send from the phone',
-    charUnit: 'chars',
-    send: 'Send',
-    sending: 'Landing…',
-    terminalAria: 'Claude Code terminal on a Mac mini',
-    inputMethodLabel: 'Phone voice input',
-    micGroupAria: 'Phone voice input',
-    micAria: 'Simulate phone voice input dictation',
-    modes: {
-      voice: 'Voice input',
-      listening: 'Listening…',
-      transcribed: 'Transcribed · editable',
-      sent: 'Sent · resend in history',
-    },
-    hints: {
-      listening: 'Listening to this line…',
-      ready: 'Done — edit it if you like, then send.',
-      sending: 'Sending over your local network…',
-      sent: 'Landed at the cursor. Resend from history.',
-      empty: 'Nothing to send — write a line first.',
-      edit: 'Edit it if you like, then tap Send.',
-    },
-  },
-  why: {
-    titleLine1: '1 a.m.',
-    titleLine2: 'Typing shouldn’t hurt.',
-    leadBefore:
-      'Writing late at night: speaking up might wake someone, typing in the dark is slow — and the Mac mini on your desk has no microphone at all. ',
-    leadStrong: 'Your phone is already within reach, and its input already knows how to take dictation.',
-    volume: {
-      label: 'If you read this line aloud, how loud would you be?',
-      desc: 'Further left is quieter. A whisper your phone voice input can still catch is enough; Cursor Drop sends the tidied version to your computer.',
-      words: {
-        whisper: 'Whisper',
-        soft: 'Soft',
-        normal: 'Normal',
-        outLoud: 'Out loud',
-      },
-      states: {
-        quiet: 'Room: quiet, dictation still hears you',
-        light: 'Room: a little sound, still soft',
-        looks: 'People nearby: heads starting to turn',
-        awake: 'People nearby: wide awake now',
-      },
-      scale: ['0 · Whisper', '25 · Soft', '50 · Normal', '75 · Out loud', '100'],
-      hint: 'Scale only — no sound is played',
-      captionStrong: 'Cursor Drop never touches sound.',
-      captionRest:
-        'Dictation and tidying happen inside phone voice input; your computer only receives the text to land at the cursor.',
-    },
-  },
-  ime: {
-    titleLine1: 'Phone voice input',
-    titleLine2: 'listens and tidies.',
-    leadBefore:
-      'Voice input like in Doubao or WeChat already takes a long stream of speech, adds punctuation, and smooths out filler words. ',
-    leadStrong: 'Cursor Drop doesn’t grab the mic or record a second time',
-    leadAfter:
-      ' — it sends the tidied version to your computer. Different input methods vary slightly.',
-    tabsAria: 'Choose a dictation example',
-    via: 'Speech recognition happens inside phone voice input',
-    rawLabel: 'What you said',
-    rawMeta: 'Voice dictation',
-    cleanLabel: 'Tidied on the phone',
-    cleanMeta: 'Editable, then sent',
-    footStrong: 'A long stream of speech',
-    footRest: ' is fine too; punctuation, filler words, and line breaks are your phone voice input’s job.',
-    footEnd: 'Cursor Drop only handles the last small step: landing it at the cursor.',
-    examples: [
-      {
-        id: 'weekly',
-        tab: 'Weekly report',
-        raw: 'uh tomorrow that weekly report help me organize into three points tone not too formal',
-        cleanBefore: 'Organize tomorrow’s weekly report into three points, ',
-        cleanMark: 'keep the tone relaxed',
-        cleanAfter: '.',
-      },
-      {
-        id: 'error',
-        tab: 'Fix an error',
-        raw: 'that uh error I don’t get it help me see if the path is wrong',
-        cleanBefore: 'I don’t get this error — help me check ',
-        cleanMark: 'whether the path is wrong',
-        cleanAfter: '.',
-      },
-      {
-        id: 'prompt',
-        tab: 'Log a request',
-        raw: 'add a note for the Agent uh tighten the homepage hero first two lines max',
-        cleanBefore: 'Add a note for the Agent: ',
-        cleanMark: 'tighten the homepage hero copy first, two lines max',
-        cleanAfter: '.',
-      },
-    ],
-  },
-  custom: {
-    titleLine1: 'Phone page feels off?',
-    titleEm: 'Let AI',
-    titleLine2: ' write one.',
-    leadBefore:
-      'A phone page doesn’t have to be a fresh coat of paint. It’s a plain static page — layout, type, composer, and receipt styles can all be rebuilt around how you work. ',
-    leadStrong: 'Have AI generate a fully personal interface.',
-    points: [
-      {
-        title: 'Fully yours',
-        text: 'Late-night typing, one-handed use, minimal or retro — make it your own phone UI.',
-      },
-      {
-        title: 'Static & offline',
-        text: 'One folder per theme. No external requests; it keeps working with no internet.',
-      },
-    ],
-    cardTitle: 'Theme authoring prompt',
-    cardMeta: 'Short prompt · AI reads the full spec on GitHub',
-    promptAria: 'Theme authoring prompt: tells AI to read the raw file on GitHub',
-    copy: 'Copy prompt',
-    copied: 'Copied',
-    copyFailed: 'Copy failed',
-    copyOkState: 'Prompt copied ({count} chars) — AI will read the full spec from GitHub.',
-    copyFailState: 'Couldn’t copy automatically — open the theme prompt page to copy it.',
-    openPrompt: 'Open the theme prompt page',
-  },
-  themes: {
-    titleLine1: 'Five built-in themes.',
-    titleLine2: 'Pick one that fits.',
-    leadBefore:
-      'Same pairing, honest receipts, and history; different layouts and moods. The default is “',
-    leadAfter: '” — tap any theme to see how it looks on the phone.',
-    pickerAria: 'Choose a built-in theme',
-    previewAlt: '“{name}” theme phone screen preview: {description}',
-    defaultBadge: 'Default',
-    tagsAria: 'Tags',
-    customNoteBefore: 'Drop a custom theme into ',
-    customNoteCode: 'themes/<id>/',
-    customNoteAfter: ' in your data folder and reopen the panel to load it — or ',
-    customNoteLink: 'have AI make one for you',
-    customNoteEnd: '.',
-  },
-  control: {
-    kicker: 'Remote trackpad',
-    titleLine1: 'Step away from the desk.',
-    titleLine2: 'Stay in control.',
-    leadBefore: 'Your phone is also a pocket trackpad for your computer.',
-    leadStrong: 'No need to sit back down just to scroll, click, or copy a line.',
-    leadAfter: 'Leave the big screen on, stand up, and keep working with one hand.',
-    pointsAria: 'Remote trackpad scenarios',
-    points: [
-      {
-        title: 'Stand up, keep going',
-        text: 'On the same Wi-Fi, your phone works as a trackpad and mouse: move the pointer, scroll with momentum, pinch-zoom, and left/right click without reaching for a keyboard.',
-      },
-      {
-        title: 'Select, copy, paste — one-handed',
-        text: 'Press and hold the pad to keep the left button down while you drag; lift your thumb and keep dragging. Copy, cancel, and paste sit in the corner, and the wheel can switch sides in Settings.',
-      },
-      {
-        title: 'Send to the Agent, then stay in control',
-        text: 'After sending a prompt to a terminal Agent like Claude Code, scroll the output, select and copy a line, or tap a button — without bouncing between phone and keyboard.',
-      },
-    ],
-    facts: ['All five built-in themes include it', 'Same Wi-Fi · no screen mirroring', 'Clipboard stays on the computer'],
-    mock: {
-      visualAria: 'Illustration: the phone Control tab trackpad and wheel operating a selected text range on the computer screen',
-      desktopLabel: 'Computer screen',
-      desktopTitle: 'Terminal · running',
-      desktopLine1: 'Check page scrolling and text selection',
-      desktopLine2Before: 'Selected ',
-      desktopLine2Mark: 'this passage',
-      desktopLine2After: ', ready to copy.',
-      desktopHint: 'Cursor and selection stay on the computer; the phone only controls them',
-      phoneLabel: 'Phone Control tab',
-      tabsHistory: 'History',
-      tabsControl: 'Control',
-      wheelLabel: 'Wheel',
-      clickLeft: 'Left',
-      clickRight: 'Right',
-      linkLabel: 'Same Wi-Fi · no screen mirroring · no cloud',
-    },
-  },
-  mini: {
-    titleLine1: 'On a Mac mini,',
-    titleLine2: 'you can type like this.',
-    leadBefore:
-      'It sits quietly on your desk — no microphone, no keyboard within easy reach. Whisper a line with phone voice input, send, and it lands at the cursor. Running a terminal Agent like ',
-    leadStrong: 'Claude Code',
-    leadAfter:
-      '? That’s its prompt. A doc or a chat box works the same way.',
-    points: [
-      {
-        title: 'Phone voice input listens',
-        text: 'Voice input like Doubao or WeChat turns a whisper into text — no microphone needed on the Mac mini.',
-      },
-      {
-        title: 'Text lands at the cursor',
-        text: 'With an Agent like Claude Code, that’s its prompt; with a doc or chat box, it’s the same.',
-      },
-      {
-        title: 'Nothing to install on the phone',
-        text: 'Scan the QR code and it opens in the browser. No app, no account.',
-      },
-    ],
-    mock: {
-      label: 'Phone voice input',
-      waveLabel: 'Whispering',
-      promptLine: 'Tighten up the homepage hero copy',
-      inputLine: 'Tighten up the homepage hero copy — two lines max.',
-    },
-  },
-  flow: {
-    titleLine1: 'Three steps',
-    titleLine2: 'to land a whisper.',
-    steps: [
-      {
-        title: 'Scan and open',
-        text: 'Open Cursor Drop from the menu bar, then scan the QR code on the panel with your phone. The browser opens straight to the input page — no app, no account.',
-      },
-      {
-        title: 'Allow once on the computer',
-        text: 'A new phone’s first connection sends a request: your computer notifies you and the panel asks Allow or Deny. Allowed devices can be remembered, and removed at any time.',
-      },
-      {
-        title: 'Whisper, tidy, send',
-        text: 'Dictate with phone voice input or just type, then hit send. Text lands at whichever cursor is focused; optionally append Enter or Option+Enter (Alt+Enter on Windows) to each send. The quick bar above the input sends key combos with one tap or fills the input with a saved snippet; multiple quick-bar groups are saved on the computer and can be switched in the quick bar editor. Every message stays in history for one-tap resending.',
-      },
-    ],
-    footStrong: 'It isn’t remote desktop.',
-    footRest:
-      'No switching windows; apart from the optional wheel, touchpad, and click controls available in the built-in themes, Cursor Drop only delivers text to the cursor that’s already focused.',
-  },
-  honest: {
-    titleLine1: 'If it didn’t land,',
-    titleLine2: 'it says so.',
-    lead: 'When a paste fails, the phone never sees “Dropped”. The reason is spelled out, the message stays in history, and you can resend right away; no animation hides a paste that never happened.',
-    rowsAria: 'Example delivery results',
-    rows: [
-      {
-        tone: 'ok',
-        mark: '✓',
-        title: 'Landed at the focused cursor',
-        detail: 'Text goes into whichever field has focus, and the phone shows the same result.',
-        tag: 'Success',
-      },
-      {
-        tone: 'bad',
-        mark: '×',
-        title: 'Accessibility permission missing — nothing landed',
-        detail: 'Grant access in System Settings and try again; the message is still in history.',
-        tag: 'Failed',
-      },
-      {
-        tone: 'bad',
-        mark: '×',
-        title: 'Secure Input is on — can’t paste right now',
-        detail: 'Password fields or a terminal’s Secure Input block simulated paste; turn it off and resend.',
-        tag: 'Failed',
-      },
-    ],
-    notes: [
-      'If you switch windows after sending, text lands in the new foreground focus — check the cursor before sending.',
-      'After pasting, the previous clipboard is put back; on Windows that covers text, file lists, and images, and keeps message content out of clipboard history and cloud sync.',
-      'On first listen, Windows asks for firewall permission — allow private networks. Allowing the app also covers port fallbacks.',
-    ],
-  },
-  local: {
-    titleLine1: 'Voice: phone only.',
-    titleLine2: 'Text: LAN only.',
-    lead: 'Phone and computer connect directly on the same Wi-Fi. No account, no cloud, no public relay; messages and history stay on this computer, with no external requests.',
-    facts: [
-      ['LAN only', 'Direct after QR pairing, with no third-party server in between.'],
-      [
-        'Devices stay in your hands',
-        'A new device’s first connection must be confirmed on the computer; trusted devices can be remembered, removed one by one, or cleared entirely.',
-      ],
-      ['No recording', 'Dictation happens in phone voice input; Cursor Drop never touches sound or records audio.'],
-      ['Opens offline', 'The phone page is plain static files — it pulls no external resources.'],
-    ],
-    orbitAria:
-      'LAN direct: phone voice input and the Mac mini connect directly on the same Wi-Fi without cloud, account, or public relay',
-    sameWifi: 'Same Wi-Fi',
-    localOnly: 'local only',
-    nodePhone: 'Phone voice input',
-    nodeMac: 'Mac mini · Agent',
-    cloud: 'Cloud · accounts · relay',
-    cloudCross: 'none of these',
-  },
-  faq: {
-    titleLine1: 'Questions,',
-    titleLine2: 'answered plainly.',
-    lead: 'Short answers on install, privacy, platform support, and custom themes.',
-    items: [
-      {
-        q: 'What is Cursor Drop?',
-        a: 'A local-first phone-to-computer input tool: whisper or type with your phone voice input, tap send, and the tidied text lands at your computer’s focused cursor.',
-      },
-      {
-        q: 'Do I need a phone app or an account?',
-        a: 'No. Scan the QR code on your computer panel with your phone browser to open the input page — no app to install, no account to register or sign in to.',
-      },
-      {
-        q: 'Which platforms are supported? Is it free and open source?',
-        a: 'macOS (Universal: Apple Silicon and Intel) and Windows (x64). The app is free to download, and the source is open under MIT OR Apache-2.0.',
-      },
-      {
-        q: 'Does text go through the cloud? Does it record audio?',
-        a: 'No. Phone and computer connect directly over the same Wi-Fi LAN — no account, cloud, or public relay. Cursor Drop never records audio; dictation happens in phone voice input, and message history stays on this computer.',
-      },
-      {
-        q: 'How does it work with phone voice input?',
-        a: 'Dictate and tidy inside your phone voice input, then tap send. Cursor Drop only delivers the text to your computer’s cursor over the LAN — for example, straight into Claude Code or any focused chat box.',
-      },
-      {
-        q: 'Can I replace the phone interface?',
-        a: 'Yes. Five built-in bilingual themes are included; you can drop a static custom theme into the data folder or use the theme authoring prompt to have AI build one.',
-      },
-      {
-        q: 'Can my phone also act as a trackpad and mouse?',
-        a: 'Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, pinch-zoom, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.',
-      },
-      {
-        q: 'Can my phone view and switch agents on my computer?',
-        a: 'Yes. When an agent provider is supported on the computer (Herdr first), the theme adds an Agents tab listing each agent’s status (needs you, working, done, idle) with an SSH marker for remote agents. Tap a card to focus that agent on the computer; double-tap the same card (or focus it and press Shift+Enter) to maximize/restore its pane; long-press a card (or press Shift+C) to copy a compact one-line collaborator reference with its ID and hc send/read hints to the phone clipboard, ready to paste into another agent. A single small dot appears on the tab only when an agent needs you. With no provider installed the tab stays hidden, so ordinary users see no change.',
-      },
-      {
-        q: 'Can I press Enter or shortcuts from the phone?',
-        a: 'Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar can be edited, reordered, and split into multiple groups in the phone; the groups are stored on the computer, survive re-scanning or switching browsers, and can be switched in the quick bar editor.',
-      },
-    ],
-  },
-  get: {
-    titleLine1: 'Your next line —',
-    titleLine2: 'just whisper it.',
-    lead: 'Download Cursor Drop and send phone voice input text straight to your computer’s cursor. Supports macOS and Windows.',
-    latest: 'Latest · Free download',
-    cardTitle: 'Download Cursor Drop',
-    soon: 'Install, then send phone voice input text straight to the cursor.',
-    macBadge: 'Recommended',
-    winBadge: 'Recommended',
-    macAria: 'Download the macOS .dmg installer',
-    macDownload: 'Download for macOS',
-    winAria: 'Download the Windows .msi installer',
-    winDownload: 'Download for Windows',
-    brewTop: 'Or install with Homebrew',
-    brewCopy: 'Copy command',
-    brewCopied: 'Copied',
-    brewSelected: 'Selected',
-    brewOk: 'Copied to your clipboard — paste it into a terminal to run.',
-    brewFail: 'Couldn’t copy automatically. The command is selected — press ⌘/Ctrl+C.',
-    winNote: 'Windows asks for firewall access on first launch — allow private networks.',
-    github: 'View source on GitHub',
-    facts: [
-      'On macOS, turn on Accessibility permission in Privacy & Security after installing so text can paste at the cursor.',
-      'If Gatekeeper blocks the first launch on macOS, choose Open Anyway in Privacy & Security.',
-      'If Windows shows a SmartScreen prompt on first run, choose More info → Run anyway.',
-      'On the phone, just open the browser — no app to install.',
-    ],
-  },
-  prompt: {
-    heroTitleBefore: 'Let AI build',
-    heroTitleGlow: 'a phone theme.',
-    lede: 'No more copying a page of specs. Hand this short prompt to an AI coding assistant — it reads the raw file on GitHub first, then builds a Cursor Drop phone theme exactly as the file requires.',
-    copy: 'Copy prompt',
-    copied: 'Copied',
-    copyFailed: 'Copy failed',
-    copyOk: 'Short prompt copied ({count} chars). AI will read the full spec on GitHub and get started.',
-    copyFail: 'Copy failed: select the text in the prompt card and copy it manually.',
-    facts: 'Short prompt: {count} chars · AI reads the raw spec on GitHub · in sync with the manifest contract',
-    rawLink: 'View raw file on GitHub',
-    cardTitle: 'Short prompt for AI',
-    cardHead: 'prompt.txt',
-    cardBadge: 'GitHub raw',
-    manifestTitle: 'Manifest field reference',
-    manifestLead: 'This table is generated at build time from the shared JSON Schema — the same contract used by the prompt and desktop validation (schemaVersion 1). No extra keys are allowed, and the folder name must equal <code>id</code>.',
-    tableAria: 'Manifest field reference table',
-    colField: 'Field',
-    colRequired: 'Required',
-    colConstraint: 'Constraint',
-    colNote: 'Note',
-    yes: 'Yes',
-    no: 'No',
-  },
+  ...shared.en,
+  meta: meta.en,
+  faq: faqCopy.en,
+  home: HOME.en,
+  promptPage: PROMPT_PAGE.en,
+  themePromptShort: THEME_PROMPT_SHORT.en,
+  ui: ui.en,
 };
 
-export const messages: Record<Lang, Messages> = { zh, en };
-
-export function formatMessage(
-  template: string,
-  values: Record<string, string | number>,
-): string {
-  return template.replace(/\{(\w+)\}/g, (match, key: string) =>
-    Object.hasOwn(values, key) ? String(values[key]) : match,
-  );
-}
+export const messages: Record<'zh' | 'en', Messages> = { zh, en };

@@ -24,6 +24,15 @@ describe('site analytics', () => {
     expect(tags[1]?.children).toContain("gtag('js', new Date())");
   });
 
+
+  it('does not inject analytics into the embedded hero iframe document', () => {
+    const hook = analyticsPlugin('G-ABC123').transformIndexHtml;
+    expect(typeof hook).toBe('function');
+    const fn = hook as unknown as (html: string, ctx: { filename: string }) => unknown;
+    expect(fn('', { filename: '/repo/apps/site/hero.html' })).toEqual([]);
+    expect(fn('', { filename: '/repo/apps/site/index.html' })).toHaveLength(2);
+  });
+
   it('rejects malformed measurement IDs', () => {
     expect(() => analyticsTags('not-an-id')).toThrow('Invalid Google Analytics measurement ID');
   });

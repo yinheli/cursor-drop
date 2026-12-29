@@ -1,12 +1,12 @@
 {
-  "name": "落字 Cursor Drop",
-  "short_name": "落字",
+  "name": "\u843d\u5b57 Cursor Drop",
+  "short_name": "\u843d\u5b57",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#050807",
-  "theme_color": "#050807",
+  "background_color": "#f4f2ec",
+  "theme_color": "#f4f2ec",
   "icons": [
     {
       "src": "./icon-192.png",

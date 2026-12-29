@@ -30,8 +30,9 @@ export function analyticsTags(measurementId: string): HtmlTagDescriptor[] {
 export function analyticsPlugin(measurementId: string | undefined): Plugin {
   return {
     name: 'cursordrop-site-analytics',
-    transformIndexHtml() {
+    transformIndexHtml(_html, context) {
       if (!measurementId) return [];
+      if (/(^|\/)hero\.html$/.test(context.filename ?? '')) return [];
       return analyticsTags(measurementId);
     },
   };

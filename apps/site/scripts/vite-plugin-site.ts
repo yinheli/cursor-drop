@@ -4,7 +4,6 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 
 import {
-  FONT_LICENSE_PATH,
   NOTES_PATH,
   PROMPT_PATH,
   SCHEMA_PATH,
@@ -50,7 +49,6 @@ export function siteContentPlugin(): Plugin {
     PROMPT_PATH,
     NOTES_PATH,
     SCHEMA_PATH,
-    FONT_LICENSE_PATH,
     ...[...bundle.previewFiles.values()],
     path.join(THEMES_DIR, 'index.html'),
     path.join(THEMES_DIR, 'package.json'),
@@ -127,10 +125,6 @@ export function siteContentPlugin(): Plugin {
           send(res, 200, 'application/json; charset=utf-8', bundle.themesJson);
           return;
         }
-        if (pathname === '/assets/fonts/OFL-familjen-grotesk.txt') {
-          send(res, 200, 'text/plain; charset=utf-8', fs.readFileSync(FONT_LICENSE_PATH));
-          return;
-        }
         const themeMatch = pathname.match(/^\/themes\/([^/]+)\/preview\.png$/);
         if (themeMatch) {
           const id = themeMatch[1] ?? '';
@@ -159,11 +153,6 @@ export function siteContentPlugin(): Plugin {
         type: 'asset',
         fileName: 'themes.json',
         source: bundle.themesJson,
-      });
-      this.emitFile({
-        type: 'asset',
-        fileName: 'assets/fonts/OFL-familjen-grotesk.txt',
-        source: fs.readFileSync(FONT_LICENSE_PATH),
       });
       for (const theme of bundle.themes) {
         const file = bundle.previewFiles.get(theme.id);

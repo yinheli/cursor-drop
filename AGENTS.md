@@ -39,7 +39,7 @@ Bun ≥ 1.4 is required; Cargo builds and tests build themes via `apps/desktop/b
 
 - **CPUI isolation.** Keep CPUI pinned and upgrade only in dedicated macOS + Windows changes; production CPUI types live only in `apps/desktop/src/ui/`; `core/` stays UI-agnostic (platform OS bindings allowed; `main.rs` only calls `ui::launch()`).
 - **Theme contract.** Keep custom themes self-contained static folders under `<data_dir>/themes/<id>/` with no runtime external requests; manifest fields live in `schemas/theme.schema.json` and `core/themes.rs` validation.
-- **Theme spec & site.** Treat `theme-prompt.md` as the only full theme spec; the site shows only short prompts pointing to it. Never add top-level `skills/`, `SKILL.md`, or MCP; keep zh/en copy, `apps/site/public/` mirrors, and `index.html`/`prompt.html` fallback copy in sync.
+- **Theme spec & site.** Treat `theme-prompt.md` as the only full theme spec; the site shows only short prompts pointing to it. Never add top-level `skills/`, `SKILL.md`, or MCP; keep zh/en copy, `apps/site/public/` mirrors, and `index.html`/`prompt.html` fallback copy in sync (`bun run --cwd apps/site mirrors`).
 - **Built-in themes.** Keep shared behavior in `themes/src/`; `themes/<id>/` owns only manifest, layout/voice copy, `style.css`, and fonts/assets; no cross-theme imports or symlinks; `preview.png` stays out of the binary unless size-reviewed.
 - **Local-first, privacy, honesty.** No accounts, cloud, or relay; only the GitHub update check and user-confirmed update download leave the desktop. Never leak tokens, clipboard contents, or message text into logs/console/title/URLs/errors (in URLs, the pairing token belongs only in the `#pair=…` fragment); never fake or hide a failure.
 - **Security boundaries.** Never weaken the LAN peer filter, CSP/Origin checks, path-traversal protections, `0600` config writes, or pairing/device lifecycle and revocation; keep related tests passing.
@@ -52,10 +52,10 @@ Bun ≥ 1.4 is required; Cargo builds and tests build themes via `apps/desktop/b
 
 | Change | Read / update | Verify |
 |---|---|---|
-| Manifest fields / theme validation | `schemas/theme.schema.json`, `apps/desktop/src/core/themes.rs`, `apps/site/scripts/{validate-themes.ts,lib/manifest.ts}`, `apps/site/src/data/manifest-notes.ts`, `theme-prompt.md`, built-in manifests, tests | site check, Rust tests |
+| Manifest fields / theme validation | `schemas/theme.schema.json`, `apps/desktop/src/core/themes.rs`, `apps/site/scripts/{validate-themes.ts,lib/manifest.ts}`, `apps/site/src/data/manifest-notes.ts`, `apps/site/src/content/theme-prompt.md`, `apps/site/src/assets/theme-previews/`, built-in manifests, tests | site check, Rust tests |
 | Built-in / shared themes | `themes/README.md`, `themes/src/`, affected `themes/<id>/`, `theme-prompt.md` if contract-facing | themes checks, browser |
 | Desktop UI / tray / i18n | `apps/desktop/src/ui/` (paired zh/en), `apps/desktop/tests/ui_preview.rs` | Rust/UI tests, screenshots |
-| Site copy / prompt / mirrors | `theme-prompt.md`, `apps/site/src/i18n/messages.ts`, `apps/site/public/{index.md,prompt.md,llms.txt,llms-full.txt}`, `apps/site/{index,prompt}.html` fallbacks, site tests | site check + build |
+| Site copy / prompt / mirrors | `apps/site/src/content/{home.ts,siteCopy.ts,theme-prompt.md}`, `apps/site/src/i18n/{messages.ts,shared.ts}`, `apps/site/scripts/generate-mirrors.ts`, `apps/site/public/{index.md,prompt.md,llms.txt,llms-full.txt}`, `apps/site/{index,prompt}.html` fallbacks, site tests | site check + build |
 | Security / pairing / LAN / CSP / static serving | `apps/desktop/src/core/{web,server,devices,assets,net,config}.rs`, `apps/desktop/src/core/tests/` | core tests |
 | Paste / keys / remote control | `apps/desktop/src/core/{actuator,action,paste,keys,input,input_session,system,server}.rs`, `themes/src/app/ControlPanel.tsx`, `themes/src/core/{controlInput,client}.ts`, tests | core tests, themes checks, browser touch check |
 | History / stats / share image | `apps/desktop/src/core/{history.rs,history_migrations.rs}`, `apps/desktop/src/core/tests/stats.rs`, `themes/src/app/{HistoryList,StatsPage}.tsx`, `themes/src/app/statsShare.ts`, `themes/src/core/{virtualList,stats}.ts`, `theme-prompt.md` | core/themes/site checks, browser |

@@ -7,7 +7,7 @@ export function themePromptRawUrl(): string {
 }
 
 export function getShortThemePrompt(lang: Lang): string {
-  return formatMessage(messages[lang].themePrompt.short, {
+  return formatMessage(messages[lang].themePromptShort, {
     url: PROMPT_RAW_URL,
   });
 }

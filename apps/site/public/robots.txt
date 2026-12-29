@@ -5,6 +5,7 @@
 
 User-agent: *
 Allow: /
+Disallow: /cursor-drop/hero.html
 
 # AI search, retrieval, and assistant agents (explicitly allowed)
 User-agent: OAI-SearchBot

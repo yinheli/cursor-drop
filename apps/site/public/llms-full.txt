@@ -1,197 +1,240 @@
 # Cursor Drop (落字) — Full Site Text
 
-> A local-first phone-to-computer input tool: whisper or type with your phone's voice input, and send tidied text straight to the focused cursor on macOS or Windows over your local network. No account, no cloud, no public relay, no telemetry, and no audio recording.
+> Scan the code, lean back in your ergonomic chair, and your phone can type or whisper into your computer's cursor — or act as a trackpad and mouse. An agent works away on the computer while you scroll your phone, watch a show, glance at the progress, and hand over the next line. No app, no account: same Wi-Fi is all it takes.
 
-Chinese full text: https://yinheli.com/cursor-drop/index.md
+Chinese mirror: https://yinheli.com/cursor-drop/index.md
 
-## Contents
-
-- Overview
-- Core capabilities
-- How it works
-- Built-in themes
-- Custom themes and AI prompt
-- Privacy and security
-- Downloads and platforms
-- FAQ
-- Official links and citations
-
-## Overview
-
-Cursor Drop turns a phone browser into a pocket input device for a computer. The desktop app shows a QR code; once paired on the same Wi-Fi network, dictate with the phone's voice input or type in the browser, tap send, and the text lands at the focused cursor on the computer.
-
-It is built for late-night writing where speaking aloud would wake someone, typing in the dark is slow, and a desk Mac mini has no microphone. Your phone is already within reach, and its input method already handles dictation and tidying; Cursor Drop only handles the last small step — delivering the tidied text to your computer's focused cursor over the local network.
-
-It is not a remote desktop: it does not mirror the screen or switch windows. All five built-in themes include the optional Control tab, which can move the pointer, scroll with momentum, pinch-zoom, left/right click, hold the left button to drag-select text or regions, and synthesize copy/cancel/paste shortcuts (clipboard contents stay on the computer); a gear button opens Settings for language, wheel side (left by default or right for right-handed use), sound, theme, and a latency test. It is useful when standing beside the computer or a big screen, operating with one hand without sitting back down at the keyboard, or scrolling/selecting output after sending a prompt to a terminal Agent. Otherwise Cursor Drop only delivers text to the focused cursor. It is not a cloud clipboard: there is no account, cloud dependency, public relay, or telemetry. Messages and history stay on this computer.
-
-## Core capabilities
-
-- **Phone in, text at your cursor**: use the phone keyboard or voice dictation; send and it pastes into the app you are using on your computer.
-- **Send suffix & quick bar**: follow each paste with nothing, Enter, or Option/Alt+Enter; the suffix key never runs after a failed paste, and failures return explicit codes. Above the input, one-tap key combos (Enter, Option+Enter, Esc, Tab, ⌘N, F1–F12, letters with modifiers) send keys directly and editable text snippets fill the input without sending. Quick-action profiles live on the desktop in `config.json` via `GET`/`PUT /api/quick-actions` (the phone never stores them in localStorage), with profile selection and group create/rename/delete in the phone editor; the last write wins. Key chips POST to `/api/keys` and are validated against a server allowlist.
-- **Optional remote control (all built-in themes)**: the Control tab streams relative pointer movement, momentum wheel scrolling (a local ~120 Hz host-side fling with native gesture/momentum phases on macOS, converted to detents on Windows, immediately cancelled on touch), two-finger pinch zoom (native magnify gestures on macOS, Ctrl+wheel on Windows), left/right clicks, and locked drag-selection over an authenticated same-origin WebSocket `/api/input` (no screen mirroring, middle click, history, or clipboard read/transfer). Each built-in theme restyles the shared control surface to its own palette and geometry while keeping the same interaction and API. A one-finger tap clicks left, a two-finger tap clicks right, and moving two fingers apart/together pinches to zoom; two buttons sit below the touchpad. The wheel sits on the left by default; Settings can move it to the right for right-handed use (stored only in this browser). Press and hold one finger for ~0.4s then drag to hold the left button down for selection; lifting keeps the button held so the finger can be re-placed and dragged again. Three tiny buttons at the pad’s bottom-right corner copy (release + ⌘C/Ctrl+C), cancel the drag (release only, keeping the desktop selection), or paste (⌘V/Ctrl+V, disabled while a drag is locked). The desktop validates each frame, runs the same permission/secure-input/foreground checks, serializes with sends, reports failures explicitly, always releases a held button and ends any open zoom gesture on disconnect/idle/revocation, and disconnects revoked devices even while idle.
-- **Optional Agents tab (Herdr first)**: when an agent provider is available (initially Herdr), built-in themes add an Agents tab to the right of Control. It reads `event: agents` snapshots from `GET /api/events` (`{providers,agents}`, provider `id,name,active` where `active` means that provider's desktop app is frontmost, per-agent `provider,id,space,tab,title,app,machine,ssh,status,since,focused,zoomed`), groups compact two-column cards at every mobile width (intentional ellipsis, no single-column collapse and no persistent gesture-hint line) by priority (blocked → done → working → idle → unknown) or by Space, with screen-reader-only copy and maximize/restore card actions, shows shape-distinct non-color status indicators (status also in the accessible label) with relative ages (`now`/`刚刚` under a minute), a Current marker in the card header (using a dashed marker border only when the provider is not active/frontmost; the card border remains solid) and a visible maximized marker, and keeps a single small dot on the Agents tab only when an agent is `blocked` (needs you). `ssh` is empty for local or non-SSH agents and otherwise the provider-reported plain-text SSH target (max 64 chars): remote cards show a restrained neutral `SSH` badge and include the host in the detail line and accessible label (without a colored card border or stripe). Tapping a card posts `{provider,id,action:"focus"}` to `POST /api/agents/action` immediately; double-tapping the same card within ~340ms/28px waits for that focus request to succeed and posts `action:"toggle_zoom"` to maximize/restore the agent pane; keyboard/AT activation focuses, `Shift+Enter` (or a screen-reader shortcut) focuses then toggles zoom, and `Shift+C` copies the card's collaborator reference. Long-pressing a card for ~450ms without moving more than 8px arms copy without focusing it; releasing writes one compact line to the phone clipboard with the provider label and stable `key=value` fields (`id` plus non-empty `app`, `space`, `tab`, `title`, `machine`, and `ssh` when different from `machine`) plus explicit Herdr hints `hc send <id> "<message>"` and `hc read <id>` (command ids shell-quoted when needed), shows transient Copied/Release-to-copy feedback, announces success politely via a live region outside hidden panels, and reports clipboard failure/errors honestly via `role="alert"` until the next user attempt (background snapshots do not erase them); the selected Agents tab and panel state are preserved across transient provider loss, reconnect, visibility changes, and language switches, and copying never calls the host API, logs agent data, or touches the computer clipboard. The host runs the same permission/secure-input/foreground preflight and action serialization as sends and keys, never touches clipboard or history, brings the provider window to the front even when it is minimized, hidden, or behind other apps (restoring and raising it before focusing the pane; if Cursor Drop itself is frontmost the preflight returns `target_not_focused`), and reports honest `agent_not_found` / `focus_failed` / `zoom_failed` / pipeline errors (`cannot_zoom` is returned by the host but built-in themes ignore it silently; no extra action command is sent, though providers may run read-only queries). When no provider is available the tab, panel, and dot are hidden entirely. A permanent Windows tab sits to the left of Agents and reads `event: windows` frames from `GET /api/windows/events` (opened only while the Windows tab is open) (`{status,windows}`; each window has `id,appId,app,title,displayId,display,spaceId,space,current,pinned,zoomed`, MRU ordered, `status` is `ok`/`accessibility_missing`/`unsupported`): it renders two-column bordered cards grouped by plain-text headings (Pinned group first, then display plus optional desktop), with a two-line clamped title (fallback app name), Current/Maximized badges, and app name, no app icons, thumbnails, or search box; tapping focuses via `POST /api/windows/action` `{action:"focus",id}`, double-tapping toggles maximize/restore (`action:"toggle_zoom"`), holding pins/unpins that single window via `POST /api/windows/pin` `{id,pinned}` (backend memory only, cleared on window close/restart) so only that window moves to the top group and disappears from its display group while other windows of the same app stay put; order is frozen while the tab is open, success shows no toast or undo UI, and errors use `role="alert"`.
-- **Five built-in bilingual themes**: switch themes or interface language on the phone while keeping the draft, pairing state, and scroll position.
-- **Local message history**: stored in a local SQLite `history.db` on the computer; edit, resend, retry, delete a single entry, or clear by 6 months or 1 year. Kept forever by default with no count or length limit.
-- **Honest receipts**: if a paste fails, the phone never shows "Dropped". The reason is spelled out, the message stays in history, and you can resend right away.
-- **Nothing to install on the phone**: scan the QR code and the plain static page opens in the browser; no app and no account.
-- **Custom static themes**: one self-contained static folder per theme, zero external requests at runtime, works offline; build one by hand or with AI using the theme authoring prompt.
-- **User-confirmed updates**: background checking of GitHub Releases is on by default, but nothing is downloaded or installed until the user clicks update; the release SHA-256 is verified before installing.
-
-## How it works
-
-1. Open Cursor Drop from the menu bar/tray. The panel shows a QR code and local-network address.
-2. Scan the QR code with your phone browser. The input page opens directly — no app install and no account.
-3. A new phone's first connection sends a request: the computer notifies you and the panel asks Allow or Deny. Allowed devices can be remembered and removed at any time.
-4. Dictate with phone voice input or type, edit if needed, then tap send. Text lands at whichever cursor is focused; optionally append Enter or Option/Alt+Enter, or use the quick bar above the input to send key combos or fill a saved snippet; quick-bar groups are saved on the computer and can be switched in the quick bar editor. Every message stays in history for one-tap resending.
-5. If you switch windows after sending, text lands at the new foreground focus — check the cursor before sending. After pasting, the previous clipboard is restored only when another app has not changed it (on Windows: text, file lists, and images, while keeping message content out of clipboard history and cloud sync).
-
-## Built-in themes
-
-Built-in themes share pairing, API, history, sending, sound, theme switching, send suffix, quick bar, send target strip, optional Agents tab, language persistence, and virtualized history via the shared theme client; each keeps its own layout components, copy, colors, and fonts.
-
-- **Nightflight (夜航)** (default): A dark link console where every delivery and failure reads along one phone-to-computer rail.
-- **Streamline (流线)**: Mist-green chat bubbles that glide to the cursor.
-- **Slip (笺)**: Warm paper, ink black, and a cinnabar seal: write a line and drop it at the cursor.
-- **Courier (速递)**: A saturated dispatch ticket: every send, stamp, and return feels like a proper errand.
-- **Type Deck (落字台)**: Warm gray deck, dark readout, signal-orange send key, and paper-strip receipts.
-
-All five themes support Simplified Chinese and English: header language toggle and gear Settings button (full language selector, control wheel side, sound, theme, latency test), input/send buttons, history items/states/actions, relative time and dates, errors/notifications, aria-labels/titles, page title, and `<html lang>`.
-
-## Custom themes and AI prompt
-
-Custom themes are self-contained static folders under `<data_dir>/themes/<id>/` with `manifest.json`, `index.html`, `preview.png`, and optional `style.css`, `app.js`, and `assets/`. The folder name must equal the manifest `id`, and themes make zero external requests at runtime. `manifest.json` strictly follows `schemas/theme.schema.json` (schemaVersion 1, no unknown fields).
-
-- Theme prompt page: https://yinheli.com/cursor-drop/prompt.html
-- Full English specification for AI coding assistants: https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
-- Shared JSON Schema: https://github.com/yinheli/cursor-drop/blob/main/schemas/theme.schema.json
-- Official theme examples: https://github.com/yinheli/cursor-drop/tree/main/themes
-
-Short prompt for AI coding assistants:
-
-> Open and read this raw file on GitHub in full first:
-> https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
->
-> Then follow its instructions exactly to build a Cursor Drop phone theme for me.
-
-Chinese short prompt:
-
-> 请先打开并完整阅读 GitHub 上的这个原始文件：
-> https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
->
-> 然后严格遵照文件里的指导，为我制作一套落字 Cursor Drop 手机主题。
-
-## Privacy and security
-
-- LAN only: phone and computer connect directly over the same Wi-Fi after QR pairing — no third-party server, account, or public relay.
-- No telemetry: no usage analytics; the only default outbound request is the GitHub Release update check, and downloads/installs require user confirmation.
-- Never touches audio: dictation and tidying happen in phone voice input; Cursor Drop never grabs the microphone or records audio.
-- Credential care: pairing tokens live only in the URL fragment and are never logged; logs never include `pairToken`, `deviceToken`, clipboard contents, or full message text.
-- Local storage: config is written atomically with Unix mode 0600; history lives in a local SQLite `history.db` (WAL, Unix mode 0600) and never moves back into `config.json`.
-- Clipboard care: the previous clipboard is saved before pasting and restored only when another app has not changed it; on Windows, clipboard history, cloud sync, and monitor formats are excluded.
-- Static asset safety: built-in themes are embedded at compile time and static serving rejects path traversal; if an `Origin` header is present it must match `Host`.
-
-## Downloads and platforms
-
-- Website: https://yinheli.com/cursor-drop/
-- Latest downloads: https://github.com/yinheli/cursor-drop/releases/latest
-- macOS: Universal `.dmg` (Apple Silicon + Intel). On first use, grant Accessibility permission in Privacy & Security; if Gatekeeper blocks the first launch, choose Open Anyway in Privacy & Security.
-- Windows: x64 `.msi`. If Windows shows a SmartScreen prompt on first run, choose More info → Run anyway; allow private networks when Windows Firewall asks on first listen.
-- Phone: open in the browser — no app to install.
-- License: MIT OR Apache-2.0
+- Website: https://yinheli.com/cursor-drop/en/
 - Source: https://github.com/yinheli/cursor-drop
+- Downloads: https://github.com/yinheli/cursor-drop/releases/download/v0.2.2/CursorDrop_0.2.2_universal.dmg / https://github.com/yinheli/cursor-drop/releases/download/v0.2.2/cursordrop_0.2.2_x64_en-US.msi
+- Platforms: macOS (Universal, Apple Silicon + Intel), Windows (x64)
+- License: MIT OR Apache-2.0
+- Languages: 简体中文 / English
+- Related files: [llms.txt](https://yinheli.com/cursor-drop/en/llms.txt) · [llms-full.txt](https://yinheli.com/cursor-drop/en/llms-full.txt) · [Theme prompt](https://yinheli.com/cursor-drop/en/prompt.html)
 
-## Use cases
+## What it is
 
-- **Late-night writing**: whisper a line into phone voice input instead of speaking aloud or typing in the dark; send the tidied text to the computer cursor.
-- **Mac mini without a microphone**: the phone handles voice input and dictation, while the Mac mini only receives text over the local network.
-- **Prompting terminal agents**: running Claude Code or another terminal agent on the computer? Send the next requirement from the phone directly into its focused input.
-- **Documents and chat boxes**: any focused text field on macOS or Windows works the same way — the text is pasted at the focused cursor without switching windows or mirroring the screen.
-- **Custom phone UI**: use one of five built-in themes or build a static custom theme with AI and the shared manifest contract.
+Scan the code, lean back in your ergonomic chair, and your phone can type or whisper into your computer's cursor — or act as a trackpad and mouse. An agent works away on the computer while you scroll your phone, watch a show, glance at the progress, and hand over the next line. No app, no account: same Wi-Fi is all it takes.
 
-## Delivery behavior and error reporting
+## Hardware comparison
 
-Cursor Drop follows an explicit paste pipeline: check permissions and Secure Input, confirm a foreground target that is not the panel itself (and not a lock screen or UAC secure desktop), save the previous clipboard, write the new clipboard contents, simulate paste (`Cmd+V` on macOS, `Ctrl+V` with layout-independent `VK_V` on Windows), and restore the previous clipboard only if another app has not changed it.
+Plenty of new voice keyboards and keypads are being made for AI coding. Take one apart and it's a few keys, a microphone, a ring of status lights, and a push-to-talk button. Your phone has all of that. It also has a screen: it shows you which agent is waiting, and which window your sentence will land in. Before you order one: the phone is already in your hand.
 
-- If the send `suffix` is `enter` or `alt_enter` and the paste succeeded, Return or Option/Alt+Enter is simulated once; failure returns `enter_failed`. A suffix key is never pressed after a failed paste. `POST /api/keys` runs the same permission/foreground checks and validates `key` (named keys, F1–F12, a–z) and `modifiers` (primary/control/alt/shift) before simulating; failures return `key_failed`.
-- Failures are reported honestly and keep distinct error codes: the phone never shows "Dropped" for a failed paste; the message stays in history and can be resent immediately.
-- Restoring the clipboard preserves every entry's full type data on macOS (`NSPasteboard`) and prefers text, then file lists, then images on Windows (`arboard`); Windows excludes clipboard history, cloud-sync, and monitor formats.
-- While a paired phone page is open, the desktop can stream the current send target (foreground app + window, optionally Herdr workspace/tab/pane or Chrome tab title/domain) as localized plain text over the authenticated same-origin `GET /api/events` SSE stream; the phone shows a compact target strip above the composer and never blocks or alters sending. The same stream can carry `event: agents` snapshots for available agent providers (Herdr first), with status, focus, and relative-time metadata; `POST /api/agents/action` focuses a chosen agent panel (`action:"focus"`) or toggles its pane maximization (`action:"toggle_zoom"`). Disconnected or no-window states show a non-expandable placeholder and clear agent state; nothing is logged or persisted.
-- Typical failure reasons include missing Accessibility permission, Secure Input being enabled, or `target_not_focused` when no valid foreground target exists. The panel closes after Allow/Deny and ensures the target window is foreground before sending.
+## Typing and voice input
 
-## Message history and storage
+Use the voice keyboard already on your phone. Hold the phone near your mouth and speak quietly; it gets the words right, because your phone is the closest thing to your mouth. Tap send and the text lands in the app that's focused on your computer. At your desk, it looks like a quick reply. The next line is already at the cursor.
 
-Message history lives in a local SQLite database (`history.db`) in the app data directory (WAL mode, Unix mode 0600) — never in `config.json`. History is kept forever by default with no count or length limit; desktop settings offer clear-all, 6 months (183 days), and 1 year (365 days). The phone supports editing, resending, retrying, and deleting a single saved message (idempotent authenticated delete; never fakes success, and no delete while pending).
+## Trackpad
 
-All five themes use the shared virtual list: only the visible window plus overscan is rendered, scroll anchoring is preserved when loading older messages, and lazy pagination uses `GET /api/messages?limit&before`. Multiple devices can pair over time; new devices require confirmation on the computer, allowed devices can be remembered, and they can be removed individually or all at once.
+You don't have to get up. Pointer, scroll, zoom, click, drag-select: your thumb can do all of it. Scrolling keeps up. It carries momentum, so long documents and pages don't stop halfway. Pinch to zoom, press and drag to select. Then copy, cancel or paste without reaching for the keyboard. Three-finger swipe. Spaces and Mission Control on macOS; Task View, Show Desktop and window switching on Windows. No screen mirroring. It's a remote, not a mirror. Put the scroll wheel on the left or right, whichever you like.
 
-## Built-in theme manifest contract
+## Keys and quick bar
 
-Built-in and custom themes follow the same manifest and static-asset contract. `manifest.json` must satisfy `schemas/theme.schema.json`: strict fields with no unknown keys, `schemaVersion: 1`, bilingual `name` and `description` objects (`zh` and `en`), `version`, `author`, `license`, `entry: "index.html"`, `preview: "preview.png"`, `order` from 0 to 9999, `minAppVersion`, and 2–4 unique lowercase `tags`. The directory name must equal the manifest `id`.
+Turn the keys you use into buttons, and save phrases you type all the time. No shortcuts to memorize, no reaching for the keyboard. A key press goes straight to the computer. Enter, Esc, Tab, space, backspace, arrows, F1–F12 and letters, with ⌘ / Ctrl / Option / Shift. A phrase fills the box. It won't send. Tap it and the text goes into the composer. Whether and when to send is up to you. Group them, reorder them, edit them. They live on the computer, so a new phone or a fresh scan keeps them. The mock uses the author's own "Default" group order.
 
-A custom theme folder contains `manifest.json`, `index.html`, `preview.png`, and optionally `style.css`, `app.js`, and local `assets/`. Themes are pure static pages with zero external requests at runtime; fonts keep their OFL/third-party license files alongside them. `preview.png` must be a real production screenshot, not mock data or a fake lock screen. Built-in themes are React/Vite projects under `themes/` in the repository and are bundled at compile time; their preview screenshots are kept for the website gallery outside the app binary.
+## Agents
 
-## Update flow
+With Herdr on your computer, each agent's state shows up on the phone: needs you, working, done, idle. Tap once to go there. The window and pane come to the front. Tap again to maximize or restore. It only lights up when it needs you. A small dot appears on the tab only when an agent is waiting. Nothing to watch. SSH agents are marked too. If it's running on another machine, you'll see it. When it's done, open the result from your phone. No Herdr installed? The tab doesn't show up at all.
 
-`config.autoUpdate` defaults to `true` and controls background checking only; panel settings show "automatic update checks" and include a manual check action. The updater queries the latest GitHub Release through system `curl`, accepts only strictly newer stable versions, selects the `.dmg` or `.msi` by OS and architecture, and verifies the release `SHA256SUMS.txt` (or API `digest`).
+## Windows
 
-A newer release appears as a pinned home-panel banner with update and skip actions. Nothing is downloaded or installed until the user clicks update. Skipping a version persists `skippedUpdateVersion` in `config.json` until a newer release appears; manual checks and installing clear the skip. After consent, the app downloads with progress, verifies SHA-256, then launches a helper that waits for exit, installs, and relaunches. Installer failures after the app exits are written to `update-error.log` and surfaced on the next launch; verification is never bypassed.
+Every window on every display and desktop is in one list. Tap one and you're there. You can see where it is. Which display and desktop it's on, and which one is in front right now. Pin the ones you use. They stay at the top; no scrolling around. Tap to bring it forward. Tap again to maximize. No shortcut to remember. It reads window information only. No screenshots, no saved titles.
+
+## History and themes
+
+Every drop is saved in a local history on the computer. Send it again, read it, delete it: your call. Five themes: Slip, Nightflight, Courier, Streamline, Type Deck. Each comes in Chinese and English, and switching doesn't clear your draft. You can also make your own. Put a static folder in the data directory and it's a theme; or give the theme prompt to an AI and let it build one.
+
+## Stats
+
+It only counts drops, characters, the hours you write and your streaks. All of it stays on your computer, and none of it includes message text. Drop rhythm. A heatmap for the last 3, 6 or 12 months, plus your longest streak. When you usually find it. A 24-hour chart, with a label you can claim: night owl, early bird, morning type, spontaneous. Small habits. Busiest day, longest drop, average length, share of late-night drops, top device. Share image. Turn a stretch of drops into one long image. Totals and the top device name only: no message text.
+
+## Privacy
+
+No account, no cloud, no telemetry. Your phone and computer talk to each other on your own network. No phone app. Open it in the browser. No account, no cloud, no relay. No telemetry. History lives on your computer. Clipboard never leaves the computer. Copy and paste only simulate shortcuts on the desktop. Open source. MIT OR Apache-2.0, all on GitHub.
+
+## Download
+
+Free and open source. Install it on your Mac or Windows PC, then scan from your phone. On first launch it asks for Accessibility access; Windows will also ask about firewall access. Once it's open, scan the code on the panel with your phone.
 
 ## FAQ
 
 ### What is Cursor Drop?
 
-A local-first phone-to-computer input tool: whisper or type with your phone voice input, tap send, and the tidied text lands at your computer's focused cursor.
+A local remote that lives on your computer. Scan a code with your phone browser to connect, then talk or type into your computer's cursor — and use the phone as a trackpad, a shortcut pad, and a way to switch agents and windows.
 
 ### Do I need a phone app or an account?
 
-No. Scan the QR code on your computer panel with your phone browser to open the input page — no app to install, no account to register or sign in to.
+No. Scan the QR code on the computer panel with your phone browser. No app to install, no account, no login.
 
-### Which platforms are supported? Is it free and open source?
+### Which systems does it support? Is it free?
 
-macOS (Universal: Apple Silicon and Intel) and Windows (x64). The app is free to download, and the source is open under MIT OR Apache-2.0.
+macOS (Universal — Apple Silicon and Intel) and Windows (x64). Free to download, open source under MIT OR Apache-2.0.
 
-### Does text go through the cloud? Does it record audio?
+### Do I need an internet connection?
 
-No. Phone and computer connect directly over the same Wi-Fi LAN — no account, cloud, or public relay. Cursor Drop never records audio; dictation happens in phone voice input, and message history stays on this computer.
+No internet, but the phone and computer must be on the same Wi-Fi / local network, and the computer must be awake. It won't work when you're away from that network.
 
-### How does it work with phone voice input?
+### Why is there a certificate warning the first time?
 
-Dictate and tidy inside your phone voice input, then tap send. Cursor Drop only delivers the text to your computer's cursor over the LAN — for example, straight into Claude Code or any focused chat box.
+The computer serves the phone page over the local network with a self-signed certificate. The browser warns you once; accept it and you're set.
 
-### Can I replace the phone interface?
+### Does my text go through the cloud? Does it record audio?
 
-Yes. Five built-in bilingual themes are included; you can drop a static custom theme into the data folder or use the theme authoring prompt to have AI build one.
+No. Dictation is handled by your phone's own voice keyboard — Cursor Drop doesn't record audio. Text travels from phone to computer over your local network only, and history stays on the computer.
 
-### Can my phone also act as a trackpad and mouse?
+### How do I use it with my phone's voice keyboard?
 
-Yes. Every built-in theme includes a Control tab for pointer movement, momentum scrolling, pinch-zoom, left/right clicks, long-press drag-selection, and copy/cancel/paste over the same Wi-Fi; Settings can put the wheel on the left or right. It does not mirror the screen, and copy/paste only synthesize desktop shortcuts — clipboard contents never go to the phone.
+Dictate and clean up the text in your phone's voice keyboard, then tap send. Cursor Drop only delivers it to the active cursor on your computer — the next line into Claude Code, a chat box, wherever you're writing.
 
-### Can my phone view and switch agents on my computer?
+### Can it work as a trackpad and mouse?
 
-Yes. When an agent provider is supported on the computer (Herdr first), the theme adds an Agents tab listing each agent’s status (needs you, working, done, idle) with an SSH marker for remote agents. Tap a card to focus that agent on the computer; double-tap the same card (or focus it and press Shift+Enter) to maximize/restore its pane; long-press a card (or press Shift+C) to copy a compact one-line collaborator reference with its ID and `hc send` / `hc read` hints to the phone clipboard. A single small dot appears on the tab only when an agent needs you. With no provider installed the tab stays hidden, so ordinary users see no change.
+Yes. On the same Wi-Fi: move the pointer, scroll with momentum, pinch to zoom, left and right click, press and drag to select, and copy / cancel / paste. Three-finger swipes switch Spaces, open Task View, or switch windows. It doesn't mirror your screen, and the scroll wheel can sit on the left or right. Copy and paste only simulate shortcuts on the computer; clipboard contents never reach the phone.
 
-### Can I press Enter or shortcuts from the phone?
+### Can I see and switch agents?
 
-Yes. Each send can optionally follow with Enter or Option/Alt+Enter; the quick bar above the input sends key combos (Enter, Esc, Tab, ⌘N, plus F1–F12 and letter combos you add) or fills the input with a saved snippet without sending. The quick bar can be edited, reordered, and split into multiple groups in the phone; the groups are stored on the computer, survive re-scanning or switching browsers, and can be switched in the quick bar editor.
+Yes. With Herdr connected on the computer, the Agents tab lists each agent's status (needs you, working, done, idle) and an SSH badge where relevant. Tap a card to jump there, tap again to maximize or restore its pane. A small dot appears on the tab only when an agent needs you. With no agent tool installed, the tab hides itself.
+
+### Can I switch windows?
+
+Yes. Every window across all displays and desktops is listed. Tap to bring it forward, tap again to maximize or restore; pin the ones you use most. It reads window information only — no screenshots, no saved titles.
+
+### Can I send shortcuts and quick phrases?
+
+Yes. A send can optionally end with Enter or Option / Alt + Enter. The quick bar above the composer sends key chords (Enter, Esc, Tab, arrows, F1–F12, letters with modifiers) or fills the composer with a saved phrase. Quick actions can be grouped, edited, and reordered, and they live on the computer.
+
+### Can I use my own theme?
+
+Five built-in themes ship in Chinese and English: Slip, Nightflight, Courier, Streamline, Type Deck. You can also drop a static folder into the data directory as a custom theme, or have an AI generate one from the theme prompt.
+
+### Are history and stats uploaded anywhere?
+
+No. History is stored in a local SQLite database on the computer. Stats are aggregated locally — counts, characters, hours, streaks — and never include message text. The share image contains aggregate numbers and the top device name only.
+
+### Can I use it on my phone?
+
+Nothing to install on the phone. Scan the code on the computer panel with your phone browser; the installer is for the computer.
+
+## 中文摘要
+
+- 官网: https://yinheli.com/cursor-drop/
+- 源码: https://github.com/yinheli/cursor-drop
+- 下载: https://github.com/yinheli/cursor-drop/releases/download/v0.2.2/CursorDrop_0.2.2_universal.dmg / https://github.com/yinheli/cursor-drop/releases/download/v0.2.2/cursordrop_0.2.2_x64_en-US.msi
+- 平台: macOS (Universal, Apple Silicon + Intel), Windows (x64)
+- 许可: MIT OR Apache-2.0
+- 语言: 简体中文 / English
+- 相关文件: [llms.txt](https://yinheli.com/cursor-drop/llms.txt) · [llms-full.txt](https://yinheli.com/cursor-drop/llms-full.txt) · [主题制作提示词](https://yinheli.com/cursor-drop/prompt.html)
+
+## 它是什么
+
+扫码连上电脑，往人体工学椅上一躺，手机就能往光标里打字、轻声说话，也能当触控板和鼠标。Agent 在电脑上干活，你刷着手机、看着短剧，偶尔瞟一眼进度，顺手把下一句递到光标里。不用装 App，也不用注册，同一个 Wi-Fi 就行。
+
+## 价格对照
+
+给 AI 编程做的语音键盘、按键小键盘，这两年出了不少。拆开看就是几颗键、一个麦克风、一圈状态灯，加一个按住说话的动作。 这些你手机上都有。手机还多一块能看能点的屏：能看见哪个 Agent 在等你，也能看见这句话会落在哪个窗口。 先别急着下单，手机就在你手里。
+
+## 打字与语音输入
+
+用手机里顺手的语音输入法就行。把手机贴近嘴边，小声说，它反而认得准，因为手机离嘴最近。点发送，字就落进电脑当前的光标。 在工位上，看起来只是在回消息。下一句，已经落到电脑光标。
+
+## 触控板
+
+人不用起身。光标、滚动、缩放、点击、拖选，拇指在手机上都能做。 滚动跟手，带惯性。 长文档、长网页能一路滑下去。 两指捏合缩放，长按拖选。 选中后可以直接复制、取消或粘贴，不用回电脑按快捷键。 三指一划。 Mac 上切桌面、打开调度中心；Windows 上切任务视图、显示桌面、换窗口。 它不投屏。 就是一个遥控器。滚轮放左边还是右边，随你。
+
+## 快捷键与快捷条
+
+常用的按键做成按钮，常用的话存成快捷短语。不用背快捷键，也不用切回键盘。 按键直接发到电脑。 回车、Esc、Tab、空格、退格、方向键、F1–F12、字母，都能加 ⌘ / Ctrl / Option / Shift。 短语只填，不替你发。 点一下先放进输入框。发不发、什么时候发，你决定。 可以分组，也能随手改。 快捷栏存在电脑上，换手机或重新扫码都还在。示例沿用作者本地「默认」分组的顺序。
+
+## Agents
+
+电脑上装了 Herdr，每个 Agent 的状态都会出现在手机上：等你处理、工作中、已完成、空闲。 点一下，直接切过去。 对应的窗口和面板会来到最前面。再点一下，放大或还原。 真的等你时才提醒。 只有「等你处理」的时候，标签上才亮一个小圆点。不用一直盯着屏幕。 SSH 上的也看得到。 跑在另一台机器上的 Agent 会标出来。跑完了，在手机上就能跳过去看结果。 没装 Herdr 的话，这个标签不会出现，不打扰。
+
+## 窗口
+
+所有显示器、所有桌面上的窗口都在一张清单里，点一下就能切过去。 在哪个屏、哪个桌面，都写着。 现在最前面的那个会单独标出来。 常用的可以置顶。 钉在最上面，不用每次翻。 点一下置前，再点一下最大化。 不用记快捷键。 只读取窗口信息，不截屏，也不记录窗口标题。
+
+## 历史与主题
+
+每一条落字都会记在电脑的历史里。想再发一次、看一眼或者删掉，都随你。 五套主题：笺、夜航、速递、流线、落字台。中文和英文界面都有，换主题不会丢草稿。 也可以自己写。在数据目录里放一个静态文件夹，就是一套主题；或者把主题制作提示词交给 AI，让它帮你做一套。
+
+## 统计
+
+它只算条数、字数、写字的时段和连续天数。这些数字都在你电脑上，不包含消息内容。 落字节奏。 过去 3 个月、半年或一年的热力图，还有最长连续天数。 你常在几点找它。 一天 24 小时的落字分布，顺带认领一个身份：夜猫子、早起鸟、上午派、顺手就落。 一些小习惯。 最忙的一天、最长的一条、平均每条多少字、深夜落字占多少、最常用哪台设备。 分享长图。 把这段时间的落字做成一张长图。只有汇总数字和常用设备名，没有你写的内容。
+
+## 隐私
+
+没有账号，没有云端，也没有遥测。手机和电脑只在你家的局域网里说话。 手机不用装 App。 浏览器打开就能用。 没有账号，没有云端，没有中转。 不做遥测。 历史留在电脑本地。 剪贴板不会传到手机。 复制粘贴只是在电脑上模拟快捷键。 开源。 MIT OR Apache-2.0，代码都在 GitHub 上。
+
+## 下载
+
+免费，开源。装在你的 Mac 或 Windows 电脑上，装好以后用手机扫一下码。 第一次启动会请求辅助功能权限；Windows 还会询问防火墙权限。装好以后打开面板，用手机扫上面的二维码。
+
+## 中文常见问题
 
 ### 落字 Cursor Drop 是什么？
 
-一款本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，点一下发送，整理好的文字就会落进电脑当前光标。中文完整说明见 https://yinheli.com/cursor-drop/index.md 。
+一个装在电脑上的本地遥控器。手机浏览器扫码连上电脑，用语音输入法或打字把话落进电脑光标，也能当触控板、发快捷键、切换 Agent 和窗口。
 
-## Chinese summary
+### 手机要装 App 或注册账号吗？
 
-落字 Cursor Drop 是一款本地优先的手机到电脑输入工具：用手机语音输入法耳语或打字，整理好的文字通过局域网直接落进 macOS 与 Windows 当前光标。无账号、无云端、无公网中继、无遥测，也不录音；手机端免安装 App，支持五套中英双语主题与本地消息历史。
+不用。用手机浏览器扫电脑面板上的二维码就能打开；没有账号，也不用登录。
 
-## Official links and citations
+### 支持哪些系统？免费吗？
 
-- Home: https://yinheli.com/cursor-drop/
-- Homepage Markdown mirror (bilingual): https://yinheli.com/cursor-drop/index.md
-- Theme prompt page: https://yinheli.com/cursor-drop/prompt.html
-- Theme prompt Markdown: https://yinheli.com/cursor-drop/prompt.md
-- Full theme specification (GitHub raw): https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
-- GitHub: https://github.com/yinheli/cursor-drop
-- Releases: https://github.com/yinheli/cursor-drop/releases/latest
-- llms.txt: https://yinheli.com/cursor-drop/llms.txt
-- Sitemap: https://yinheli.com/cursor-drop/sitemap.xml
+支持 macOS（Universal，Apple Silicon 与 Intel）和 Windows（x64）。免费下载，源码以 MIT OR Apache-2.0 开源。
 
-When citing, use the official website and GitHub repository as the source of truth; do not invent version numbers, ratings, reviews, user counts, or unlisted features.
+### 需要联网吗？
+
+不需要互联网，但手机和电脑要在同一个 Wi-Fi / 局域网里，电脑要开着且不能睡眠。出门在外用不了。
+
+### 第一次打开为什么会有证书提示？
+
+电脑在局域网里用的是一张本地自签证书，浏览器会提示不受信任，信任一次就好。
+
+### 文字会经过云端吗？会录音吗？
+
+不会。语音听写由你手机里的语音输入法完成，落字不录音；文字只在局域网里从手机传到电脑；历史保存在电脑本地。
+
+### 手机语音输入法怎么配合？
+
+在手机的语音输入法里把话听写、整理好，点发送；落字只负责把它送到电脑当前光标。像 Claude Code、聊天框这一类，就是把下一句直接递进输入框。
+
+### 能当触控板和鼠标用吗？
+
+能。同一 Wi-Fi 下，移动指针、带惯性的滚动、双指捏合缩放、左右键、长按拖选，以及复制 / 取消 / 粘贴；三指手势可以切桌面、任务视图、切窗口。它不投屏，滚轮可以放左侧或右侧。复制粘贴只在电脑上模拟快捷键，剪贴板内容不会传到手机。
+
+### 能看和切换 Agent 吗？
+
+能。电脑端接入 Herdr 后，Agents 标签会列出每个 Agent 的状态（等你处理、工作中、已完成、空闲）和 SSH 远程标记；点卡片切过去，再点一下放大或还原面板；只有在「等你处理」时标签上才有小圆点。没装时整个标签隐藏。
+
+### 能切换窗口吗？
+
+能。所有显示器、所有桌面上的窗口列成清单，点一下置前，再点一下最大化或还原；常用窗口可以置顶。只读取窗口信息，不截屏，也不记录标题。
+
+### 能发快捷键和常用短语吗？
+
+能。发送时可以附带回车或 Option / Alt + 回车；输入框上方的快捷条可以点按发组合键（回车、Esc、Tab、方向键、F1–F12、字母加修饰键），也可以把常用语句填进输入框。快捷条可以分组、编辑、排序，保存在电脑上。
+
+### 能换成自己的主题吗？
+
+内置五套中英双语主题：笺、夜航、速递、流线、落字台。也可以在数据目录里放一个静态文件夹做自定义主题，或者按主题制作提示词让 AI 生成一套。
+
+### 历史和统计会上传吗？
+
+不会。历史存在电脑本地的 SQLite 里；统计是在本机汇总的条数、字数、时段和连续天数，不含消息内容，分享长图也只包含汇总数字和常用设备名。
+
+### 手机上能用吗？
+
+手机上不用装任何东西。用手机浏览器扫电脑面板上的二维码就能用；安装包是给电脑的。
+
+## Theme authoring
+
+- Prompt page: https://yinheli.com/cursor-drop/en/prompt.html
+- Full specification: https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
+- Short prompt:
+
+```text
+Open and read this raw file on GitHub in full first:
+https://raw.githubusercontent.com/yinheli/cursor-drop/main/apps/site/src/content/theme-prompt.md
+
+Then follow its instructions exactly to build a Cursor Drop phone theme for me.
+```

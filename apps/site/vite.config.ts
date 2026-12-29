@@ -17,21 +17,23 @@ export default defineConfig(({ mode }) => {
     plugins: [siteContentPlugin(), ...(analytics ? [analytics] : []), react()],
     server: {
       host: '127.0.0.1',
-      port: 4173,
+      port: 4310,
     },
     preview: {
       host: '127.0.0.1',
-      port: 4173,
+      port: 4310,
     },
     build: {
       outDir: 'dist',
       emptyOutDir: true,
       target: 'es2022',
-      cssCodeSplit: false,
+      cssCodeSplit: true,
+      chunkSizeWarningLimit: 750,
       rollupOptions: {
         input: {
           home: path.resolve(rootDir, 'index.html'),
           prompt: path.resolve(rootDir, 'prompt.html'),
+          hero: path.resolve(rootDir, 'hero.html'),
         },
       },
     },

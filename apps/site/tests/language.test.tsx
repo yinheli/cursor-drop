@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
 
 import { SiteHeader } from '../src/components/SiteHeader';
 import { I18nProvider } from '../src/i18n/I18nProvider';
@@ -11,25 +11,12 @@ import {
   readQueryLanguage,
 } from '../src/i18n/language';
 
-function setBrowserLanguages(languages: string[]) {
-  Object.defineProperty(window.navigator, 'languages', {
-    configurable: true,
-    value: languages,
-  });
-  Object.defineProperty(window.navigator, 'language', {
-    configurable: true,
-    value: languages[0] ?? '',
-  });
-}
-
-beforeEach(() => {
-  window.localStorage.clear();
-  setBrowserLanguages(['en-US', 'en']);
-  document.documentElement.lang = 'zh-CN';
-});
-
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
+  document.documentElement.lang = 'zh-CN';
+  window.history.replaceState(null, '', '/');
+  Object.defineProperty(navigator, 'languages', { value: ['en-US'], configurable: true });
 });
 
 describe('language preference', () => {
@@ -42,11 +29,12 @@ describe('language preference', () => {
   });
 
   it('detects the first supported browser language and falls back to zh', () => {
-    setBrowserLanguages(['fr-FR', 'en-US']);
+    Object.defineProperty(navigator, 'languages', { value: ['fr-FR', 'en-GB'], configurable: true });
     expect(detectBrowserLanguage()).toBe('en');
-    setBrowserLanguages(['en-US', 'zh-CN']);
-    expect(detectBrowserLanguage()).toBe('en');
-    setBrowserLanguages(['fr-FR', 'ja-JP']);
+    Object.defineProperty(navigator, 'languages', { value: ['zh-TW', 'en'], configurable: true });
+    expect(detectBrowserLanguage()).toBe('zh');
+    Object.defineProperty(navigator, 'languages', { value: [], configurable: true });
+    Object.defineProperty(navigator, 'language', { value: 'fr', configurable: true });
     expect(detectBrowserLanguage()).toBe('zh');
   });
 
@@ -58,35 +46,30 @@ describe('language preference', () => {
   });
 
   it('lets a stored preference override browser language', () => {
-    setBrowserLanguages(['zh-CN']);
+    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'zh');
     expect(detectLanguage()).toBe('zh');
     window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'en');
     expect(detectLanguage()).toBe('en');
-    setBrowserLanguages(['en-US']);
-    window.localStorage.setItem(LANGUAGE_STORAGE_KEY, 'zh');
+    window.localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+    Object.defineProperty(navigator, 'languages', { value: ['zh-CN'], configurable: true });
     expect(detectLanguage()).toBe('zh');
   });
 
-  it('toggles the site language immediately and persists it', () => {
-    setBrowserLanguages(['zh-CN']);
+  it('toggles the site language, updates document lang and persists it', () => {
+    Object.defineProperty(navigator, 'languages', { value: ['zh-CN'], configurable: true });
     render(
-      <I18nProvider>
-        <SiteHeader variant="home" />
+      <I18nProvider initialLang="zh">
+        <SiteHeader page="home" />
       </I18nProvider>,
     );
-    expect(screen.getByRole('button', { name: 'Switch to English' }).textContent).toBe('EN');
-    expect(screen.getByRole('link', { name: '演示' })).toBeTruthy();
-    expect(document.documentElement.lang).toBe('zh-CN');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Switch to English' }));
-    expect(screen.getByRole('button', { name: '切换到中文' }).textContent).toBe('中');
-    expect(screen.getByRole('link', { name: 'Demo' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Download' })).toBeTruthy();
+    const switchBtn = screen.getByRole('link', { name: 'Switch to English' });
+    expect(switchBtn.textContent).toBe('EN');
+    fireEvent.click(switchBtn);
     expect(document.documentElement.lang).toBe('en');
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('en');
-
-    fireEvent.click(screen.getByRole('button', { name: '切换到中文' }));
-    expect(screen.getByRole('link', { name: '演示' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: '切换到中文' }).textContent).toBe('中');
+    expect(screen.getByRole('link', { name: 'Features' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: '切换到中文' }));
     expect(document.documentElement.lang).toBe('zh-CN');
     expect(window.localStorage.getItem(LANGUAGE_STORAGE_KEY)).toBe('zh');
   });

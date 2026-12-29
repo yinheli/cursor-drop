@@ -26,4 +26,10 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['src/hero-film/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+    },
+  },
 );

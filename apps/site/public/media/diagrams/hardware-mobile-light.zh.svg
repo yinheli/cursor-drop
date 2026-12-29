@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 1010" width="640" height="1010" role="img" aria-label="几颗键、一个麦克风、一圈状态灯，对比一台全都有还多一块屏的手机">
+  <defs>
+    <linearGradient id="scr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e1a16"/><stop offset="1" stop-color="#07100d"/></linearGradient>
+    <linearGradient id="crd" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#143026"/><stop offset="1" stop-color="#0b1813"/></linearGradient>
+    <radialGradient id="halo" cx="50%" cy="76%" r="36%"><stop offset="0" stop-color="#2f7f62" stop-opacity=".12"/><stop offset="1" stop-color="#2f7f62" stop-opacity="0"/></radialGradient>
+    <style>
+      .ui { font-family: "Familjen Grotesk", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; }
+      .part { font-size: 30px; font-weight: 600; fill: #15231d; letter-spacing: -.01em; }
+      .sub { font-size: 16px; fill: #5b7065; letter-spacing: .02em; }
+      .note { font-size: 25px; font-weight: 600; fill: #2f4339; }
+      .card-small { font-size: 17px; font-weight: 500; fill: #98b2a4; }
+      .card-main { font-size: 27px; font-weight: 700; fill: #eaf5ee; letter-spacing: -.015em; }
+      .brand { font-size: 22px; font-weight: 700; fill: #ecf4ef; }
+      .status { font-size: 16px; font-weight: 600; fill: #e9f1ec; }
+    </style>
+  </defs>
+  <ellipse cx="320" cy="760" rx="300" ry="260" fill="url(#halo)"/>
+  <g class="ui">
+    <g>
+      <circle cx="66" cy="82" r="43" fill="#ffffff" fill-opacity=".5" stroke="#15231d" stroke-opacity=".18"/>
+      <g transform="translate(66 82)" fill="none" stroke="#24382f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="-23" y="-23" width="19" height="19" rx="5"/><rect x="4" y="-23" width="19" height="19" rx="5"/>
+  <rect x="-23" y="4" width="19" height="19" rx="5"/><rect x="4" y="4" width="19" height="19" rx="5" fill="#2f7f62" fill-opacity=".2" stroke="#2f7f62"/>
+</g>
+      <text x="132" y="80" class="part">几颗键</text>
+      <text x="132" y="106" class="sub">Esc · Tab · ↵</text>
+    </g><g>
+      <circle cx="66" cy="214" r="43" fill="#ffffff" fill-opacity=".5" stroke="#15231d" stroke-opacity=".18"/>
+      <g transform="translate(66 214)" fill="none" stroke="#24382f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+  <rect x="-10" y="-24" width="20" height="32" rx="10"/>
+  <path d="M-19 -2a19 19 0 0 0 38 0M0 17v12M-11 29h22"/>
+  <path d="M-4 -13h8M-4 -7h8" stroke-opacity=".5"/>
+</g>
+      <text x="132" y="212" class="part">一个麦克风</text>
+      <text x="132" y="238" class="sub">按住说话</text>
+    </g><g>
+      <circle cx="66" cy="346" r="43" fill="#ffffff" fill-opacity=".5" stroke="#15231d" stroke-opacity=".18"/>
+      <g transform="translate(66 346)" fill="none" stroke="#24382f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+  <circle cx="0" cy="0" r="20"/><circle cx="0" cy="0" r="7" fill="#2f7f62" fill-opacity=".2" stroke="#2f7f62"/>
+  <path d="M0 -28v6M0 22v6M-28 0h6M22 0h6"/>
+  <path d="M-14 -14l4 4M10 10l4 4M14 -14l-4 4M-10 10l-4 4" stroke-opacity=".45"/>
+</g>
+      <text x="132" y="344" class="part">一圈状态灯</text>
+      <text x="132" y="370" class="sub">工作中 / 等你处理</text>
+    </g>
+    <text x="320" y="450" text-anchor="middle" class="note">
+      <tspan x="320" dy="0">这些，手机里</tspan><tspan x="320" dy="32">全都有</tspan>
+    </text>
+    <path d="M320 500V548" stroke="#2f7f62" stroke-opacity=".55" stroke-width="2" stroke-dasharray="2 8" stroke-linecap="round"/>
+    <path d="M311 538L320 552L329 538" fill="none" stroke="#2f7f62" stroke-opacity=".8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <g transform="translate(185 568)">
+      <rect x="0" y="0" width="270" height="392" rx="42" fill="#0a1310" stroke="#1e3229" stroke-opacity=".38" stroke-width="2"/>
+      <rect x="9" y="9" width="252" height="374" rx="35" fill="url(#scr)" stroke="#000" stroke-opacity=".5"/>
+      <text x="28" y="38" class="status">23:40</text>
+      <rect x="94" y="21" width="82" height="22" rx="11" fill="#010302"/>
+      <g transform="translate(26 54) scale(.6)" fill="none" stroke="#e7efe9" stroke-width="2.65" stroke-linecap="round">
+        <path d="M9.4 6.6h8.2M13.5 6.6v18.8M9.4 25.4h8.2"/><circle cx="23.9" cy="22.3" r="3.2" stroke="none" fill="#9fe3bd"/>
+      </g>
+      <text x="49" y="72" class="brand">落字</text>
+      <g>
+        <rect x="24" y="92" width="36" height="25" rx="7" fill="#101e19" stroke="#d6ece2" stroke-opacity=".17"/>
+        <rect x="66" y="92" width="36" height="25" rx="7" fill="#101e19" stroke="#d6ece2" stroke-opacity=".17"/>
+        <rect x="108" y="92" width="36" height="25" rx="7" fill="#101e19" stroke="#d6ece2" stroke-opacity=".17"/>
+        <rect x="150" y="92" width="36" height="25" rx="7" fill="#101e19" stroke="#d6ece2" stroke-opacity=".17"/>
+        <rect x="192" y="92" width="44" height="25" rx="7" fill="#101e19" stroke="#9fe3bd" stroke-opacity=".35"/>
+        <path d="M31 104h22M73 104h22M115 104h22M157 104h22M201 98v13M208 98v13" stroke="#d6ece2" stroke-opacity=".5" stroke-width="1.4" stroke-linecap="round"/>
+      </g>
+      <rect x="24" y="132" width="222" height="86" rx="13" fill="#0c1713" stroke="#9fe3bd" stroke-opacity=".18"/>
+      <g fill="#d6ece2" opacity=".16"><rect x="38" y="154" width="150" height="6" rx="3"/><rect x="38" y="168" width="96" height="6" rx="3"/></g>
+      <rect x="196" y="184" width="36" height="22" rx="8" fill="#9fe3bd"/>
+      <path d="M208 195h11M214 190l5 5-5 5" fill="none" stroke="#0b1712" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+
+      <rect x="22" y="236" width="226" height="112" rx="17" fill="url(#crd)" stroke="#9fe3bd" stroke-opacity=".52"/>
+      <circle cx="41" cy="259" r="3" fill="#9fe3bd"/>
+      <text x="51" y="264" class="card-small">还多一块</text>
+      <text x="39" y="305" class="card-main">
+        <tspan x="39" dy="0">能看、能点的屏</tspan>
+      </text>
+      <rect x="112" y="366" width="46" height="4" rx="2" fill="#e7efe9" opacity=".8"/>
+    </g>
+  </g>
+</svg>

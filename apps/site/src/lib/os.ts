@@ -29,12 +29,12 @@ export const OS_NOTE_TEXT: Record<Lang, Record<OsKind, string>> = {
   zh: {
     mac: 'macOS · 已为你标出推荐版本',
     windows: 'Windows · 已为你标出推荐版本',
-    other: '两个版本都列在下面',
+    other: '请选择 macOS 或 Windows 版本',
   },
   en: {
     mac: 'macOS · recommended build marked',
     windows: 'Windows · recommended build marked',
-    other: 'Both builds are listed below',
+    other: 'Choose the macOS or Windows build',
   },
 };
 

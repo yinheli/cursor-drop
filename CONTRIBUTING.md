@@ -41,7 +41,7 @@ Useful commands:
 
 - Run the desktop app (debug; stops any running CursorDrop, rebuilds, logs to `target/debug/cursordrop.log`; on macOS signs with `Cursor Drop Dev`, an `Apple Development` identity, or creates `Cursor Drop Dev` in the login keychain when missing; override with `CURSORDROP_SIGN_IDENTITY`): `bun scripts/run_debug.ts`
 - Run a release build: `cargo run --release -p cursordrop` (verify tray, single-instance behavior, and the real API)
-- Preview the website: `bun run --cwd apps/site dev` (`http://127.0.0.1:4173/`)
+- Preview the website: `bun run --cwd apps/site dev` (`http://127.0.0.1:4310/`)
 - Export offscreen desktop UI screenshots: `CURSORDROP_UI_DUMP=/tmp/ui-shots cargo test -p cursordrop --test ui_preview`
 - Regenerate application icons: `bun scripts/make_icons.ts`
 
@@ -58,9 +58,9 @@ Real drop testing pastes into the foreground application — do not trigger it c
   - Keep `schemas/theme.schema.json`, desktop validation, website prompts, and tests in sync.
 - **Themes and website**:
   - Built-in themes share code in `themes/src/`; each theme's layout and copy live in `themes/<id>/theme.tsx`. Both Chinese and English UI copy must stay in sync.
-  - Website copy lives in `apps/site/src/i18n/messages.ts`; update both languages and keep `apps/site/src/content/theme-prompt.md`, the schema, and notes aligned.
+  - Website copy lives in `apps/site/src/content/` (`home.ts`, `siteCopy.ts`) and `apps/site/src/i18n/` (`messages.ts`, `shared.ts`); update both languages, regenerate mirrors with `bun run --cwd apps/site mirrors`, and keep `apps/site/src/content/theme-prompt.md`, the schema, and notes aligned.
   - Changes to `apps/site/`, `themes/`, or `schemas/` on `main` deploy the website via GitHub Pages.
-  - Google Analytics is injected only into production site builds when the `GA_MEASUREMENT_ID` GitHub Actions repository variable (`G-XXXXXXXXXX`) is set; local dev, preview, and builds without it stay analytics-free.
+  - Google Analytics is injected only into production site page builds when the `GA_MEASUREMENT_ID` GitHub Actions repository variable (`G-XXXXXXXXXX`) is set; local dev, preview, builds without it, and the embedded 3D hero iframe stay analytics-free.
 - **Do not commit**: `local/`, local agent tooling (`.agents/`, `.claude/`, `.taste-skill/`), `target/`, `themes/.build/`, `apps/site/dist/`, `node_modules/`, keys/certificates, or logs/screenshots containing tokens, clipboard contents, or message text.
 - **Behavior and security**: participation is subject to the [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md); do not open public issues for them.
 

@@ -2,12 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { countChars } from '../../src/lib/charCount.ts';
 import { manifestNotes } from '../../src/data/manifest-notes.ts';
 import type { PromptVariant, SiteContent, SiteTheme } from '../../src/types';
 import {
   BuildError,
   buildSchemaRows,
   loadThemes,
+  readPngInfo,
   validatePromptAgainstSchema,
 } from './manifest.ts';
 
@@ -17,10 +19,7 @@ export const THEMES_DIR = path.join(REPO_DIR, 'themes');
 export const SCHEMA_PATH = path.join(REPO_DIR, 'schemas/theme.schema.json');
 export const PROMPT_PATH = path.join(SITE_DIR, 'src/content/theme-prompt.md');
 export const NOTES_PATH = path.join(SITE_DIR, 'src/data/manifest-notes.ts');
-export const FONT_LICENSE_PATH = path.join(
-  SITE_DIR,
-  'src/assets/fonts/OFL-familjen-grotesk.txt',
-);
+const THEME_PREVIEW_DIR = path.join(SITE_DIR, 'src/assets/theme-previews');
 
 export interface SiteContentBundle extends SiteContent {
   prompt: PromptVariant;
@@ -40,7 +39,7 @@ function readPrompt(): string {
 }
 
 function promptVariant(text: string): PromptVariant {
-  return { text, charCount: Array.from(text).length };
+  return { text, charCount: countChars(text) };
 }
 
 function themesJson(themes: SiteTheme[], defaultThemeId: string): string {
@@ -96,7 +95,17 @@ export function loadSiteContent(): SiteContentBundle {
     if (previewFiles.has(theme.id)) {
       throw new BuildError(`Duplicate preview output path for theme "${theme.id}"`);
     }
-    previewFiles.set(theme.id, theme.previewFile);
+    // Site previews are checked-in processed copies of the theme screenshots
+    // with a phone status bar composited on top. Keep the source theme previews
+    // untouched and fail fast if a built-in theme has no site preview.
+    const previewFile = path.join(THEME_PREVIEW_DIR, `${theme.id}.png`);
+    const previewInfo = readPngInfo(previewFile);
+    if (!previewInfo) {
+      throw new BuildError(
+        `Missing processed theme preview for "${theme.id}": ${path.relative(SITE_DIR, previewFile)}`,
+      );
+    }
+    previewFiles.set(theme.id, previewFile);
     return {
       id: theme.id,
       order: theme.order,
@@ -110,8 +119,8 @@ export function loadSiteContent(): SiteContentBundle {
       preview: theme.preview,
       minAppVersion: theme.minAppVersion,
       tags: theme.tags,
-      previewWidth: theme.previewWidth,
-      previewHeight: theme.previewHeight,
+      previewWidth: previewInfo.width,
+      previewHeight: previewInfo.height,
       previewUrl: `./themes/${theme.id}/preview.png`,
       isDefault: theme.id === defaultThemeId,
       manifest: theme.manifest,

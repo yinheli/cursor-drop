@@ -1,0 +1,280 @@
+@font-face {
+  font-family: "Familjen Grotesk";
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("./hero/fonts/familjen-grotesk-latin.woff2") format("woff2");
+}
+
+:root {
+  --paper: #f4f2ec;
+  --ink: #151e1a;
+  --muted: #596960;
+  --green: #27493b;
+  --orange: #c26d48;
+  --line: rgba(21, 30, 26, 0.12);
+  font-family: "Familjen Grotesk", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; width: 100%; height: 100%; }
+body { overflow: hidden; background: var(--paper); }
+a { color: inherit; text-decoration: none; }
+
+.stage {
+  position: relative;
+  width: 100vw;
+  height: 100svh;
+  overflow: hidden;
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(rgba(36, 58, 46, 0.1) 1px, transparent 1.25px),
+    radial-gradient(rgba(36, 58, 46, 0.045) 1.5px, transparent 1.75px),
+    radial-gradient(1000px 700px at 82% -4%, rgba(190, 211, 196, 0.34), transparent 68%),
+    radial-gradient(900px 700px at -4% 88%, rgba(255, 251, 241, 0.5), transparent 66%);
+  background-size: 16px 16px, 41px 41px, auto, auto;
+  background-position: 0 0, 9px 7px, 0 0, 0 0;
+}
+
+.stage::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  opacity: 0.028;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='200' height='200' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.canvas-wrap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+}
+.canvas-wrap canvas { display: block; width: 100% !important; height: 100% !important; }
+
+.top {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 30px 56px;
+  pointer-events: none;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: auto;
+}
+.brand-mark { width: 26px; height: 26px; }
+.brand small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 2px;
+  letter-spacing: 0.03em;
+}
+.top-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+  letter-spacing: 0.02em;
+}
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--orange);
+  box-shadow: 0 0 0 3px rgba(194, 109, 72, 0.14);
+}
+
+
+/* ---- live projected phone screen (DOM, follows the 3D screen quad) ---- */
+.screen-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+.screen-dom {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 440px;
+  height: 956px;
+  transform-origin: 0 0;
+  visibility: hidden;
+  overflow: hidden;
+  border-radius: 56px;
+  background: #101e19;
+  will-change: transform;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+  color: #f0f5f1;
+  font-family: "SF Pro Text", "SF Pro Display", -apple-system, "Familjen Grotesk", "PingFang SC", sans-serif;
+}
+.screen-app {
+  position: absolute;
+  left: 0;
+  top: 62px;
+  width: 440px;
+  height: 894px;
+  background: #101e19;
+}
+.screen-status {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 440px;
+  height: 62px;
+  z-index: 3;
+  background: #101e19;
+  pointer-events: none;
+}
+.screen-time {
+  position: absolute;
+  left: 42px;
+  top: 20px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.screen-island {
+  position: absolute;
+  left: 179px;
+  top: 16px;
+  width: 82px;
+  height: 28px;
+  border-radius: 14px;
+  background: #010302;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.045);
+}
+.screen-island i {
+  position: absolute;
+  right: 13px;
+  top: 8px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #2a444f 0%, #0c1a20 45%, #030708 100%);
+  box-shadow: inset 0 0 0 1.5px rgba(0, 0, 0, 0.7);
+}
+.screen-icons {
+  position: absolute;
+  right: 28px;
+  top: 21px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.screen-bars { display: inline-flex; align-items: flex-end; gap: 2.2px; height: 14px; }
+.screen-bars i { display: block; width: 3.8px; border-radius: 1px; background: #f0f5f1; }
+.screen-batt {
+  display: block;
+  width: 28px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.4px solid rgba(240, 245, 241, 0.55);
+  padding: 1.6px;
+  position: relative;
+}
+.screen-batt b { display: block; width: 78%; height: 100%; border-radius: 2.5px; background: #f0f5f1; }
+.screen-batt::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  top: 3.5px;
+  width: 2px;
+  height: 5px;
+  border-radius: 0 2px 2px 0;
+  background: rgba(240, 245, 241, 0.5);
+}
+.screen-home {
+  position: absolute;
+  left: 50%;
+  bottom: 9px;
+  width: 148px;
+  height: 5.5px;
+  margin-left: -74px;
+  border-radius: 3.5px;
+  background: rgba(240, 247, 250, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+  z-index: 4;
+}
+.screen-glare {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  border-radius: 56px;
+  pointer-events: none;
+  background:
+    linear-gradient(118deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.02) 18%, transparent 33%, transparent 78%, rgba(255, 255, 255, 0.045) 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+
+
+
+.gl-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  text-align: center;
+  background: rgba(244, 242, 236, 0.82);
+  backdrop-filter: blur(8px);
+}
+.gl-fallback strong { font-size: 18px; font-weight: 600; color: var(--ink); letter-spacing: -0.01em; }
+.gl-fallback span { max-width: 30em; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.gl-fallback button {
+  margin-top: 4px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--green);
+  color: #f7f4ec;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.gl-fallback button:hover { filter: brightness(1.08); }
+
+@media (max-width: 999px) {
+  .top { padding: max(18px, env(safe-area-inset-top)) 22px 18px; }
+  .top-meta { font-size: 11px; }
+}
+@media (max-width: 999px) and (max-height: 640px) {
+  .top { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: 16px; }
+}
+
+
+/* Freeze decorative CSS motion with the film clock when paused/ended. */
+.stage.is-paused .agent-spinner,
+.stage.is-paused .pui-caret,
+.stage.is-paused .pui-stats.is-pulse .pui-heat i,
+.stage.is-paused .mv2-spin {
+  animation-play-state: paused;
+}
