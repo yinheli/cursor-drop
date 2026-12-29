@@ -30,8 +30,8 @@ mod platform {
     use std::ffi::{CString, c_void};
     use std::process;
     use std::ptr;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, OnceLock};
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -118,10 +118,37 @@ mod platform {
         static kCFBooleanFalse: CFTypeRef;
     }
 
-    unsafe fn cfstr(name: &str) -> Option<CFStringRef> {
-        let c = CString::new(name).ok()?;
-        let value = unsafe { CFStringCreateWithCString(ptr::null(), c.as_ptr(), CF_UTF8) };
-        if value.is_null() { None } else { Some(value) }
+    unsafe fn cfstr(name: &'static str) -> Option<CFStringRef> {
+        macro_rules! cached {
+            ($literal:literal) => {{
+                static VALUE: OnceLock<usize> = OnceLock::new();
+                let raw = *VALUE.get_or_init(|| unsafe {
+                    let c = CString::new($literal).expect("static CFString name");
+                    CFStringCreateWithCString(ptr::null(), c.as_ptr(), CF_UTF8) as usize
+                });
+                (raw != 0).then_some(raw as CFStringRef)
+            }};
+        }
+        match name {
+            "AXChildren" => cached!("AXChildren"),
+            "AXFocused" => cached!("AXFocused"),
+            "AXFocusedUIElementChanged" => cached!("AXFocusedUIElementChanged"),
+            "AXFocusedWindow" => cached!("AXFocusedWindow"),
+            "AXFocusedWindowChanged" => cached!("AXFocusedWindowChanged"),
+            "AXFullScreen" => cached!("AXFullScreen"),
+            "AXMain" => cached!("AXMain"),
+            "AXMinimized" => cached!("AXMinimized"),
+            "AXRaise" => cached!("AXRaise"),
+            "AXRole" => cached!("AXRole"),
+            "AXSelected" => cached!("AXSelected"),
+            "AXTitle" => cached!("AXTitle"),
+            "AXTitleChanged" => cached!("AXTitleChanged"),
+            "AXURL" => cached!("AXURL"),
+            "AXValue" => cached!("AXValue"),
+            "AXWindowCreated" => cached!("AXWindowCreated"),
+            "AXWindows" => cached!("AXWindows"),
+            _ => None,
+        }
     }
 
     unsafe fn cf_string_value(value: CFTypeRef) -> Option<String> {
@@ -143,11 +170,10 @@ mod platform {
         String::from_utf8(bytes).ok()
     }
 
-    unsafe fn ax_copy(element: AXUIElementRef, attribute: &str) -> Option<CFTypeRef> {
+    unsafe fn ax_copy(element: AXUIElementRef, attribute: &'static str) -> Option<CFTypeRef> {
         let attr = unsafe { cfstr(attribute) }?;
         let mut value: CFTypeRef = ptr::null();
         let error = unsafe { AXUIElementCopyAttributeValue(element, attr, &mut value) };
-        unsafe { CFRelease(attr) };
         if error == 0 && !value.is_null() {
             Some(value)
         } else {
@@ -155,14 +181,14 @@ mod platform {
         }
     }
 
-    unsafe fn ax_string(element: AXUIElementRef, attribute: &str) -> Option<String> {
+    unsafe fn ax_string(element: AXUIElementRef, attribute: &'static str) -> Option<String> {
         let value = unsafe { ax_copy(element, attribute) }?;
         let text = unsafe { cf_string_value(value) };
         unsafe { CFRelease(value) };
         text
     }
 
-    unsafe fn ax_bool(element: AXUIElementRef, attribute: &str) -> Option<bool> {
+    unsafe fn ax_bool(element: AXUIElementRef, attribute: &'static str) -> Option<bool> {
         let value = unsafe { ax_copy(element, attribute) }?;
         let is_bool = unsafe { CFGetTypeID(value) } == unsafe { CFBooleanGetTypeID() };
         let result = if is_bool {
@@ -174,7 +200,10 @@ mod platform {
         result
     }
 
-    unsafe fn ax_element(element: AXUIElementRef, attribute: &str) -> Option<AXUIElementRef> {
+    unsafe fn ax_element(
+        element: AXUIElementRef,
+        attribute: &'static str,
+    ) -> Option<AXUIElementRef> {
         let value = unsafe { ax_copy(element, attribute) }?;
         let ax_type = unsafe { AXUIElementGetTypeID() };
         if unsafe { CFGetTypeID(value) } != ax_type {
@@ -405,7 +434,6 @@ mod platform {
             if let Some(notification) = unsafe { cfstr(name) } {
                 unsafe {
                     AXObserverAddNotification(observer, app_element, notification, refcon);
-                    CFRelease(notification);
                 }
             }
         }
@@ -451,7 +479,7 @@ mod platform {
         }
     }
 
-    unsafe fn set_ax_bool(element: AXUIElementRef, attribute: &str, value: bool) -> bool {
+    unsafe fn set_ax_bool(element: AXUIElementRef, attribute: &'static str, value: bool) -> bool {
         let Some(attr) = (unsafe { cfstr(attribute) }) else {
             return false;
         };
@@ -461,7 +489,6 @@ mod platform {
             unsafe { kCFBooleanFalse }
         };
         let error = unsafe { AXUIElementSetAttributeValue(element, attr, cf_value) };
-        unsafe { CFRelease(attr) };
         error == 0
     }
 
@@ -522,7 +549,6 @@ mod platform {
             let _ = unsafe { set_ax_bool(window, "AXFocused", true) };
             if let Some(action) = unsafe { cfstr("AXRaise") } {
                 let error = unsafe { AXUIElementPerformAction(window, action) };
-                unsafe { CFRelease(action) };
                 raised = error == 0;
             }
         }

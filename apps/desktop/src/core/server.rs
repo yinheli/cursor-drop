@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
@@ -341,8 +342,12 @@ fn build_router(inner: Arc<Inner>) -> Router {
 }
 
 fn decode_query_component(raw: &str) -> Option<String> {
-    let replaced = raw.replace('+', " ");
-    assets::percent_decode(&replaced)
+    let replaced = if raw.contains('+') {
+        Cow::Owned(raw.replace('+', " "))
+    } else {
+        Cow::Borrowed(raw)
+    };
+    assets::percent_decode(&replaced).map(Cow::into_owned)
 }
 
 pub(crate) fn query_param(uri: &Uri, key: &str) -> Option<String> {
@@ -856,13 +861,27 @@ struct PendingMessage {
 }
 
 async fn finish_message(inner: Arc<Inner>, pending: PendingMessage) -> Response {
-    let existing = match inner
-        .history
-        .find_by_client(&pending.auth.device_id, &pending.client_id)
-    {
-        Ok(record) => record,
-        Err(error) => {
+    let lookup = {
+        let history_inner = Arc::clone(&inner);
+        let device_id = pending.auth.device_id.clone();
+        let client_id = pending.client_id.clone();
+        tokio::task::spawn_blocking(move || {
+            history_inner.history.find_by_client(&device_id, &client_id)
+        })
+        .await
+    };
+    let existing = match lookup {
+        Ok(Ok(record)) => record,
+        Ok(Err(error)) => {
             tracing::warn!("failed to look up idempotent message: {error}");
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "History storage is unavailable",
+            );
+        }
+        Err(join_error) => {
+            tracing::warn!("history lookup task did not complete: {join_error}");
             return json_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",
@@ -913,8 +932,14 @@ async fn finish_message(inner: Arc<Inner>, pending: PendingMessage) -> Response 
         device_name: pending.auth.device_name,
     };
 
-    if let Err(error) = inner.history.insert(&record) {
-        tracing::warn!("failed to store message history: {error}");
+    let store_inner = Arc::clone(&inner);
+    let stored_record = record.clone();
+    let stored =
+        tokio::task::spawn_blocking(move || store_inner.history.insert(&stored_record)).await;
+    match stored {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::warn!("failed to store message history: {error}"),
+        Err(join_error) => tracing::warn!("history store task did not complete: {join_error}"),
     }
     wake(&inner);
 
@@ -1360,10 +1385,20 @@ async fn delete_message(
             "Invalid message id",
         );
     }
-    match inner.history.delete(&id) {
-        Ok(_) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
-        Err(error) => {
+    let history_inner = Arc::clone(&inner);
+    let deleted = tokio::task::spawn_blocking(move || history_inner.history.delete(&id)).await;
+    match deleted {
+        Ok(Ok(_)) => (StatusCode::OK, Json(json!({ "ok": true }))).into_response(),
+        Ok(Err(error)) => {
             tracing::warn!("failed to delete message history: {error}");
+            json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "History storage is unavailable",
+            )
+        }
+        Err(join_error) => {
+            tracing::warn!("history delete task did not complete: {join_error}");
             json_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",
@@ -1393,10 +1428,22 @@ async fn list_messages(State(inner): State<Arc<Inner>>, headers: HeaderMap, uri:
     };
     let before = query_param(&uri, "before").filter(|value| !value.is_empty());
 
-    let (messages, has_more) = match inner.history.list(before.as_deref(), limit) {
-        Ok(result) => result,
-        Err(error) => {
+    let history_inner = Arc::clone(&inner);
+    let listed =
+        tokio::task::spawn_blocking(move || history_inner.history.list(before.as_deref(), limit))
+            .await;
+    let (messages, has_more) = match listed {
+        Ok(Ok(result)) => result,
+        Ok(Err(error)) => {
             tracing::warn!("failed to read message history: {error}");
+            return json_error(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+                "History storage is unavailable",
+            );
+        }
+        Err(join_error) => {
+            tracing::warn!("history list task did not complete: {join_error}");
             return json_error(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal",

@@ -35,6 +35,9 @@ fn csp_ws_host(host: &str) -> Option<&str> {
 }
 
 fn request_csp(host: Option<&str>) -> HeaderValue {
+    if host.and_then(csp_ws_host).is_none() {
+        return HeaderValue::from_static(THEME_CSP);
+    }
     theme_csp(host)
         .parse::<HeaderValue>()
         .unwrap_or_else(|_| HeaderValue::from_static(THEME_CSP))
@@ -129,19 +132,19 @@ fn serve_static(inner: &Inner, host: Option<&str>, uri: &Uri, head_only: bool) -
         return not_found_static();
     }
 
-    let entry = {
+    let (theme_id, theme_title, source) = {
         let state = lock_state(inner);
         let selected = state.config.selected_theme.as_str();
-        state
-            .themes
-            .iter()
-            .find(|theme| theme.view.id == selected)
-            .cloned()
+        let Some(theme) = state.themes.iter().find(|theme| theme.view.id == selected) else {
+            return not_found_static();
+        };
+        (
+            theme.view.id.clone(),
+            theme.view.name_zh.clone(),
+            theme.source.clone(),
+        )
     };
-    let Some(entry) = entry else {
-        return not_found_static();
-    };
-    let Some(asset) = assets::load_asset(&entry, rel) else {
+    let Some(asset) = assets::load_asset_for(&theme_id, &theme_title, &source, rel) else {
         return not_found_static();
     };
 

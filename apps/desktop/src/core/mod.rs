@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fmt;
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -301,6 +302,36 @@ pub(crate) struct State {
     pub(crate) active_port: u16,
 }
 
+pub(crate) struct ActionRunner {
+    tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send + 'static>>,
+}
+
+impl ActionRunner {
+    fn new() -> Self {
+        let (tx, rx) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send + 'static>>();
+        let _ = std::thread::Builder::new()
+            .name("cursordrop-actions".to_string())
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                while let Ok(job) = rx.recv() {
+                    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+                }
+            });
+        Self { tx }
+    }
+
+    pub(crate) async fn run<T: Send + 'static>(
+        &self,
+        job: impl FnOnce() -> T + Send + 'static,
+    ) -> Result<T, tokio::sync::oneshot::error::RecvError> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let _ = self.tx.send(Box::new(move || {
+            let _ = tx.send(job());
+        }));
+        rx.await
+    }
+}
+
 pub(crate) struct Inner {
     pub(crate) config_path: PathBuf,
     pub(crate) custom_theme_dir: PathBuf,
@@ -310,6 +341,7 @@ pub(crate) struct Inner {
     pub(crate) wake: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
     pub(crate) history: history::History,
     pub(crate) actions: Arc<dyn actuator::DesktopActions>,
+    pub(crate) action_runner: ActionRunner,
     pub(crate) targets: Arc<focus::TargetService>,
     pub(crate) agents: Arc<agents::AgentService>,
     pub(crate) windows: Arc<windows::WindowService>,
@@ -322,6 +354,7 @@ pub(crate) struct Inner {
     pub(crate) input_slots: Arc<tokio::sync::Semaphore>,
     pub(crate) input_handshakes: Arc<tokio::sync::Semaphore>,
     pub(crate) event_slots: Arc<tokio::sync::Semaphore>,
+    pub(crate) auth_epoch: AtomicU64,
     pub(crate) server_task: Mutex<Option<server::ServerHandle>>,
     pub(crate) port_lock: Mutex<()>,
     pub(crate) pending_stop: Mutex<Option<std::thread::JoinHandle<()>>>,
@@ -353,6 +386,10 @@ fn lock_notices(inner: &Inner) -> MutexGuard<'_, Vec<Notice>> {
         .notices
         .lock()
         .unwrap_or_else(|error| error.into_inner())
+}
+
+pub(crate) fn bump_auth_epoch(inner: &Inner) {
+    inner.auth_epoch.fetch_add(1, Ordering::Release);
 }
 
 pub(crate) fn ct_eq(first: &str, second: &str) -> bool {
@@ -694,6 +731,7 @@ impl Backend {
             wake: Mutex::new(None),
             history,
             actions,
+            action_runner: ActionRunner::new(),
             targets: focus::TargetService::new(target_watcher),
             agents: agents::AgentService::new(agent_providers),
             windows: windows::WindowService::new(window_source),
@@ -706,6 +744,7 @@ impl Backend {
             input_slots: Arc::new(tokio::sync::Semaphore::new(input::MAX_INPUT_CONNECTIONS)),
             input_handshakes: Arc::new(tokio::sync::Semaphore::new(input::MAX_INPUT_HANDSHAKES)),
             event_slots: Arc::new(tokio::sync::Semaphore::new(focus::MAX_EVENT_CONNECTIONS)),
+            auth_epoch: AtomicU64::new(0),
             server_task: Mutex::new(None),
             port_lock: Mutex::new(()),
             pending_stop: Mutex::new(None),

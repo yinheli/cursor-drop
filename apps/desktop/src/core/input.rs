@@ -1,3 +1,4 @@
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::action::{ActionError, ActionFailure};
@@ -223,6 +224,32 @@ pub(crate) fn decay_momentum_vector(x: f64, y: f64, dt_seconds: f64) -> (f64, f6
 
 // Never log the returned auth token.
 pub(crate) fn parse_client_message(text: &str) -> Result<ClientInput, &'static str> {
+    // Pointer motion is the hottest frame type; parse the client's canonical shape
+    // without building a generic JSON tree. Anything unusual falls back to the full
+    // validator below so field/type error handling stays identical.
+    if text.starts_with("{\"type\":\"move\"")
+        && let Ok(raw) = serde_json::from_str::<RawMove<'_>>(text)
+        && raw.kind == "move"
+    {
+        let max_delta = MAX_MOVE_DELTA as f64;
+        if !raw.dx.is_finite()
+            || !raw.dy.is_finite()
+            || raw.dx.abs() > max_delta
+            || raw.dy.abs() > max_delta
+        {
+            return Err("dx and dy must be between -512 and 512");
+        }
+        if let Some(t) = raw.t
+            && (!t.is_finite() || !(0.0..=1_000_000_000.0).contains(&t))
+        {
+            return Err("t must be between 0 and 1000000000");
+        }
+        return Ok(ClientInput::Move {
+            dx: raw.dx,
+            dy: raw.dy,
+            t: raw.t,
+        });
+    }
     let value: Value = serde_json::from_str(text).map_err(|_| "message must be valid JSON")?;
     let Value::Object(map) = value else {
         return Err("message must be a JSON object");
@@ -292,6 +319,24 @@ fn parse_ping(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
         return Err("id must be between 0 and 1000000");
     }
     Ok(ClientInput::Ping { id })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawMove<'a> {
+    #[serde(rename = "type")]
+    kind: &'a str,
+    dx: f64,
+    dy: f64,
+    #[serde(default, deserialize_with = "deserialize_f64")]
+    t: Option<f64>,
+}
+
+fn deserialize_f64<'de, D>(deserializer: D) -> Result<Option<f64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Some(f64::deserialize(deserializer)?))
 }
 
 fn parse_move(map: &Map<String, Value>) -> Result<ClientInput, &'static str> {
@@ -579,11 +624,7 @@ pub(crate) fn ok_json() -> &'static str {
 }
 
 pub(crate) fn pong_json(id: i64) -> String {
-    json!({
-        "type": "pong",
-        "id": id,
-    })
-    .to_string()
+    format!("{{\"type\":\"pong\",\"id\":{id}}}")
 }
 
 pub(crate) fn error_json(code: &str, error: &str, detail: Option<&str>) -> String {
@@ -638,10 +679,7 @@ fn with_enigo(
 pub(crate) fn simulate_mouse_move(dx: f64, dy: f64) -> Result<(), ActionFailure> {
     #[cfg(target_os = "macos")]
     {
-        if let Some(result) = mac_edge::handle_move(dx, dy) {
-            return result;
-        }
-        mac_edge::post_move(dx, dy)
+        mac_edge::move_mouse(dx, dy)
     }
 
     #[cfg(target_os = "windows")]
@@ -1342,10 +1380,6 @@ mod mac_edge {
         NSEvent::pressedMouseButtons()
     }
 
-    fn mouse_button_down() -> bool {
-        mouse_button_bits() != 0
-    }
-
     pub(super) fn plan_move(current: Point, dx: f64, dy: f64, screens: &[ScreenRect]) -> MovePlan {
         if dy <= 0.0 || screens.is_empty() {
             return MovePlan::PassThrough;
@@ -1422,25 +1456,25 @@ mod mac_edge {
         Ok(())
     }
 
-    pub(super) fn handle_move(dx: f64, dy: f64) -> Option<Result<(), ActionFailure>> {
-        if dy <= 0.0 || mouse_button_down() {
-            return None;
-        }
-        let current = current_cursor()?;
-        let screens = cached_screens();
-        if screens.is_empty() {
-            return None;
-        }
-        match plan_move(current, dx, dy, &screens) {
-            MovePlan::PassThrough => None,
-            MovePlan::BottomPush(plan) => Some(post_edge_push(plan)),
-        }
-    }
-
-    pub(super) fn post_move(dx: f64, dy: f64) -> Result<(), ActionFailure> {
+    pub(super) fn move_mouse(dx: f64, dy: f64) -> Result<(), ActionFailure> {
+        let pressed = mouse_button_bits();
         let current =
             current_cursor().ok_or_else(|| ActionFailure::new(ActionError::MouseFailed))?;
-        let pressed = mouse_button_bits();
+        if dy > 0.0 && pressed == 0 {
+            let screens = cached_screens();
+            if let MovePlan::BottomPush(plan) = plan_move(current, dx, dy, &screens) {
+                return post_edge_push(plan);
+            }
+        }
+        post_move_from(current, pressed, dx, dy)
+    }
+
+    fn post_move_from(
+        current: Point,
+        pressed: usize,
+        dx: f64,
+        dy: f64,
+    ) -> Result<(), ActionFailure> {
         let (event_type, button) = if pressed & 1 != 0 {
             (LEFT_MOUSE_DRAGGED_EVENT, LEFT_MOUSE_BUTTON)
         } else if pressed & 2 != 0 {

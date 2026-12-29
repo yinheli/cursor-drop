@@ -868,11 +868,8 @@ fn store_app_cache(cache: &Mutex<HerdrCache>, app: Option<AppCache>) {
     recompute_snapshot(&mut guard);
 }
 
-fn recompute_snapshot(cache: &mut HerdrCache) {
-    let Some(app) = &cache.app else {
-        cache.snapshot = None;
-        return;
-    };
+fn build_raw_agents(cache: &HerdrCache) -> Option<Vec<RawAgent>> {
+    let app = cache.app.as_ref()?;
     let mut agents = Vec::new();
     for id in &app.order {
         if agents.len() >= MAX_AGENTS {
@@ -896,16 +893,24 @@ fn recompute_snapshot(cache: &mut HerdrCache) {
             ssh: info.map(|info| info.ssh.clone()).unwrap_or_default(),
         });
     }
-    cache.snapshot = Some(agents);
+    Some(agents)
+}
+
+fn recompute_snapshot(cache: &mut HerdrCache) {
+    let next = build_raw_agents(cache);
+    cache.snapshot = next;
 }
 
 #[cfg_attr(not(unix), allow(dead_code))]
 fn update_cache(cache: &Mutex<HerdrCache>, update: impl FnOnce(&mut HerdrCache)) -> bool {
     let mut guard = lock(cache);
-    let previous = guard.snapshot.clone();
     update(&mut guard);
-    recompute_snapshot(&mut guard);
-    guard.snapshot != previous
+    let next = build_raw_agents(&guard);
+    let changed = guard.snapshot != next;
+    if changed {
+        guard.snapshot = next;
+    }
+    changed
 }
 
 #[cfg(unix)]
@@ -981,11 +986,14 @@ fn app_watch_loop(
                 if guard.app_version != start_version {
                     None
                 } else {
-                    let previous = guard.snapshot.clone();
                     guard.app = app;
                     guard.app_version = guard.app_version.wrapping_add(1);
-                    recompute_snapshot(&mut guard);
-                    Some(guard.snapshot != previous)
+                    let next = build_raw_agents(&guard);
+                    let changed = guard.snapshot != next;
+                    if changed {
+                        guard.snapshot = next;
+                    }
+                    Some(changed)
                 }
             };
             if updated.is_some() {

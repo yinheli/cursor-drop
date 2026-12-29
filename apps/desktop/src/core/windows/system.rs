@@ -253,10 +253,46 @@ mod macos {
         .as_ref()
     }
 
-    unsafe fn cfstr(name: &str) -> Option<CFStringRef> {
-        let c = CString::new(name).ok()?;
-        let value = unsafe { CFStringCreateWithCString(ptr::null(), c.as_ptr(), CF_UTF8) };
-        if value.is_null() { None } else { Some(value) }
+    unsafe fn cfstr(name: &'static str) -> Option<CFStringRef> {
+        macro_rules! cached {
+            ($literal:literal) => {{
+                static VALUE: OnceLock<usize> = OnceLock::new();
+                let raw = *VALUE.get_or_init(|| unsafe {
+                    let c = CString::new($literal).expect("static CFString name");
+                    CFStringCreateWithCString(ptr::null(), c.as_ptr(), CF_UTF8) as usize
+                });
+                (raw != 0).then_some(raw as CFStringRef)
+            }};
+        }
+        match name {
+            "AXApplication" => cached!("AXApplication"),
+            "AXApplicationHidden" => cached!("AXApplicationHidden"),
+            "AXApplicationShown" => cached!("AXApplicationShown"),
+            "AXFocused" => cached!("AXFocused"),
+            "AXFocusedWindowChanged" => cached!("AXFocusedWindowChanged"),
+            "AXFrontmost" => cached!("AXFrontmost"),
+            "AXMain" => cached!("AXMain"),
+            "AXMainWindowChanged" => cached!("AXMainWindowChanged"),
+            "AXMinimized" => cached!("AXMinimized"),
+            "AXPosition" => cached!("AXPosition"),
+            "AXRaise" => cached!("AXRaise"),
+            "AXRole" => cached!("AXRole"),
+            "AXSize" => cached!("AXSize"),
+            "AXSubrole" => cached!("AXSubrole"),
+            "AXTitle" => cached!("AXTitle"),
+            "AXTitleChanged" => cached!("AXTitleChanged"),
+            "AXWindow" => cached!("AXWindow"),
+            "AXWindowCreated" => cached!("AXWindowCreated"),
+            "AXWindowDeminiaturized" => cached!("AXWindowDeminiaturized"),
+            "AXWindowMiniaturized" => cached!("AXWindowMiniaturized"),
+            "AXWindowMoved" => cached!("AXWindowMoved"),
+            "AXWindowResized" => cached!("AXWindowResized"),
+            "AXWindows" => cached!("AXWindows"),
+            "Spaces" => cached!("Spaces"),
+            "ManagedSpaceID" => cached!("ManagedSpaceID"),
+            "type" => cached!("type"),
+            _ => None,
+        }
     }
 
     unsafe fn cf_string_value(value: CFTypeRef) -> Option<String> {
@@ -278,11 +314,10 @@ mod macos {
         String::from_utf8(bytes).ok()
     }
 
-    unsafe fn ax_copy(element: AXUIElementRef, attribute: &str) -> Option<CFTypeRef> {
+    unsafe fn ax_copy(element: AXUIElementRef, attribute: &'static str) -> Option<CFTypeRef> {
         let attr = unsafe { cfstr(attribute) }?;
         let mut value: CFTypeRef = ptr::null();
         let error = unsafe { AXUIElementCopyAttributeValue(element, attr, &mut value) };
-        unsafe { CFRelease(attr) };
         if error != 0 || value.is_null() {
             None
         } else {
@@ -290,14 +325,14 @@ mod macos {
         }
     }
 
-    unsafe fn ax_string(element: AXUIElementRef, attribute: &str) -> Option<String> {
+    unsafe fn ax_string(element: AXUIElementRef, attribute: &'static str) -> Option<String> {
         let value = unsafe { ax_copy(element, attribute) }?;
         let text = unsafe { cf_string_value(value) };
         unsafe { CFRelease(value) };
         text
     }
 
-    unsafe fn ax_bool(element: AXUIElementRef, attribute: &str) -> Option<bool> {
+    unsafe fn ax_bool(element: AXUIElementRef, attribute: &'static str) -> Option<bool> {
         let value = unsafe { ax_copy(element, attribute) }?;
         let is_bool = unsafe { CFGetTypeID(value) } == unsafe { CFBooleanGetTypeID() };
         let result = if is_bool {
@@ -309,7 +344,7 @@ mod macos {
         result
     }
 
-    unsafe fn ax_point(element: AXUIElementRef, attribute: &str) -> Option<CGPoint> {
+    unsafe fn ax_point(element: AXUIElementRef, attribute: &'static str) -> Option<CGPoint> {
         let value = unsafe { ax_copy(element, attribute) }?;
         let mut point = CGPoint::default();
         let ok = unsafe {
@@ -323,7 +358,7 @@ mod macos {
         (ok != 0).then_some(point)
     }
 
-    unsafe fn ax_size(element: AXUIElementRef, attribute: &str) -> Option<CGSize> {
+    unsafe fn ax_size(element: AXUIElementRef, attribute: &'static str) -> Option<CGSize> {
         let value = unsafe { ax_copy(element, attribute) }?;
         let mut size = CGSize::default();
         let ok = unsafe {
@@ -337,7 +372,7 @@ mod macos {
         (ok != 0).then_some(size)
     }
 
-    unsafe fn set_ax_bool(element: AXUIElementRef, attribute: &str, value: bool) -> bool {
+    unsafe fn set_ax_bool(element: AXUIElementRef, attribute: &'static str, value: bool) -> bool {
         let Some(attr) = (unsafe { cfstr(attribute) }) else {
             return false;
         };
@@ -347,43 +382,38 @@ mod macos {
             unsafe { kCFBooleanFalse }
         };
         let error = unsafe { AXUIElementSetAttributeValue(element, attr, cf_value) };
-        unsafe { CFRelease(attr) };
         error == 0
     }
 
-    unsafe fn set_ax_point(element: AXUIElementRef, attribute: &str, point: CGPoint) -> bool {
+    unsafe fn set_ax_point(
+        element: AXUIElementRef,
+        attribute: &'static str,
+        point: CGPoint,
+    ) -> bool {
         let Some(attr) = (unsafe { cfstr(attribute) }) else {
             return false;
         };
         let value =
             unsafe { AXValueCreate(AX_VALUE_CGPOINT, &point as *const CGPoint as *const c_void) };
         if value.is_null() {
-            unsafe { CFRelease(attr) };
             return false;
         }
         let error = unsafe { AXUIElementSetAttributeValue(element, attr, value) };
-        unsafe {
-            CFRelease(value);
-            CFRelease(attr);
-        }
+        unsafe { CFRelease(value) };
         error == 0
     }
 
-    unsafe fn set_ax_size(element: AXUIElementRef, attribute: &str, size: CGSize) -> bool {
+    unsafe fn set_ax_size(element: AXUIElementRef, attribute: &'static str, size: CGSize) -> bool {
         let Some(attr) = (unsafe { cfstr(attribute) }) else {
             return false;
         };
         let value =
             unsafe { AXValueCreate(AX_VALUE_CGSIZE, &size as *const CGSize as *const c_void) };
         if value.is_null() {
-            unsafe { CFRelease(attr) };
             return false;
         }
         let error = unsafe { AXUIElementSetAttributeValue(element, attr, value) };
-        unsafe {
-            CFRelease(value);
-            CFRelease(attr);
-        }
+        unsafe { CFRelease(value) };
         error == 0
     }
 
@@ -663,9 +693,6 @@ mod macos {
                 labels.insert(id, label);
             }
         }
-        for key in [key_spaces, key_id, key_type].into_iter().flatten() {
-            unsafe { CFRelease(key) };
-        }
         unsafe { CFRelease(displays as CFTypeRef) };
         labels
     }
@@ -847,7 +874,6 @@ mod macos {
                 }
                 if let Some(action) = unsafe { cfstr("AXRaise") } {
                     let _ = unsafe { AXUIElementPerformAction(window, action) };
-                    unsafe { CFRelease(action) };
                 }
 
                 if let Some(app) = &running {
@@ -889,9 +915,7 @@ mod macos {
                     set_ax_bool(window, "AXFocused", true);
                 }
                 let raised = if let Some(action) = unsafe { cfstr("AXRaise") } {
-                    let ok = unsafe { AXUIElementPerformAction(window, action) } == 0;
-                    unsafe { CFRelease(action) };
-                    ok
+                    unsafe { AXUIElementPerformAction(window, action) == 0 }
                 } else {
                     false
                 };
@@ -1302,7 +1326,6 @@ mod macos {
             if let Some(notification) = unsafe { cfstr(name) } {
                 unsafe {
                     AXObserverAddNotification(observer, app, notification, refcon);
-                    CFRelease(notification);
                 }
             }
         }

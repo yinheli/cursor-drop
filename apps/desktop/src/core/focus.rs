@@ -596,6 +596,8 @@ struct EventsStreamState {
     _permit: tokio::sync::OwnedSemaphorePermit,
     rx: watch::Receiver<u64>,
     agents_rx: watch::Receiver<u64>,
+    seen_target_generation: u64,
+    seen_agents_generation: u64,
     last: Option<String>,
     last_agents: Option<String>,
     recheck: tokio::time::Interval,
@@ -626,6 +628,8 @@ fn build_target_stream(
         _permit: permit,
         rx,
         agents_rx,
+        seen_target_generation: 0,
+        seen_agents_generation: 0,
         last: None,
         last_agents: None,
         recheck,
@@ -641,6 +645,8 @@ fn build_target_stream(
             _permit,
             mut rx,
             mut agents_rx,
+            mut seen_target_generation,
+            mut seen_agents_generation,
             mut last,
             mut last_agents,
             mut recheck,
@@ -653,39 +659,16 @@ fn build_target_stream(
             if tokio::time::Instant::now() >= expires_at {
                 return None;
             }
-            let snapshot = format_snapshot(&subscription.snapshot(), lang);
-            let Ok(json) = serde_json::to_string(&snapshot) else {
-                return None;
-            };
-            if last.as_deref() != Some(json.as_str()) {
-                last = Some(json.clone());
-                let event = Event::default().event("target").data(json);
-                return Some((
-                    Ok::<Event, Infallible>(event),
-                    EventsStreamState {
-                        inner,
-                        token,
-                        lang,
-                        subscription,
-                        agents_subscription,
-                        _permit,
-                        rx,
-                        agents_rx,
-                        last,
-                        last_agents,
-                        recheck,
-                        expires_at,
-                    },
-                ));
-            }
-            let agents_snapshot = agents_subscription.snapshot();
-            if !agents_snapshot.is_empty() || last_agents.is_some() {
-                let Ok(agents_json) = serde_json::to_string(&agents_snapshot) else {
+            let target_generation = *rx.borrow_and_update();
+            if last.is_none() || target_generation != seen_target_generation {
+                seen_target_generation = target_generation;
+                let snapshot = format_snapshot(&subscription.snapshot(), lang);
+                let Ok(json) = serde_json::to_string(&snapshot) else {
                     return None;
                 };
-                if last_agents.as_deref() != Some(agents_json.as_str()) {
-                    last_agents = Some(agents_json.clone());
-                    let event = Event::default().event("agents").data(agents_json);
+                if last.as_deref() != Some(json.as_str()) {
+                    last = Some(json.clone());
+                    let event = Event::default().event("target").data(json);
                     return Some((
                         Ok::<Event, Infallible>(event),
                         EventsStreamState {
@@ -697,12 +680,47 @@ fn build_target_stream(
                             _permit,
                             rx,
                             agents_rx,
+                            seen_target_generation,
+                            seen_agents_generation,
                             last,
                             last_agents,
                             recheck,
                             expires_at,
                         },
                     ));
+                }
+            }
+            let agents_generation = *agents_rx.borrow_and_update();
+            if agents_generation != seen_agents_generation {
+                seen_agents_generation = agents_generation;
+                let agents_snapshot = agents_subscription.snapshot();
+                if !agents_snapshot.is_empty() || last_agents.is_some() {
+                    let Ok(agents_json) = serde_json::to_string(&agents_snapshot) else {
+                        return None;
+                    };
+                    if last_agents.as_deref() != Some(agents_json.as_str()) {
+                        last_agents = Some(agents_json.clone());
+                        let event = Event::default().event("agents").data(agents_json);
+                        return Some((
+                            Ok::<Event, Infallible>(event),
+                            EventsStreamState {
+                                inner,
+                                token,
+                                lang,
+                                subscription,
+                                agents_subscription,
+                                _permit,
+                                rx,
+                                agents_rx,
+                                seen_target_generation,
+                                seen_agents_generation,
+                                last,
+                                last_agents,
+                                recheck,
+                                expires_at,
+                            },
+                        ));
+                    }
                 }
             }
             tokio::select! {

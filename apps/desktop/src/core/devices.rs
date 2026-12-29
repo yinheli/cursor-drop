@@ -1,7 +1,8 @@
 use super::config::{self, Config, StoredDevice};
 use super::{
-    EphemeralSession, Inner, Notice, PendingRequest, ResolvedOutcome, ResolvedPair, State, ct_eq,
-    device_idle_expired, lock_notices, lock_state, persist_config, prune_expired_pending, wake,
+    EphemeralSession, Inner, Notice, PendingRequest, ResolvedOutcome, ResolvedPair, State,
+    bump_auth_epoch, ct_eq, device_idle_expired, lock_notices, lock_state, persist_config,
+    prune_expired_pending, wake,
 };
 
 const LAST_SEEN_PERSIST_INTERVAL_MS: u64 = 2 * 60 * 60 * 1000;
@@ -52,12 +53,9 @@ fn touch_ephemeral_last_seen(last_seen_ms: &mut u64, now_ms: u64) -> bool {
     *last_seen_ms != previous
 }
 
-fn apply_side_effects(inner: &Inner, should_persist: bool, changed: bool) {
+fn apply_side_effects(inner: &Inner, should_persist: bool, _changed: bool) {
     if should_persist {
         persist_config(inner);
-    }
-    if changed {
-        wake(inner);
     }
 }
 
@@ -65,6 +63,7 @@ pub(crate) fn authenticate_device(inner: &Inner, token: &str) -> Option<DeviceId
     let now_ms = config::now_epoch_ms();
     let mut side_effects = None;
     let mut expired_remembered = false;
+    let mut expired_ephemeral = false;
     let mut identity = None;
     {
         let mut state = lock_state(inner);
@@ -108,6 +107,7 @@ pub(crate) fn authenticate_device(inner: &Inner, token: &str) -> Option<DeviceId
             });
             if expired {
                 state.ephemeral.remove(&found_key);
+                expired_ephemeral = true;
             } else if let Some(session) = state.ephemeral.get_mut(&found_key) {
                 let changed = touch_ephemeral_last_seen(&mut session.last_seen_ms, now_ms);
                 side_effects = Some((false, changed));
@@ -120,9 +120,13 @@ pub(crate) fn authenticate_device(inner: &Inner, token: &str) -> Option<DeviceId
     }
 
     if expired_remembered {
+        bump_auth_epoch(inner);
         persist_config(inner);
         wake(inner);
         return None;
+    }
+    if expired_ephemeral {
+        bump_auth_epoch(inner);
     }
     if let Some((should_persist, changed)) = side_effects {
         apply_side_effects(inner, should_persist, changed);
@@ -153,6 +157,7 @@ pub(crate) fn token_valid(inner: &Inner, token: &str) -> bool {
 pub(crate) fn authenticate_session(inner: &Inner, token: &str) -> SessionAuth {
     let now_ms = config::now_epoch_ms();
     let mut expired_remembered = false;
+    let mut expired_ephemeral = false;
     let mut side_effects: Option<(bool, bool)> = None;
     let outcome = {
         let mut state = lock_state(inner);
@@ -195,6 +200,7 @@ pub(crate) fn authenticate_session(inner: &Inner, token: &str) -> SessionAuth {
                         device_idle_expired(session.last_seen_ms, now_ms, timeout_ms)
                     }) {
                         state.ephemeral.remove(&key);
+                        expired_ephemeral = true;
                         SessionAuth::Invalid
                     } else {
                         SessionAuth::SessionReapprovalRequired
@@ -206,9 +212,13 @@ pub(crate) fn authenticate_session(inner: &Inner, token: &str) -> SessionAuth {
     };
 
     if expired_remembered {
+        bump_auth_epoch(inner);
         persist_config(inner);
         wake(inner);
         return outcome;
+    }
+    if expired_ephemeral {
+        bump_auth_epoch(inner);
     }
     if let Some((should_persist, changed)) = side_effects {
         apply_side_effects(inner, should_persist, changed);
@@ -279,6 +289,7 @@ pub(crate) fn resolve_pending(inner: &Inner, request_id: &str, allow: bool) {
     let now = std::time::Instant::now();
     let resolved_ttl = inner.resolved_ttl;
     let mut should_persist = false;
+    let mut auth_changed = false;
     let ttl_ms = u64::try_from(inner.pending_ttl.as_millis()).unwrap_or(u64::MAX);
 
     let expired_request = {
@@ -297,6 +308,7 @@ pub(crate) fn resolve_pending(inner: &Inner, request_id: &str, allow: bool) {
             let resolved = if allow {
                 let token = config::generate_device_token();
                 state.config.pair_token = config::generate_pair_token();
+                auth_changed = true;
 
                 let pending_name = pending.device_name.clone();
                 let pending_ip = pending.ip.clone();
@@ -355,6 +367,9 @@ pub(crate) fn resolve_pending(inner: &Inner, request_id: &str, allow: bool) {
         wake(inner);
         return;
     }
+    if auth_changed {
+        bump_auth_epoch(inner);
+    }
     if should_persist {
         persist_config(inner);
     }
@@ -369,6 +384,7 @@ pub(crate) fn remove_device(inner: &Inner, device_id: &str) {
             .ephemeral
             .retain(|_, session| session.device_id != device_id);
     }
+    bump_auth_epoch(inner);
     persist_config(inner);
     wake(inner);
 }
@@ -379,6 +395,7 @@ pub(crate) fn remove_all_devices(inner: &Inner) {
         state.config.devices.clear();
         state.ephemeral.clear();
     }
+    bump_auth_epoch(inner);
     persist_config(inner);
     wake(inner);
 }
@@ -391,6 +408,7 @@ pub(crate) fn set_remember_devices(inner: &Inner, remember: bool) {
             state.config.devices.clear();
         }
     }
+    bump_auth_epoch(inner);
     persist_config(inner);
     wake(inner);
 }

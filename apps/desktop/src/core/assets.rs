@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::fs;
 
-use super::themes::{ThemeEntry, ThemeSource, embedded_bytes};
+use super::themes::{ThemeSource, embedded_bytes};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Asset {
@@ -19,7 +19,10 @@ fn hex_value(byte: u8) -> Option<u8> {
     }
 }
 
-pub(crate) fn percent_decode(raw: &str) -> Option<String> {
+pub(crate) fn percent_decode(raw: &str) -> Option<Cow<'_, str>> {
+    if !raw.as_bytes().contains(&b'%') {
+        return Some(Cow::Borrowed(raw));
+    }
     let bytes = raw.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;
@@ -37,7 +40,7 @@ pub(crate) fn percent_decode(raw: &str) -> Option<String> {
             index += 1;
         }
     }
-    String::from_utf8(out).ok()
+    String::from_utf8(out).ok().map(Cow::Owned)
 }
 
 pub(crate) fn validate_theme_rel(rel: &str) -> bool {
@@ -74,31 +77,63 @@ fn content_type_for(rel: &str) -> String {
 }
 
 fn escape_html_text(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
+    let mut escaped = String::with_capacity(value.len());
+    for ch in value.chars() {
+        match ch {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            _ => escaped.push(ch),
+        }
+    }
+    escaped
 }
 
-pub(crate) fn load_asset(entry: &ThemeEntry, rel: &str) -> Option<Asset> {
+fn render_index(template: &[u8], theme_id: &str, title_zh: &str) -> Option<Vec<u8>> {
+    const ID_TOKEN: &str = "__CURSORDROP_THEME__";
+    const TITLE_TOKEN: &str = "__CURSORDROP_THEME_TITLE__";
+    let template = std::str::from_utf8(template).ok()?;
+    let escaped_title = escape_html_text(title_zh);
+    let mut out = String::with_capacity(template.len() + theme_id.len() + escaped_title.len());
+    let mut rest = template;
+    loop {
+        let id_pos = rest.find(ID_TOKEN);
+        let title_pos = rest.find(TITLE_TOKEN);
+        let (pos, token, replacement) = match (id_pos, title_pos) {
+            (None, None) => {
+                out.push_str(rest);
+                break;
+            }
+            (Some(id), Some(title)) if id <= title => (id, ID_TOKEN, theme_id),
+            (Some(id), None) => (id, ID_TOKEN, theme_id),
+            (Some(_), Some(title)) => (title, TITLE_TOKEN, escaped_title.as_str()),
+            (None, Some(title)) => (title, TITLE_TOKEN, escaped_title.as_str()),
+        };
+        out.push_str(&rest[..pos]);
+        out.push_str(replacement);
+        rest = &rest[pos + token.len()..];
+    }
+    Some(out.into_bytes())
+}
+
+pub(crate) fn load_asset_for(
+    theme_id: &str,
+    title_zh: &str,
+    source: &ThemeSource,
+    rel: &str,
+) -> Option<Asset> {
     if !validate_theme_rel(rel) {
         return None;
     }
 
-    let bytes: Cow<'static, [u8]> = match &entry.source {
+    let bytes: Cow<'static, [u8]> = match source {
         ThemeSource::Builtin => {
             if rel == "index.html" {
                 let template = embedded_bytes("index.html")?;
-                let html = String::from_utf8_lossy(&template)
-                    .replace("__CURSORDROP_THEME__", &entry.view.id)
-                    .replace(
-                        "__CURSORDROP_THEME_TITLE__",
-                        &escape_html_text(&entry.view.name_zh),
-                    );
-                Cow::Owned(html.into_bytes())
+                Cow::Owned(render_index(&template, theme_id, title_zh)?)
             } else if rel == "manifest.json" {
-                embedded_bytes(&format!("{}/manifest.json", entry.view.id))?
+                embedded_bytes(&format!("{theme_id}/manifest.json"))?
             } else {
                 embedded_bytes(rel)?
             }

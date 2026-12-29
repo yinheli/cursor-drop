@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use axum::extract::State;
@@ -155,11 +156,13 @@ async fn drive_scroll_engine(
             return true;
         };
         let actions = inner.actions.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            actions.scroll_motion(frame.delta, Some(frame.phase))
-        })
-        .await;
+        let result = inner
+            .action_runner
+            .run(move || {
+                let _permit = permit;
+                actions.scroll_motion(frame.delta, Some(frame.phase))
+            })
+            .await;
         match result {
             Ok(Ok(posted)) => {
                 if posted {
@@ -194,11 +197,13 @@ async fn post_pointer_with_permit(
     socket: &mut WebSocket,
 ) -> bool {
     let actions = inner.actions.clone();
-    let result = tokio::task::spawn_blocking(move || {
-        let _permit = permit;
-        actions.move_mouse(delta.x, delta.y)
-    })
-    .await;
+    let result = inner
+        .action_runner
+        .run(move || {
+            let _permit = permit;
+            actions.move_mouse(delta.x, delta.y)
+        })
+        .await;
     match result {
         Ok(Ok(())) => {
             if last_error.take().is_some() {
@@ -280,11 +285,13 @@ async fn post_cleanup(
 ) {
     if let Ok(permit) = inner.send_gate.clone().acquire_owned().await {
         let actions = inner.actions.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            let _permit = permit;
-            run(actions.as_ref())
-        })
-        .await;
+        let result = inner
+            .action_runner
+            .run(move || {
+                let _permit = permit;
+                run(actions.as_ref())
+            })
+            .await;
         match result {
             Ok(Ok(())) => {}
             Ok(Err(failure)) => {
@@ -408,6 +415,7 @@ async fn input_session(
     }
 
     let mut last_error: Option<(&'static str, Instant)> = None;
+    let mut auth_epoch = None;
     let mut last_window_touch = Instant::now();
     let mut last_activity = Instant::now();
     let mut gesture = GestureState::default();
@@ -425,7 +433,7 @@ async fn input_session(
     recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
-            _ = scroll_tick.tick() => {
+            _ = scroll_tick.tick(), if scroll_engine.is_active() || pointer_engine.is_active() => {
                 if scroll_engine.is_active()
                     && !drive_scroll_engine(
                         &inner,
@@ -477,10 +485,19 @@ async fn input_session(
                 };
                 last_activity = Instant::now();
 
-                if !super::devices::token_valid(&inner, &token) {
-                    reject_input_socket(&mut socket, "unauthorized", "Invalid device token", None)
+                let epoch = inner.auth_epoch.load(Ordering::Acquire);
+                if auth_epoch != Some(epoch) {
+                    auth_epoch = Some(epoch);
+                    if !super::devices::token_valid(&inner, &token) {
+                        reject_input_socket(
+                            &mut socket,
+                            "unauthorized",
+                            "Invalid device token",
+                            None,
+                        )
                         .await;
-                    break;
+                        break;
+                    }
                 }
                 if last_window_touch.elapsed() >= Duration::from_secs(60) {
                     if super::devices::authenticate_device(&inner, &token).is_none() {
@@ -656,7 +673,9 @@ async fn input_session(
                 };
                 let was_down = gesture.left_button_down();
                 let actions = inner.actions.clone();
-                let result = tokio::task::spawn_blocking(move || {
+                let result = inner
+                    .action_runner
+                    .run(move || {
                     let _permit = permit;
                     match action {
                         input::ClientInput::Move { .. }
@@ -724,8 +743,8 @@ async fn input_session(
                             (actions.send_key(&keys::gesture_chord(direction)), was_down)
                         }
                     }
-                })
-                .await;
+                    })
+                    .await;
 
                 match result {
                     Ok((Ok(()), next_down)) => {
@@ -767,6 +786,8 @@ async fn input_session(
                 }
             }
             _ = recheck.tick() => {
+                let epoch = inner.auth_epoch.load(Ordering::Acquire);
+                auth_epoch = Some(epoch);
                 if !super::devices::token_valid(&inner, &token) {
                     reject_input_socket(&mut socket, "unauthorized", "Invalid device token", None)
                         .await;
