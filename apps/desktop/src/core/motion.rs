@@ -87,7 +87,7 @@ impl MotionTrack {
         if playhead_ms >= last_t {
             return last_pos;
         }
-        for pair in self.samples.iter().zip(self.samples.iter().skip(1)).rev() {
+        for pair in self.samples.iter().zip(self.samples.iter().skip(1)) {
             let (&(left_t, left), &(right_t, right)) = pair;
             if playhead_ms <= right_t {
                 let span = right_t - left_t;
@@ -545,6 +545,87 @@ mod tests {
         assert_eq!(phases.last(), Some(&input::ScrollPhase::MomentumEnd));
         assert!(total < -1.0);
         assert!(!engine.is_active());
+    }
+
+    #[test]
+    fn interpolation_brackets_playhead_instead_of_extrapolating_last_segment() {
+        let base = Instant::now();
+        let mut track = MotionTrack::new(base);
+        // Paired pointer samples a fraction of a millisecond apart, then a short gap.
+        track.push(base, Some(0.0), Vec2::new(0.0, 0.0));
+        track.push(base, Some(8.0), Vec2::new(0.0, -8.0));
+        track.push(base, Some(8.6), Vec2::new(0.0, -9.0));
+        track.push(base, Some(16.0), Vec2::new(0.0, -16.0));
+        // Playhead sits between the first two samples, well before the last pair.
+        let value = track.value_at(4.0);
+        assert!(
+            (value.y - -4.0).abs() < 1e-9,
+            "playhead must interpolate between bracketing samples, got {value:?}"
+        );
+    }
+
+    #[test]
+    fn paired_pointer_samples_do_not_extrapolate_backward() {
+        let base = Instant::now();
+        let mut engine = ScrollEngine::default();
+        engine.begin_drag(base);
+        // Two pointer events per 120 Hz frame, 0.6 ms apart, all moving the same way.
+        let mut samples = Vec::new();
+        let mut actual = 0.0;
+        for index in 0..90_u32 {
+            for pair in 0..2 {
+                let t_ms = f64::from(index) * (1000.0 / 120.0) + f64::from(pair) * 0.6;
+                let step = -0.55;
+                actual += step;
+                samples.push((base + Duration::from_secs_f64(t_ms / 1000.0), t_ms, step));
+            }
+        }
+        let mut next_sample = 0;
+        let mut delivered = 0.0;
+        let mut now = base;
+        let end = samples.last().map(|(at, _, _)| *at).unwrap_or(base) + Duration::from_millis(40);
+        while now <= end {
+            while next_sample < samples.len() && samples[next_sample].0 <= now {
+                let (at, t, step) = samples[next_sample];
+                engine.push_drag_delta(drag(step), Some(t), at);
+                next_sample += 1;
+            }
+            if let Some(frame) = engine.next_frame(now) {
+                let expected = if delivered == 0.0 {
+                    input::ScrollPhase::DragBegin
+                } else {
+                    input::ScrollPhase::DragChange
+                };
+                assert_eq!(frame.phase, expected);
+                assert!(
+                    frame.delta.y <= 0.0,
+                    "monotonic paired input must not be extrapolated backward: {:?}",
+                    frame.delta
+                );
+                assert!(
+                    frame.delta.y >= -2.0,
+                    "paired samples must not amplify into jumps: {:?}",
+                    frame.delta
+                );
+                delivered += frame.delta.y;
+                engine.mark_phase_posted(frame.phase);
+            }
+            now += Duration::from_micros(4167);
+        }
+        engine.end_drag(drag(0.0), None, None, now);
+        for _ in 0..10 {
+            if let Some(frame) = engine.next_frame(now) {
+                delivered += frame.delta.y;
+                if frame.phase == input::ScrollPhase::DragEnd {
+                    break;
+                }
+            }
+            now += Duration::from_micros(4167);
+        }
+        assert!(
+            (delivered - actual).abs() < 0.05,
+            "delivered={delivered} actual={actual}"
+        );
     }
 
     fn uptime_ms(base: Instant, at: Instant) -> f64 {
