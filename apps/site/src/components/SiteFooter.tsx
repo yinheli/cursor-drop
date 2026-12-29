@@ -34,7 +34,7 @@ export function SiteFooter({ page }: { page: SitePage }) {
         <div className="foot-bottom">
           <p className="foot-tagline">
             {copy.footer.tagline} <span className="foot-heart" aria-hidden="true">❤️</span>{' '}
-            <span className="foot-made">Made by 码农 Henry</span>
+            <span className="foot-made">Made by <a href={SITE.author} target="_blank" rel="noreferrer">码农 Henry</a></span>
           </p>
         </div>
       </div>

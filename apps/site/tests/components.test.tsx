@@ -6,6 +6,7 @@ import { loadSiteContent } from '../scripts/lib/site-content';
 import { Tilt } from '../src/components/Tilt';
 import { PhoneFrame } from '../src/components/PhoneFrame';
 import { HeroFilm } from '../src/components/HeroFilm';
+import { SITE } from '../src/data/site';
 import { I18nProvider } from '../src/i18n/I18nProvider';
 import { messages } from '../src/i18n/messages';
 
@@ -174,6 +175,18 @@ describe('HomePage', () => {
     expect(document.querySelector('.hero-credit-foot')).toBeNull();
     expect(document.body.textContent).not.toContain('演示数据');
     expect(document.body.textContent).not.toContain('Lauren Tan');
+  });
+
+  it('links the footer author name to GitHub in both languages', () => {
+    for (const lang of ['zh', 'en'] as const) {
+      wrap(<HomePage />, lang);
+      const link = document.querySelector('.foot-made a') as HTMLAnchorElement;
+      expect(link?.textContent).toBe('码农 Henry');
+      expect(link?.getAttribute('href')).toBe(SITE.author);
+      expect(link?.getAttribute('target')).toBe('_blank');
+      expect(link?.getAttribute('rel')).toBe('noreferrer');
+      cleanup();
+    }
   });
 
   it('documents the mobile rules: download band/buttons hidden and no download CTA on small screens', () => {

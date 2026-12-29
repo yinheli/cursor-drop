@@ -1,5 +1,6 @@
 export const SITE = {
   url: 'https://yinheli.com/cursor-drop/',
+  author: 'https://github.com/yinheli',
   repo: 'https://github.com/yinheli/cursor-drop',
   rawBase: 'https://raw.githubusercontent.com/yinheli/cursor-drop/main',
   downloads: {
