@@ -1,5 +1,6 @@
 import {
   AmbientLight,
+  Box3,
   CanvasTexture,
   CircleGeometry,
   Color,
@@ -71,7 +72,8 @@ function buildEnvironment(renderer: WebGLRenderer): Texture | null {
     addLightformer(envScene, envScene, plane, '#c8ded4', 1.4, [0, -7, 3], [10, 3, 1], [Math.PI / 2, 0, 0]),
     addLightformer(envScene, envScene, circle, '#ffffff', 4, [2, 7, -2], [2.5, 2.5, 2.5]),
   ];
-  const target = pmrem.fromScene(envScene, 0, 0.1, 100);
+  // Soften the hard-edged lightformers so polished metal edges get smooth highlights.
+  const target = pmrem.fromScene(envScene, 0.06, 0.1, 100);
   // dispose the tiny virtual scene resources immediately; keep the PMREM texture
   for (const it of items) it.mat.dispose();
   envScene.clear();
@@ -345,6 +347,15 @@ export function createPhone3D(opts: {
 
   const onModelLoaded = (model: Group) => {
     if (disposed) return;
+    // Match the real iPhone's slim body depth without shrinking the frame around the
+    // screen quad; keep the front plane where the DOM screen overlay expects it.
+    const bounds = new Box3().setFromObject(model);
+    const oldFrontZ = bounds.max.z;
+    model.scale.z *= 0.65;
+    model.updateMatrixWorld(true);
+    const slimmed = new Box3().setFromObject(model);
+    model.position.z += oldFrontZ - slimmed.max.z;
+    model.updateMatrixWorld(true);
     model.traverse((obj) => {
       const mesh = obj as Mesh;
       if (!mesh.isMesh) return;
