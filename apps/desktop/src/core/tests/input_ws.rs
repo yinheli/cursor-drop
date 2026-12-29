@@ -87,12 +87,12 @@ fn input_websocket_reports_failures_clears_them_and_handles_panics() {
     let mut client = ws_authenticated(env.port, &token);
 
     env.actions
-        .set_input_failure(Some(ActionFailure::new(ActionError::TargetNotFocused)));
+        .set_input_failure(Some(ActionFailure::new(ActionError::AccessibilityMissing)));
     client.send_text(r#"{"type":"move","dx":1,"dy":0}"#);
     let error = client.next_json().expect("expected failure frame");
     assert_eq!(error["type"], "error");
-    assert_eq!(error["code"], "target_not_focused");
-    assert!(error["error"].as_str().unwrap().contains("in front"));
+    assert_eq!(error["code"], "accessibility_missing");
+    assert!(error["error"].as_str().unwrap().contains("Accessibility"));
 
     client.send_text(r#"{"type":"move","dx":2,"dy":0}"#);
     let cleared = client
@@ -108,7 +108,7 @@ fn input_websocket_reports_failures_clears_them_and_handles_panics() {
     assert!(error["error"].as_str().unwrap().contains("mouse input"));
 
     env.actions
-        .set_input_failure(Some(ActionFailure::new(ActionError::TargetNotFocused)));
+        .set_input_failure(Some(ActionFailure::new(ActionError::SecureInput)));
     client.send_text(r#"{"type":"click","button":"right"}"#);
     let mut click_error = None;
     for _ in 0..4 {
@@ -118,9 +118,9 @@ fn input_websocket_reports_failures_clears_them_and_handles_panics() {
             break;
         }
     }
-    let error = click_error.expect("expected target_not_focused error");
-    assert_eq!(error["code"], "target_not_focused");
-    assert!(error["error"].as_str().unwrap().contains("in front"));
+    let error = click_error.expect("expected secure_input error");
+    assert_eq!(error["code"], "secure_input");
+    assert!(error["error"].as_str().unwrap().contains("Secure input"));
 
     env.actions.set_panic_on_input(true);
     client.send_text(r#"{"type":"move","dx":0,"dy":5}"#);
@@ -338,7 +338,7 @@ fn input_websocket_zoom_end_bypasses_preflight_and_cleanup_ends_rejected_or_pani
         std::thread::sleep(Duration::from_millis(10));
     }
     env.actions
-        .set_input_failure(Some(ActionFailure::new(ActionError::TargetNotFocused)));
+        .set_input_failure(Some(ActionFailure::new(ActionError::SecureInput)));
     client.send_text(r#"{"type":"zoom","delta":0,"phase":"end"}"#);
     client.send_text(r#"{"type":"bogus"}"#);
     let rejected = client.next_json().expect("expected invalid_request frame");

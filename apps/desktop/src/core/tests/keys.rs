@@ -121,15 +121,6 @@ fn key_endpoint_validates_and_sends_chords_without_history() {
     assert_eq!(env.actions.key_chords.lock().unwrap().len(), 3);
 
     env.actions
-        .set_key_failure(Some(ActionFailure::new(ActionError::TargetNotFocused)));
-    let failed = post_key(env.port, &token, json!({"key": "enter"}));
-    assert_eq!(failed.status, 200);
-    let body = failed.json();
-    assert_eq!(body["ok"], false);
-    assert_eq!(body["code"], "target_not_focused");
-    assert!(body["error"].as_str().unwrap().contains("in front"));
-
-    env.actions
         .set_key_failure(Some(ActionFailure::new(ActionError::KeyFailed)));
     let failed = post_key(env.port, &token, json!({"key": "esc"}));
     assert_eq!(failed.status, 200);

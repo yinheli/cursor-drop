@@ -100,37 +100,6 @@ pub(crate) fn platform_paste_status() -> PasteStatus {
     PasteStatus::default()
 }
 
-#[cfg(target_os = "macos")]
-pub(crate) fn frontmost_is_self_or_absent() -> bool {
-    use objc2_app_kit::NSWorkspace;
-    NSWorkspace::sharedWorkspace()
-        .frontmostApplication()
-        .is_none_or(|app| app.processIdentifier() == std::process::id() as i32)
-}
-
-#[cfg(target_os = "windows")]
-pub(crate) fn frontmost_is_self_or_absent() -> bool {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId,
-    };
-    // SAFETY: plain Win32 queries on the current desktop session; a null foreground window and
-    // a zero process id are treated as "no paste target" rather than permission to inject keys.
-    unsafe {
-        let hwnd = GetForegroundWindow();
-        if hwnd.is_null() {
-            return true;
-        }
-        let mut pid = 0u32;
-        GetWindowThreadProcessId(hwnd, &mut pid);
-        pid == 0 || pid == std::process::id()
-    }
-}
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub(crate) fn frontmost_is_self_or_absent() -> bool {
-    false
-}
-
 pub(crate) trait Autostart: Send + Sync {
     fn is_enabled(&self) -> Result<bool, String>;
     fn enable(&self) -> Result<(), String>;
@@ -314,6 +283,5 @@ mod tests {
         let status = platform_paste_status();
         let _ = status.accessibility_granted;
         let _ = status.secure_input;
-        let _ = frontmost_is_self_or_absent();
     }
 }

@@ -294,23 +294,11 @@ fn agent_action_endpoint_validates_and_dispatches_actions() {
     env.actions
         .set_preflight_failure(Some(ActionFailure::new(ActionError::SecureInput)));
     let before = env.agent_provider.focus_calls().len();
-    let before_zoom = env.agent_provider.zoom_calls().len();
     let blocked = post_action(env.port, &token, action_payload("focus", "herdr", "t27"));
     assert_eq!(blocked.status, 200);
     assert_eq!(blocked.json()["ok"], false);
     assert_eq!(blocked.json()["code"], "secure_input");
     assert_eq!(env.agent_provider.focus_calls().len(), before);
-    env.actions
-        .set_preflight_failure(Some(ActionFailure::new(ActionError::TargetNotFocused)));
-    let blocked_zoom = post_action(
-        env.port,
-        &token,
-        action_payload("toggle_zoom", "herdr", "t27"),
-    );
-    assert_eq!(blocked_zoom.status, 200);
-    assert_eq!(blocked_zoom.json()["ok"], false);
-    assert_eq!(blocked_zoom.json()["code"], "target_not_focused");
-    assert_eq!(env.agent_provider.zoom_calls().len(), before_zoom);
 }
 
 #[test]

@@ -8,7 +8,6 @@ pub(crate) enum ActionError {
     EnterFailed,
     KeyFailed,
     MouseFailed,
-    TargetNotFocused,
 }
 
 impl ActionError {
@@ -22,7 +21,6 @@ impl ActionError {
             Self::EnterFailed => "enter_failed",
             Self::KeyFailed => "key_failed",
             Self::MouseFailed => "mouse_failed",
-            Self::TargetNotFocused => "target_not_focused",
         }
     }
 
@@ -36,7 +34,6 @@ impl ActionError {
             Self::EnterFailed => "Text was pasted, but the follow-up key failed",
             Self::KeyFailed => "Failed to simulate key press",
             Self::MouseFailed => "Failed to simulate mouse input",
-            Self::TargetNotFocused => "Cursor Drop is in front; focus the target text field first",
         }
     }
 
@@ -50,7 +47,6 @@ impl ActionError {
             "enter_failed" => Some(Self::EnterFailed),
             "key_failed" => Some(Self::KeyFailed),
             "mouse_failed" => Some(Self::MouseFailed),
-            "target_not_focused" => Some(Self::TargetNotFocused),
             _ => None,
         }
     }
@@ -96,7 +92,6 @@ mod tests {
             ActionError::EnterFailed,
             ActionError::KeyFailed,
             ActionError::MouseFailed,
-            ActionError::TargetNotFocused,
         ];
         for error in errors {
             let code = error.code();

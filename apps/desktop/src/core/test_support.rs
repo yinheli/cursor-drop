@@ -156,10 +156,6 @@ impl DesktopActions for FakeActions {
         }
     }
 
-    fn preflight_window(&self) -> Result<(), ActionFailure> {
-        self.preflight()
-    }
-
     fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.events.lock().unwrap().push("paste-start");

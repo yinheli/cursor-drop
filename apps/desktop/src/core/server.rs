@@ -1043,7 +1043,7 @@ async fn agent_action(
     let result = tokio::task::spawn_blocking(
         move || -> Result<Result<(), super::agents::AgentFocusError>, super::action::ActionFailure> {
             let _permit = permit;
-            actions.preflight_window()?;
+            actions.preflight()?;
             let outcome = if toggle_zoom {
                 agents.toggle_zoom(&provider, &agent_id)
             } else {

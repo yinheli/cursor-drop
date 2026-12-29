@@ -10,7 +10,6 @@ use super::system;
 
 pub(crate) trait SystemProbe: Send + Sync {
     fn paste_status(&self) -> PasteStatus;
-    fn frontmost_is_self_or_absent(&self) -> bool;
 }
 
 pub(crate) trait PasteTransport: Send + Sync {
@@ -41,7 +40,6 @@ pub(crate) trait PointerOutput: Send + Sync {
 
 pub(crate) trait DesktopActions: Send + Sync + 'static {
     fn preflight(&self) -> Result<(), ActionFailure>;
-    fn preflight_window(&self) -> Result<(), ActionFailure>;
     fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure>;
     fn send_key(&self, chord: &KeyChord) -> Result<(), ActionFailure>;
     fn move_mouse(&self, dx: f64, dy: f64) -> Result<(), ActionFailure>;
@@ -102,9 +100,6 @@ impl SystemActions {
         if status.secure_input {
             return Err(ActionFailure::new(ActionError::SecureInput));
         }
-        if self.probe.frontmost_is_self_or_absent() {
-            return Err(ActionFailure::new(ActionError::TargetNotFocused));
-        }
         Ok(())
     }
 
@@ -129,17 +124,6 @@ impl SystemActions {
 impl DesktopActions for SystemActions {
     fn preflight(&self) -> Result<(), ActionFailure> {
         Self::preflight(self)
-    }
-
-    fn preflight_window(&self) -> Result<(), ActionFailure> {
-        let status = self.probe.paste_status();
-        if !status.accessibility_granted {
-            return Err(ActionFailure::new(ActionError::AccessibilityMissing));
-        }
-        if status.secure_input {
-            return Err(ActionFailure::new(ActionError::SecureInput));
-        }
-        Ok(())
     }
 
     fn paste(&self, text: &str, suffix: PasteSuffix) -> Result<(), ActionFailure> {
@@ -217,10 +201,6 @@ impl SystemProbe for SystemProbeImpl {
     fn paste_status(&self) -> PasteStatus {
         system::platform_paste_status()
     }
-
-    fn frontmost_is_self_or_absent(&self) -> bool {
-        system::frontmost_is_self_or_absent()
-    }
 }
 
 struct SystemPasteTransport;
@@ -288,7 +268,6 @@ mod tests {
     #[derive(Default)]
     struct FakeProbe {
         status: Mutex<PasteStatus>,
-        frontmost: Mutex<bool>,
     }
 
     impl FakeProbe {
@@ -304,13 +283,6 @@ mod tests {
                         secure_input: true,
                     };
                 }
-                ActionError::TargetNotFocused => {
-                    *probe.status.lock().unwrap() = PasteStatus {
-                        accessibility_granted: true,
-                        secure_input: false,
-                    };
-                    *probe.frontmost.lock().unwrap() = true;
-                }
                 _ => unreachable!(),
             }
             probe
@@ -320,10 +292,6 @@ mod tests {
     impl SystemProbe for FakeProbe {
         fn paste_status(&self) -> PasteStatus {
             *self.status.lock().unwrap()
-        }
-
-        fn frontmost_is_self_or_absent(&self) -> bool {
-            *self.frontmost.lock().unwrap()
         }
     }
 
@@ -335,10 +303,6 @@ mod tests {
                 accessibility_granted: true,
                 secure_input: false,
             }
-        }
-
-        fn frontmost_is_self_or_absent(&self) -> bool {
-            false
         }
     }
 
@@ -463,10 +427,6 @@ mod tests {
                 ActionError::SecureInput,
                 FakeProbe::failing(ActionError::SecureInput),
             ),
-            (
-                ActionError::TargetNotFocused,
-                FakeProbe::failing(ActionError::TargetNotFocused),
-            ),
         ] {
             let recorder = Arc::new(Recorder::default());
             let actions = actions_with(Arc::new(probe), &recorder);
@@ -535,11 +495,7 @@ mod tests {
 
     #[test]
     fn cleanup_actions_bypass_preflight_and_are_explicit() {
-        for probe_error in [
-            ActionError::AccessibilityMissing,
-            ActionError::SecureInput,
-            ActionError::TargetNotFocused,
-        ] {
+        for probe_error in [ActionError::AccessibilityMissing, ActionError::SecureInput] {
             let recorder = Arc::new(Recorder::default());
             let actions = actions_with(Arc::new(FakeProbe::failing(probe_error)), &recorder);
 

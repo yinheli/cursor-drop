@@ -664,27 +664,3 @@ fn sqlite_history_is_unbounded_and_paginates_lazily() {
     }
     assert_eq!(total, 520);
 }
-
-#[test]
-fn frontmost_failure_code_is_reported() {
-    let temp = temp_dir();
-    let env = TestEnv::new(&temp.0, free_port());
-    let token = pair_and_approve(&env, "device-front", "Front Phone");
-    env.actions
-        .set_failure(Some(ActionFailure::new(ActionError::TargetNotFocused)));
-    let response = post_message(
-        env.port,
-        &token,
-        json!({"clientId": "c-front", "text": "panel is in front"}),
-    );
-    assert_eq!(response.status, 200);
-    let body = response.json();
-    assert_eq!(body["ok"], false);
-    assert_eq!(body["code"], "target_not_focused");
-    assert_eq!(body["message"]["status"], "failed");
-    assert!(
-        body["error"]
-            .as_str()
-            .is_some_and(|text| text.contains("Cursor Drop is in front"))
-    );
-}
