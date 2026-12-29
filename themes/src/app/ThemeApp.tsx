@@ -880,7 +880,9 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   function reloadQuickProfiles(): Promise<void> {
     if (client.getState().phase !== 'authorized') return Promise.resolve();
     if (quickReloadInFlightRef.current) return quickReloadInFlightRef.current;
-    setQuickLoading(true);
+    // Existing profiles stay usable while the editor's open-refresh runs; only an empty
+    // state needs the blocking loading row.
+    if (quickProfilesRef.current.length === 0) setQuickLoading(true);
     const loadSeq = ++quickReloadSeqRef.current;
     const gen = quickSessionGenRef.current;
     let promise: Promise<void>;

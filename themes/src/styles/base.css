@@ -123,6 +123,22 @@ dialog::backdrop {
   background: rgba(8, 12, 10, .46);
 }
 
+/* Full-screen backdrop blur and looping background motion are expensive on phone GPUs,
+   especially while a tall scrollable sheet is open. Keep solid scrims and freeze the page
+   behind open dialogs on touch-sized viewports. */
+@media (max-width: 860px), (pointer: coarse) {
+  .modal::backdrop,
+  .modal-panel {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html:has(dialog[open]) .stage,
+  html:has(dialog[open]) .stage * {
+    animation-play-state: paused !important;
+  }
+}
+
 .v-spacer {
   flex: none;
   width: 100%;

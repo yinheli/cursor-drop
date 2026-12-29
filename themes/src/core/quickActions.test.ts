@@ -194,6 +194,34 @@ describe('quick action profiles', () => {
     expect(parseQuickProfiles({ profiles: [] })).toEqual([]);
   });
 
+  it('accepts digit keys and rejects invalid digit names', () => {
+    const profiles = parseQuickProfiles({
+      profiles: [
+        sampleProfile({
+          actions: [{ id: 'digit', kind: 'key', key: '1', modifiers: ['primary'] }],
+        }),
+      ],
+    });
+    expect(profiles).not.toBeNull();
+    const action = profiles?.[0].actions[0];
+    expect(action && action.kind === 'key' ? action.key : '').toBe('1');
+    expect(comboGlyph(['primary'], '1', 'macos')).toBe('⌘1');
+    expect(comboGlyph(['primary'], '0', 'windows')).toBe('Ctrl+0');
+    for (const bad of ['00', '10', '１', '-']) {
+      expect(
+        parseQuickProfiles({
+          profiles: [
+            sampleProfile({
+              actions: [
+                { id: 'bad-digit', kind: 'key', key: bad, modifiers: [] } as unknown as QuickAction,
+              ],
+            }),
+          ],
+        }),
+      ).toBeNull();
+    }
+  });
+
   it('rejects malformed profile payloads instead of guessing', () => {
     expect(parseQuickProfiles(null)).toBeNull();
     expect(parseQuickProfiles({})).toBeNull();

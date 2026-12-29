@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 
 import {
+  DIGIT_KEYS,
   FUNCTION_KEYS,
   LETTER_KEYS,
   NAMED_KEYS,
@@ -207,6 +208,9 @@ export function QuickBarEditor() {
     } else {
       setConfirm(null);
       cleanupDrag();
+      // Reopen on the lightweight list screen instead of briefly remounting a stale
+      // edit form (and its key grid) before the next reset runs.
+      setScreen('list');
     }
   }, [quickEditorOpen]);
 
@@ -1054,6 +1058,18 @@ export function QuickBarEditor() {
                 onClick={() => pickKey(key)}
               >
                 {key.toUpperCase()}
+              </button>
+            ))}
+            {DIGIT_KEYS.map((key) => (
+              <button
+                key={key}
+                className="quick-key"
+                type="button"
+                data-key={key}
+                aria-pressed={selectedKey === key}
+                onClick={() => pickKey(key)}
+              >
+                {key}
               </button>
             ))}
           </div>

@@ -69,7 +69,10 @@ export const LETTER_KEYS = [
 ] as const;
 export type LetterKey = (typeof LETTER_KEYS)[number];
 
-export type KeyName = NamedKey | FunctionKey | LetterKey;
+export const DIGIT_KEYS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
+export type DigitKey = (typeof DIGIT_KEYS)[number];
+
+export type KeyName = NamedKey | FunctionKey | LetterKey | DigitKey;
 
 export const KEY_NAME_SET: Record<string, true> = {};
 NAMED_KEYS.forEach((key) => {
@@ -79,6 +82,9 @@ FUNCTION_KEYS.forEach((key) => {
   KEY_NAME_SET[key] = true;
 });
 LETTER_KEYS.forEach((key) => {
+  KEY_NAME_SET[key] = true;
+});
+DIGIT_KEYS.forEach((key) => {
   KEY_NAME_SET[key] = true;
 });
 
@@ -485,6 +491,16 @@ const MAC_KEY_GLYPH: Record<KeyName, string> = {
   x: 'X',
   y: 'Y',
   z: 'Z',
+  '0': '0',
+  '1': '1',
+  '2': '2',
+  '3': '3',
+  '4': '4',
+  '5': '5',
+  '6': '6',
+  '7': '7',
+  '8': '8',
+  '9': '9',
 };
 
 export function keyGlyph(key: KeyName, _platform?: HostPlatform): string {

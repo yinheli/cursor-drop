@@ -63,7 +63,8 @@ fn valid_profile_name(value: &str) -> bool {
 fn valid_key_name(value: &str) -> bool {
     NAMED_KEYS.contains(&value)
         || FUNCTION_KEYS.contains(&value)
-        || (value.len() == 1 && value.as_bytes()[0].is_ascii_lowercase())
+        || (value.len() == 1
+            && (value.as_bytes()[0].is_ascii_lowercase() || value.as_bytes()[0].is_ascii_digit()))
 }
 
 fn valid_text(value: &str, max_chars: usize) -> bool {
@@ -337,6 +338,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn key_names_allow_letters_digits_and_named_keys_only() {
+        assert!(valid_key_name("enter"));
+        assert!(valid_key_name("f12"));
+        assert!(valid_key_name("a"));
+        assert!(valid_key_name("z"));
+        for digit in '0'..='9' {
+            assert!(valid_key_name(&digit.to_string()), "digit {digit}");
+        }
+        assert!(!valid_key_name("00"));
+        assert!(!valid_key_name("10"));
+        assert!(!valid_key_name("A"));
+        assert!(!valid_key_name("１"));
+        assert!(!valid_key_name("-"));
+        assert!(!valid_key_name(""));
+    }
+
+    #[test]
     fn validate_state_accepts_valid_profiles_and_rejects_bad_shapes() {
         let valid = json!({
             "profiles": [
@@ -344,7 +362,10 @@ mod tests {
                     "id": "p-one",
                     "name": "默认",
                     "active": false,
-                    "actions": [{ "id": "a-1", "kind": "key", "key": "enter", "modifiers": [] }]
+                    "actions": [
+                        { "id": "a-1", "kind": "key", "key": "enter", "modifiers": [] },
+                        { "id": "a-3", "kind": "key", "key": "1", "modifiers": ["primary"] }
+                    ]
                 },
                 {
                     "id": "p-two",
@@ -403,6 +424,7 @@ mod tests {
                     actions: vec![
                         json!({"id": "a-1", "kind": "key", "key": "enter", "modifiers": []}),
                         json!({"id": "a-2", "kind": "key", "key": "nope", "modifiers": []}),
+                        json!({"id": "a-3", "kind": "key", "key": "10", "modifiers": []}),
                         json!({"id": "a-1", "kind": "key", "key": "tab", "modifiers": []}),
                     ],
                 },

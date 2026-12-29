@@ -25,6 +25,7 @@ pub(crate) enum KeyId {
     Right,
     Function(u8),
     Letter(u8),
+    Digit(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +56,9 @@ impl KeyId {
                     return Some(Self::Function(value));
                 }
                 let bytes = raw.as_bytes();
+                if bytes.len() == 1 && bytes[0].is_ascii_digit() {
+                    return Some(Self::Digit(bytes[0]));
+                }
                 if bytes.len() == 1 && bytes[0].is_ascii_lowercase() {
                     return Some(Self::Letter(bytes[0]));
                 }
@@ -150,7 +154,7 @@ impl KeyChord {
         };
         let Some(key) = KeyId::parse(raw_key) else {
             return Err(
-                "key must be enter, esc, tab, space, backspace, up, down, left, right, f1-f12 or a-z",
+                "key must be enter, esc, tab, space, backspace, up, down, left, right, f1-f12, a-z or 0-9",
             );
         };
 
@@ -287,7 +291,7 @@ fn modifier_keys(modifiers: Modifiers) -> Vec<enigo::Key> {
 
 #[cfg(target_os = "macos")]
 fn key_code(key: KeyId) -> Option<u32> {
-    // ANSI key codes avoid enigo's main-thread TIS lookup; letters are physical QWERTY positions.
+    // ANSI key codes avoid enigo's main-thread TIS lookup; letters and digits are physical positions.
     Some(match key {
         KeyId::Enter => 36,
         KeyId::Esc => 53,
@@ -337,6 +341,16 @@ fn key_code(key: KeyId) -> Option<u32> {
         KeyId::Letter(b'x') => 7,
         KeyId::Letter(b'y') => 16,
         KeyId::Letter(b'z') => 6,
+        KeyId::Digit(b'0') => 29,
+        KeyId::Digit(b'1') => 18,
+        KeyId::Digit(b'2') => 19,
+        KeyId::Digit(b'3') => 20,
+        KeyId::Digit(b'4') => 21,
+        KeyId::Digit(b'5') => 23,
+        KeyId::Digit(b'6') => 22,
+        KeyId::Digit(b'7') => 26,
+        KeyId::Digit(b'8') => 28,
+        KeyId::Digit(b'9') => 25,
         _ => return None,
     })
 }
@@ -357,6 +371,7 @@ fn key_code(key: KeyId) -> Option<u32> {
         KeyId::Letter(letter) if letter.is_ascii_lowercase() => {
             u32::from(letter.to_ascii_uppercase())
         }
+        KeyId::Digit(digit) if digit.is_ascii_digit() => u32::from(digit),
         _ => return None,
     })
 }
@@ -401,6 +416,12 @@ mod tests {
             KeyId::Backspace
         );
         assert_eq!(parse(json!({"key": "left"})).unwrap().key, KeyId::Left);
+        let digit =
+            parse(json!({"key": "1", "modifiers": ["primary"]})).expect("valid digit chord");
+        assert_eq!(digit.key, KeyId::Digit(b'1'));
+        assert!(digit.modifiers.primary);
+        assert_eq!(parse(json!({"key": "0"})).unwrap().key, KeyId::Digit(b'0'));
+        assert_eq!(parse(json!({"key": "9"})).unwrap().key, KeyId::Digit(b'9'));
     }
 
     #[test]
@@ -409,6 +430,11 @@ mod tests {
         assert!(parse(json!({"key": 1})).is_err());
         assert!(parse(json!({"key": "P"})).is_err());
         assert!(parse(json!({"key": "ab"})).is_err());
+        assert!(parse(json!({"key": "00"})).is_err());
+        assert!(parse(json!({"key": "10"})).is_err());
+        assert!(parse(json!({"key": "-1"})).is_err());
+        assert!(parse(json!({"key": "１"})).is_err());
+        assert!(parse(json!({"key": "a0"})).is_err());
         assert!(parse(json!({"key": "f0"})).is_err());
         assert!(parse(json!({"key": "f13"})).is_err());
         assert!(parse(json!({"key": "f01"})).is_err());
@@ -461,6 +487,25 @@ mod tests {
                 key_code(KeyId::Letter(letter as u8)),
                 Some(code),
                 "letter {letter}"
+            );
+        }
+        let digits = [
+            ('0', 29),
+            ('1', 18),
+            ('2', 19),
+            ('3', 20),
+            ('4', 21),
+            ('5', 23),
+            ('6', 22),
+            ('7', 26),
+            ('8', 28),
+            ('9', 25),
+        ];
+        for (digit, code) in digits {
+            assert_eq!(
+                key_code(KeyId::Digit(digit as u8)),
+                Some(code),
+                "digit {digit}"
             );
         }
         let functions = [122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111];
@@ -539,6 +584,9 @@ mod tests {
                 key_code(KeyId::Letter(letter)),
                 Some(u32::from(letter.to_ascii_uppercase()))
             );
+        }
+        for digit in b'0'..=b'9' {
+            assert_eq!(key_code(KeyId::Digit(digit)), Some(u32::from(digit)));
         }
     }
 
