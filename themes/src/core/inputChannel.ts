@@ -77,9 +77,9 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
   }
 
   function sendJson(payload: unknown): boolean {
-    if (!socketReady()) return false;
+    if (!socketReady() || !socket || socket.bufferedAmount > 64 * 1024) return false;
     try {
-      socket?.send(JSON.stringify(payload));
+      socket.send(JSON.stringify(payload));
       return true;
     } catch {
       return false;

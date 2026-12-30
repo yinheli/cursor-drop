@@ -4,7 +4,6 @@ import {
   MAX_MOVE_DELTA,
   MAX_SCROLL_PIXELS,
   MAX_SCROLL_STEPS,
-  MAX_ZOOM_DELTA,
   PAN_START_PX,
   PINCH_START_PX,
   SMOOTH_STOP_EPSILON,
@@ -14,7 +13,6 @@ import {
   WHEEL_FRICTION_FAST,
   WHEEL_FRICTION_SLOW,
   WHEEL_MAX_VELOCITY,
-  WHEEL_STEP_PX,
   ZOOM_DELTA_SCALE,
   acceleratedFlingVelocity,
   acceleratedScrollVelocity,
@@ -31,14 +29,9 @@ import {
   scrollFollowAlpha,
   scrollPixelsForPanDelta,
   scrollPixelsForWheelDelta,
-  scrollStepsForWheelOffset,
-  splitMoveDelta,
   splitMoveMotion,
   splitScrollMotion,
-  splitScrollPixels,
   splitScrollSteps,
-  splitScrollVector,
-  splitZoomDelta,
   smoothMotionPending,
   swipeDirectionForDelta,
   zoomDeltaForPinch,
@@ -70,39 +63,6 @@ describe('control input math', () => {
     for (const chunk of chunks) {
       expect(Math.abs(chunk.dx)).toBeLessThanOrEqual(MAX_MOVE_DELTA + 1e-6);
       expect(Math.abs(chunk.dy)).toBeLessThanOrEqual(MAX_MOVE_DELTA + 1e-6);
-    }
-  });
-
-  it('maps wheel offsets to signed scroll steps', () => {
-    expect(scrollStepsForWheelOffset(0)).toBe(0);
-    expect(scrollStepsForWheelOffset(WHEEL_STEP_PX)).toBe(-1);
-    expect(scrollStepsForWheelOffset(-WHEEL_STEP_PX * 3)).toBe(3);
-    expect(scrollStepsForWheelOffset(WHEEL_STEP_PX * 2 + 5)).toBe(-2);
-  });
-
-  it('splits large moves into server-sized chunks that sum exactly', () => {
-    for (const [dx, dy] of [
-      [0, 0],
-      [12, -7],
-      [600, 0],
-      [-1025, 900],
-      [512, 512],
-      [1500, -1200],
-    ] as Array<[number, number]>) {
-      const chunks = splitMoveDelta(dx, dy);
-      if (dx === 0 && dy === 0) {
-        expect(chunks).toEqual([]);
-        continue;
-      }
-      const sumX = chunks.reduce((total, chunk) => total + chunk.dx, 0);
-      const sumY = chunks.reduce((total, chunk) => total + chunk.dy, 0);
-      expect(sumX).toBe(Math.trunc(dx));
-      expect(sumY).toBe(Math.trunc(dy));
-      for (const chunk of chunks) {
-        expect(Math.abs(chunk.dx)).toBeLessThanOrEqual(MAX_MOVE_DELTA);
-        expect(Math.abs(chunk.dy)).toBeLessThanOrEqual(MAX_MOVE_DELTA);
-        expect(chunk.dx !== 0 || chunk.dy !== 0).toBe(true);
-      }
     }
   });
 
@@ -184,19 +144,6 @@ describe('control input math', () => {
     );
     expect(decayVelocity(500, 0)).toBe(500);
     expect(decayVelocity(500, -1)).toBe(500);
-  });
-
-  it('splits pixel scroll frames into server-sized chunks that sum exactly', () => {
-    for (const pixels of [0, 3, -3, 2048, -2048, 2049, -5000, 4097]) {
-      const chunks = splitScrollPixels(pixels);
-      expect(chunks.reduce((total, chunk) => total + chunk, 0)).toBe(pixels);
-      for (const chunk of chunks) {
-        expect(chunk).not.toBe(0);
-        expect(Math.abs(chunk)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS);
-      }
-    }
-    expect(splitScrollPixels(0)).toEqual([]);
-    expect(splitScrollPixels(4.9)).toEqual([4]);
   });
 
   it('maps two-finger pan deltas to opposite-direction scroll pixels', () => {
@@ -301,28 +248,6 @@ describe('control input math', () => {
     expect(clamped.x / clamped.y).toBeCloseTo(4 / 3, 5);
   });
 
-  it('splits two-dimensional pixel scroll frames into bounded chunks that sum exactly', () => {
-    for (const [dx, dy] of [
-      [0, 0],
-      [3, -4],
-      [2048, 0],
-      [0, -2048],
-      [2049, -4097],
-      [-5000, 2000],
-    ] as Array<[number, number]>) {
-      const chunks = splitScrollVector(dx, dy);
-      expect(chunks.reduce((total, chunk) => total + chunk.x, 0)).toBe(Math.trunc(dx));
-      expect(chunks.reduce((total, chunk) => total + chunk.y, 0)).toBe(Math.trunc(dy));
-      for (const chunk of chunks) {
-        expect(Math.abs(chunk.x)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS);
-        expect(Math.abs(chunk.y)).toBeLessThanOrEqual(MAX_SCROLL_PIXELS);
-        expect(chunk.x !== 0 || chunk.y !== 0).toBe(true);
-      }
-    }
-    expect(splitScrollVector(0, 0)).toEqual([]);
-    expect(splitScrollVector(Number.NaN, 4.9)).toEqual([{ x: 0, y: 4 }]);
-  });
-
   it('converts pinch distances to logarithmic zoom deltas and splits them', () => {
     expect(zoomDeltaForPinch(100, 100)).toBe(0);
     expect(zoomDeltaForPinch(100, 200)).toBe(Math.round(Math.log(2) * ZOOM_DELTA_SCALE));
@@ -331,17 +256,6 @@ describe('control input math', () => {
     expect(zoomDeltaForPinch(100, -1)).toBe(0);
     expect(zoomDeltaForPinch(Number.NaN, 100)).toBe(0);
     expect(zoomDeltaForPinch(100, Number.POSITIVE_INFINITY)).toBe(0);
-
-    for (const delta of [0, 1, -1, 2000, -2000, 2001, -5000, 12345]) {
-      const chunks = splitZoomDelta(delta);
-      expect(chunks.reduce((total, chunk) => total + chunk, 0)).toBe(delta);
-      for (const chunk of chunks) {
-        expect(chunk).not.toBe(0);
-        expect(Math.abs(chunk)).toBeLessThanOrEqual(MAX_ZOOM_DELTA);
-      }
-    }
-    expect(splitZoomDelta(0)).toEqual([]);
-    expect(splitZoomDelta(Number.NaN)).toEqual([]);
 
     expect(zoomFramesForDelta(0, 'begin')).toEqual([]);
     expect(zoomFramesForDelta(Number.NaN, 'change')).toEqual([]);

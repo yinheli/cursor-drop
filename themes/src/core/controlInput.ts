@@ -1,4 +1,3 @@
-
 export const WHEEL_STEP_PX = 20;
 export const WHEEL_REBASE_PX = WHEEL_STEP_PX * 4;
 export const WHEEL_SCROLL_GAIN = 1.35;
@@ -29,9 +28,10 @@ export const MAX_ZOOM_DELTA = 2000;
 export const ZOOM_DELTA_SCALE = 10000;
 export const SMOOTH_STOP_EPSILON = 0.002;
 
-export function clamp(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
+export const clamp = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+const positive = (value: number): number => (Number.isFinite(value) && value > 0 ? value : 0);
 
 export function smoothMotionPending(
   currentX: number,
@@ -39,14 +39,7 @@ export function smoothMotionPending(
   targetX: number,
   targetY: number,
 ): boolean {
-  if (
-    !Number.isFinite(currentX) ||
-    !Number.isFinite(currentY) ||
-    !Number.isFinite(targetX) ||
-    !Number.isFinite(targetY)
-  ) {
-    return false;
-  }
+  if (![currentX, currentY, targetX, targetY].every(Number.isFinite)) return false;
   return (
     Math.abs(targetX - currentX) >= SMOOTH_STOP_EPSILON ||
     Math.abs(targetY - currentY) >= SMOOTH_STOP_EPSILON
@@ -62,29 +55,27 @@ function cutoffAlpha(dtSeconds: number, cutoffHz: number): number {
   return 1 - Math.exp(-dtSeconds * 2 * Math.PI * cutoffHz);
 }
 
-export function oneEuroAlpha(dtSeconds: number, cutoffHz: number): number {
-  return cutoffAlpha(dtSeconds, cutoffHz);
+export const oneEuroAlpha = cutoffAlpha;
+
+function followAlpha(
+  dtSeconds: number,
+  speed: number,
+  minHz: number,
+  speedHz: number,
+): number {
+  return cutoffAlpha(dtSeconds, minHz + speedHz * positive(speed));
 }
 
-function followAlpha(dtSeconds: number, speed: number, minHz: number, speedHz: number): number {
-  if (!Number.isFinite(speed) || speed <= 0) return cutoffAlpha(dtSeconds, minHz);
-  return cutoffAlpha(dtSeconds, minHz + speedHz * speed);
-}
+export const pointerGainForSpeed = (speed: number): number =>
+  exponentialGain(positive(speed), 2, 2.8, 660);
 
-export function pointerGainForSpeed(speed: number): number {
-  const normalized = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  return exponentialGain(normalized, 2, 2.8, 660);
-}
-
-export function selectionGainForSpeed(speed: number): number {
-  const normalized = Number.isFinite(speed) && speed > 0 ? speed : 0;
-  return exponentialGain(
-    normalized,
+export const selectionGainForSpeed = (speed: number): number =>
+  exponentialGain(
+    positive(speed),
     SELECTION_GAIN_SLOW,
     SELECTION_GAIN_SPREAD,
     SELECTION_GAIN_DISTANCE * 60,
   );
-}
 
 function splitPair<T>(
   dx: number,
@@ -116,17 +107,8 @@ function splitPair<T>(
   return out;
 }
 
-export function splitMoveMotion(
-  dx: number,
-  dy: number,
-): Array<{ dx: number; dy: number }> {
-  return splitPair(dx, dy, MAX_MOVE_DELTA, false, (x, y) => ({ dx: x, dy: y }));
-}
-
-export function scrollStepsForWheelOffset(offset: number): number {
-  const steps = -Math.round(offset / WHEEL_STEP_PX);
-  return steps === 0 ? 0 : steps;
-}
+export const splitMoveMotion = (dx: number, dy: number): Array<{ dx: number; dy: number }> =>
+  splitPair(dx, dy, MAX_MOVE_DELTA, false, (x, y) => ({ dx: x, dy: y }));
 
 export function scrollAcceleration(speed: number): number {
   if (!Number.isFinite(speed) || speed <= 0) return 1;
@@ -135,20 +117,11 @@ export function scrollAcceleration(speed: number): number {
   return 1 + (WHEEL_ACCEL_MAX - 1) * ratio;
 }
 
-export function scrollFollowAlpha(dtSeconds: number, speed: number): number {
-  return followAlpha(dtSeconds, speed, WHEEL_FOLLOW_MIN_HZ, WHEEL_FOLLOW_SPEED_HZ);
-}
+export const scrollFollowAlpha = (dtSeconds: number, speed: number): number =>
+  followAlpha(dtSeconds, speed, WHEEL_FOLLOW_MIN_HZ, WHEEL_FOLLOW_SPEED_HZ);
 
-export function acceleratedScrollVelocity(velocity: number): number {
-  if (!Number.isFinite(velocity)) return 0;
-  const speed = Math.abs(velocity);
-  if (speed === 0) return 0;
-  const factor = scrollAcceleration(speed);
-  if (speed * factor > WHEEL_MAX_VELOCITY) {
-    return Math.sign(velocity) * WHEEL_MAX_VELOCITY;
-  }
-  return velocity * factor;
-}
+export const acceleratedScrollVelocity = (velocity: number): number =>
+  acceleratedFlingVelocity(0, velocity).y;
 
 export function acceleratedFlingVelocity(x: number, y: number): { x: number; y: number } {
   if (!Number.isFinite(x) || !Number.isFinite(y)) return { x: 0, y: 0 };
@@ -171,11 +144,7 @@ export function scrollPixelsForPanDelta(
   speed = 0,
 ): { x: number; y: number } {
   const gain = PAN_SCROLL_GAIN * scrollAcceleration(speed);
-  const axis = (delta: number): number => {
-    if (!Number.isFinite(delta)) return 0;
-    const pixels = -delta * gain;
-    return pixels === 0 ? 0 : pixels;
-  };
+  const axis = (delta: number): number => (Number.isFinite(delta) ? -delta * gain || 0 : 0);
   return { x: axis(dx), y: axis(dy) };
 }
 
@@ -200,7 +169,7 @@ export interface TwoFingerGestureClassifier {
 export function createTwoFingerGestureClassifier(): TwoFingerGestureClassifier {
   let zoomPending = false;
   return {
-    update(pinchDelta: number, panDelta: number): TwoFingerGesture {
+    update(pinchDelta, panDelta) {
       const pinch = Number.isFinite(pinchDelta) ? Math.abs(pinchDelta) : 0;
       const pan = Number.isFinite(panDelta) ? Math.abs(panDelta) : 0;
       if (pan >= PAN_START_PX && pan > pinch) {
@@ -224,13 +193,12 @@ export function createTwoFingerGestureClassifier(): TwoFingerGestureClassifier {
   };
 }
 
-export function panPhaseForEpoch(
+export const panPhaseForEpoch = (
   phaseOpen: boolean,
   phaseEpoch: number,
   currentEpoch: number,
-): 'drag_begin' | 'drag_change' {
-  return phaseOpen && phaseEpoch === currentEpoch ? 'drag_change' : 'drag_begin';
-}
+): 'drag_begin' | 'drag_change' =>
+  phaseOpen && phaseEpoch === currentEpoch ? 'drag_change' : 'drag_begin';
 
 export function flingVelocity(
   samples: Array<{ t: number; x: number; y: number }>,
@@ -244,9 +212,7 @@ export function flingVelocity(
   let x = (newest.x - oldest.x) / (span / 1000);
   let y = (newest.y - oldest.y) / (span / 1000);
   const speed = Math.hypot(x, y);
-  if (!Number.isFinite(speed) || speed < WHEEL_FLING_MIN_VELOCITY) {
-    return { x: 0, y: 0 };
-  }
+  if (!Number.isFinite(speed) || speed < WHEEL_FLING_MIN_VELOCITY) return { x: 0, y: 0 };
   if (speed > WHEEL_MAX_VELOCITY) {
     const scale = WHEEL_MAX_VELOCITY / speed;
     x *= scale;
@@ -255,10 +221,10 @@ export function flingVelocity(
   return { x, y };
 }
 
-export function momentumFriction(speed: number): number {
+export const momentumFriction = (speed: number): number => {
   const clamped = Math.min(1, Math.abs(speed) / WHEEL_FRICTION_SPEED);
   return WHEEL_FRICTION_SLOW - (WHEEL_FRICTION_SLOW - WHEEL_FRICTION_FAST) * clamped;
-}
+};
 
 export function decayVelocity(velocity: number, dtSeconds: number): number {
   if (!Number.isFinite(velocity) || !Number.isFinite(dtSeconds) || dtSeconds <= 0) {
@@ -268,54 +234,25 @@ export function decayVelocity(velocity: number, dtSeconds: number): number {
   return velocity * Math.exp(-friction * Math.min(dtSeconds, 0.1));
 }
 
-export function splitMoveDelta(dx: number, dy: number): Array<{ dx: number; dy: number }> {
-  return splitPair(dx, dy, MAX_MOVE_DELTA, true, (x, y) => ({ dx: x, dy: y }));
-}
-
-export function splitScrollSteps(steps: number): number[] {
-  if (!Number.isFinite(steps)) return [];
-  const total = Math.trunc(steps);
+function splitMagnitude(value: number, max: number): number[] {
+  if (!Number.isFinite(value)) return [];
+  const total = Math.trunc(value);
   if (total === 0) return [];
   const sign = total < 0 ? -1 : 1;
   const magnitude = Math.abs(total);
-  const chunks = Math.max(1, Math.ceil(magnitude / MAX_SCROLL_STEPS));
+  const chunks = Math.max(1, Math.ceil(magnitude / max));
   const base = Math.floor(magnitude / chunks);
   const remainder = magnitude % chunks;
-  const out: number[] = [];
-  for (let i = 0; i < chunks; i++) {
-    const value = base + (i < remainder ? 1 : 0);
-    if (value > 0) out.push(sign * value);
-  }
-  return out;
+  return Array.from(
+    { length: chunks },
+    (_, index) => sign * (base + (index < remainder ? 1 : 0)),
+  );
 }
 
-export function splitScrollPixels(pixels: number): number[] {
-  if (!Number.isFinite(pixels)) return [];
-  const total = Math.trunc(pixels);
-  if (total === 0) return [];
-  const sign = total < 0 ? -1 : 1;
-  const magnitude = Math.abs(total);
-  const chunks = Math.max(1, Math.ceil(magnitude / MAX_SCROLL_PIXELS));
-  const base = Math.floor(magnitude / chunks);
-  const remainder = magnitude % chunks;
-  const out: number[] = [];
-  for (let i = 0; i < chunks; i++) {
-    const value = base + (i < remainder ? 1 : 0);
-    if (value > 0) out.push(sign * value);
-  }
-  return out;
-}
+export const splitScrollSteps = (steps: number): number[] => splitMagnitude(steps, MAX_SCROLL_STEPS);
 
-export function splitScrollVector(dx: number, dy: number): Array<{ x: number; y: number }> {
-  return splitPair(dx, dy, MAX_SCROLL_PIXELS, true, (x, y) => ({ x, y }));
-}
-
-export function splitScrollMotion(
-  dx: number,
-  dy: number,
-): Array<{ x: number; y: number }> {
-  return splitPair(dx, dy, MAX_SCROLL_PIXELS, false, (x, y) => ({ x, y }));
-}
+export const splitScrollMotion = (dx: number, dy: number): Array<{ x: number; y: number }> =>
+  splitPair(dx, dy, MAX_SCROLL_PIXELS, false, (x, y) => ({ x, y }));
 
 export type ZoomPhase = 'begin' | 'change' | 'end';
 
@@ -326,30 +263,12 @@ export function zoomDeltaForPinch(previousDistance: number, nextDistance: number
   return Number.isFinite(delta) ? delta : 0;
 }
 
-export function splitZoomDelta(delta: number): number[] {
-  if (!Number.isFinite(delta)) return [];
-  const total = Math.trunc(delta);
-  if (total === 0) return [];
-  const sign = total < 0 ? -1 : 1;
-  const magnitude = Math.abs(total);
-  const chunks = Math.max(1, Math.ceil(magnitude / MAX_ZOOM_DELTA));
-  const base = Math.floor(magnitude / chunks);
-  const remainder = magnitude % chunks;
-  const out: number[] = [];
-  for (let i = 0; i < chunks; i++) {
-    const value = base + (i < remainder ? 1 : 0);
-    if (value > 0) out.push(sign * value);
-  }
-  return out;
-}
-
 export function zoomFramesForDelta(
   delta: number,
   phase: ZoomPhase,
 ): Array<{ delta: number; phase: ZoomPhase }> {
   if (phase === 'end') return [{ delta: 0, phase: 'end' }];
-  const chunks = splitZoomDelta(delta);
-  return chunks.map((chunk, index) => ({
+  return splitMagnitude(delta, MAX_ZOOM_DELTA).map((chunk, index) => ({
     delta: chunk,
     phase: index === 0 ? phase : 'change',
   }));
