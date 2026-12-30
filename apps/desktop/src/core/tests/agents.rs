@@ -308,7 +308,7 @@ fn agent_action_waits_for_in_flight_paste() {
     env.agent_provider.set_available(true);
     env.agent_provider.set_agents(agent_view());
     let token = pair_and_approve(&env, "device-agents-serial", "Agents Phone");
-    env.actions.set_delay_ms(120);
+    env.actions.hold_paste();
 
     let port = env.port;
     let thread_token = token.clone();
@@ -340,6 +340,7 @@ fn agent_action_waits_for_in_flight_paste() {
         env.agent_provider.focus_calls().is_empty(),
         "focus must wait for the in-flight paste"
     );
+    env.actions.release_paste();
     let focus = action_thread.join().expect("action thread");
     assert_eq!(focus.status, 200);
     assert_eq!(focus.json()["ok"], true);

@@ -561,19 +561,18 @@ fn input_websocket_supports_two_axis_scroll_and_momentum() {
         (ScrollDelta { x: 0, y: 0 }, Some(ScrollPhase::DragEnd))
     );
     assert_eq!(recorded[2].1, Some(ScrollPhase::MomentumBegin));
+    let momentum = &recorded[2..recorded.len() - 1];
     assert!(
-        recorded[2].0.x > 0 && recorded[2].0.y < 0,
-        "positive vertical momentum scrolls up and negative horizontal momentum scrolls right"
-    );
-    assert!(
-        recorded[2..recorded.len() - 1]
+        momentum
             .iter()
-            .any(|(pixels, _)| pixels.x > 0)
+            .all(|(pixels, _)| pixels.x >= 0 && pixels.y <= 0),
+        "positive vertical momentum scrolls up and negative horizontal momentum scrolls right: {momentum:?}"
     );
+    let sum_x: i32 = momentum.iter().map(|(pixels, _)| pixels.x).sum();
+    let sum_y: i32 = momentum.iter().map(|(pixels, _)| pixels.y).sum();
     assert!(
-        recorded[2..recorded.len() - 1]
-            .iter()
-            .any(|(pixels, _)| pixels.y < 0)
+        sum_x > 0 && sum_y < 0,
+        "positive vertical momentum scrolls up and negative horizontal momentum scrolls right: {momentum:?}"
     );
     let last = recorded.last().unwrap();
     assert_eq!(

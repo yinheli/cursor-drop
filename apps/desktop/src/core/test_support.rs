@@ -88,6 +88,13 @@ pub(crate) struct FakeActions {
     pub(crate) drag_end_fails: std::sync::atomic::AtomicBool,
     pub(crate) events: Mutex<Vec<&'static str>>,
     pub(crate) preflight_failures: Mutex<VecDeque<ActionFailure>>,
+    paste_gate: PasteGate,
+}
+
+#[derive(Default)]
+struct PasteGate {
+    held: Mutex<bool>,
+    released: std::sync::Condvar,
 }
 
 impl FakeActions {
@@ -117,6 +124,16 @@ impl FakeActions {
 
     pub(crate) fn set_delay_ms(&self, delay_ms: u64) {
         self.delay_ms.store(delay_ms, Ordering::SeqCst);
+    }
+
+    pub(crate) fn hold_paste(&self) {
+        *self.paste_gate.held.lock().unwrap() = true;
+    }
+
+    pub(crate) fn release_paste(&self) {
+        let mut held = self.paste_gate.held.lock().unwrap();
+        *held = false;
+        self.paste_gate.released.notify_all();
     }
 
     pub(crate) fn set_panic_on_key(&self, panic: bool) {
@@ -165,6 +182,11 @@ impl DesktopActions for FakeActions {
         if delay > 0 {
             std::thread::sleep(Duration::from_millis(delay));
         }
+        let mut held = self.paste_gate.held.lock().unwrap();
+        while *held {
+            held = self.paste_gate.released.wait(held).unwrap();
+        }
+        drop(held);
         let failure = self.failures.lock().unwrap().pop_front();
         self.events.lock().unwrap().push("paste-end");
         match failure {
