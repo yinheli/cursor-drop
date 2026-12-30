@@ -149,13 +149,22 @@ fn input_websocket_reports_failures_clears_them_and_handles_panics() {
         }
     }
     assert!(recovered);
-    let mouse_moves = env.actions.mouse_moves.lock().unwrap().clone();
-    assert_eq!(
-        mouse_moves
+    // The pointer engine smooths moves over time: the ok ack can arrive while
+    // later interpolation steps are still queued on the scroll ticks, so the
+    // recorded sum may briefly trail the full delta. Wait for delivery to
+    // complete instead of assuming it finished before the ok frame.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let delivered = loop {
+        let mouse_moves = env.actions.mouse_moves.lock().unwrap().clone();
+        let sum = mouse_moves
             .iter()
-            .fold((0, 0), |(x, y), (dx, dy)| (x + dx, y + dy)),
-        (3, 11)
-    );
+            .fold((0, 0), |(x, y), (dx, dy)| (x + dx, y + dy));
+        if sum == (3, 11) || std::time::Instant::now() >= deadline {
+            break sum;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    assert_eq!(delivered, (3, 11));
     assert_eq!(env.actions.scrolls.lock().unwrap().as_slice(), &[3]);
 
     for _ in 0..3 {
