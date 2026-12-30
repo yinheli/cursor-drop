@@ -79,11 +79,21 @@ pub(crate) fn required_sans(interfaces: &[NetInterface]) -> Vec<String> {
     sans.into_iter().collect()
 }
 
+pub(crate) fn ring_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    // Keep ring for the local self-signed LAN TLS server. ring has no
+    // post-quantum key exchange, which this threat model does not need; revisit
+    // if rustls removes ring or the TLS endpoint becomes public-facing.
+    #[allow(deprecated)]
+    {
+        Arc::new(rustls::crypto::ring::default_provider())
+    }
+}
+
 fn build_config(
     cert_der: CertificateDer<'static>,
     key_der: PrivateKeyDer<'static>,
 ) -> Result<Arc<ServerConfig>, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = ring_provider();
     let mut config = ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|error| format!("TLS protocol configuration failed: {error}"))?

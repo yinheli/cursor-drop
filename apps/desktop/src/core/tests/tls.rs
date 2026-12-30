@@ -4,6 +4,7 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::sync::Arc;
 
+use crate::core::tls::ring_provider;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName};
 use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
@@ -13,7 +14,7 @@ fn verified_client_config(cert_pem: &[u8]) -> Arc<ClientConfig> {
     let cert = CertificateDer::from_pem_slice(cert_pem).expect("parse server certificate");
     let mut roots = RootCertStore::empty();
     roots.add(cert).expect("trust test certificate");
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = ring_provider();
     Arc::new(
         ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()

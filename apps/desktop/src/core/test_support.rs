@@ -20,6 +20,7 @@ use crate::core::input::{MouseButton, ScrollDelta, ScrollMotion, ScrollPhase, Zo
 use crate::core::keys::KeyChord;
 use crate::core::paste::PasteSuffix;
 use crate::core::system::Autostart;
+use crate::core::tls::ring_provider;
 use crate::core::windows::{
     RawWindow, WindowActionError, WindowReadError, WindowSource, WindowWake, WindowWatchHandle,
 };
@@ -806,7 +807,7 @@ impl ServerCertVerifier for AcceptAnyServerCert {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &ring_provider().signature_verification_algorithms,
         )
     }
 
@@ -820,12 +821,12 @@ impl ServerCertVerifier for AcceptAnyServerCert {
             message,
             cert,
             dss,
-            &rustls::crypto::ring::default_provider().signature_verification_algorithms,
+            &ring_provider().signature_verification_algorithms,
         )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        rustls::crypto::ring::default_provider()
+        ring_provider()
             .signature_verification_algorithms
             .supported_schemes()
     }
@@ -835,7 +836,7 @@ fn test_tls_config() -> Arc<ClientConfig> {
     static CONFIG: OnceLock<Arc<ClientConfig>> = OnceLock::new();
     CONFIG
         .get_or_init(|| {
-            let provider = Arc::new(rustls::crypto::ring::default_provider());
+            let provider = ring_provider();
             let config = ClientConfig::builder_with_provider(provider)
                 .with_safe_default_protocol_versions()
                 .expect("client TLS versions")
