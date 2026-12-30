@@ -414,7 +414,15 @@ export function WindowPanel({ active }: { active: boolean }) {
                             <span className="window-card-current">{t.windows.current}</span>
                           ) : null}
                           {isZoomed ? (
-                            <span className="window-card-zoomed">{t.windows.zoomed}</span>
+                            <span
+                              className="window-card-zoomed"
+                              title={t.windows.zoomed}
+                              aria-hidden="true"
+                            >
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5" />
+                              </svg>
+                            </span>
                           ) : null}
                           <span className="window-card-app">{window.app}</span>
                         </span>

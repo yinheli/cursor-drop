@@ -101,7 +101,7 @@ function render(node: React.ReactNode, windows: WindowSnapshot): string {
 }
 
 describe('WindowPanel', () => {
-  test('renders groups, pinned section, current and zoomed labels without an icon tile or filter', () => {
+  test('renders groups, pinned section, current and zoomed indicators without an icon tile or filter', () => {
     const html = render(<WindowPanel active />, sample);
     expect(html).toContain('窗口');
     expect(html).toContain('>4<');
@@ -109,6 +109,8 @@ describe('WindowPanel', () => {
     expect(html).toContain('已固定');
     expect(html).toContain('当前');
     expect(html).toContain('已放大');
+    expect(html).toContain('class="window-card-zoomed"' );
+    expect(html).not.toContain('>已放大<');
     expect(html).toContain('落字 · 夜航 — 窗口 Tab demo');
     expect(html).toContain('DELL U2720Q · 桌面 1');
     expect(html).toContain('内置显示器');
