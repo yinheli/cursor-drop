@@ -674,12 +674,6 @@ fn build_snapshot(
 
     let mut order: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    if let Some(current) = &current_id
-        && by_id.contains_key(current)
-        && seen.insert(current.clone())
-    {
-        order.push(current.clone());
-    }
     for id in previous_order {
         if by_id.contains_key(id) && seen.insert(id.clone()) {
             order.push(id.clone());
@@ -860,8 +854,16 @@ mod tests {
         }
     }
 
+    fn ids(snapshot: &WindowSnapshot) -> Vec<&str> {
+        snapshot
+            .windows
+            .iter()
+            .map(|window| window.id.as_str())
+            .collect()
+    }
+
     #[test]
-    fn snapshot_orders_current_and_trims_and_marks_pinned() {
+    fn snapshot_keeps_stable_order_and_marks_current_and_pinned() {
         let source = FakeSource::new(vec![
             raw("1", "com.example.a", "  A  ", "D1", Some("Desk 1"), false),
             raw("2", "com.example.b", "B", "D1", None, true),
@@ -871,23 +873,76 @@ mod tests {
         let snap = sub.snapshot();
         assert_eq!(snap.status, WindowStatus::Ok);
         assert_eq!(snap.windows.len(), 2);
-        assert_eq!(snap.windows[0].id, "2");
-        assert!(snap.windows[0].current);
-        assert_eq!(snap.windows[1].title, "A");
+        assert_eq!(ids(&snap), ["1", "2"]);
+        assert!(!snap.windows[0].current);
+        assert!(snap.windows[1].current);
+        assert_eq!(snap.windows[0].title, "A");
 
         service.set_pinned("1", true).unwrap();
         let snap = sub.snapshot();
-        assert!(snap.windows[1].pinned);
-        assert!(!snap.windows[0].pinned);
+        assert_eq!(ids(&snap), ["1", "2"]);
+        assert!(snap.windows[0].pinned);
+        assert!(!snap.windows[1].pinned);
 
         service.focus("1").unwrap();
         service.refresh();
         let snap = wait_for(&service, |snapshot| {
-            snapshot.windows.first().map(|window| window.id.as_str()) == Some("1")
+            snapshot
+                .windows
+                .first()
+                .is_some_and(|window| window.current)
         });
+        assert_eq!(ids(&snap), ["1", "2"]);
         assert_eq!(snap.windows[0].id, "1");
         assert_eq!(snap.windows[0].app_id, "com.example.a");
         assert!(snap.windows[0].pinned);
+        assert!(!snap.windows[1].current);
+    }
+
+    #[test]
+    fn focus_moves_current_flag_without_reordering() {
+        let source = FakeSource::new(vec![
+            raw("1", "com.example.a", "A", "D1", None, true),
+            raw("2", "com.example.b", "B", "D1", None, false),
+            raw("3", "com.example.c", "C", "D1", None, false),
+        ]);
+        let service = WindowService::new(source);
+        let sub = service.subscribe();
+        assert_eq!(ids(&sub.snapshot()), ["1", "2", "3"]);
+
+        service.focus("3").unwrap();
+        service.refresh();
+        let snap = wait_for(&service, |snapshot| {
+            snapshot
+                .windows
+                .iter()
+                .any(|window| window.id == "3" && window.current)
+        });
+        assert_eq!(ids(&snap), ["1", "2", "3"]);
+        assert!(!snap.windows[0].current);
+        assert!(!snap.windows[1].current);
+        assert!(snap.windows[2].current);
+    }
+
+    #[test]
+    fn new_windows_append_without_shifting_existing_cards() {
+        let source = FakeSource::new(vec![
+            raw("1", "com.example.a", "A", "D1", None, true),
+            raw("2", "com.example.b", "B", "D1", None, false),
+        ]);
+        let service = WindowService::new(source.clone());
+        let sub = service.subscribe();
+        assert_eq!(ids(&sub.snapshot()), ["1", "2"]);
+
+        source.set(vec![
+            raw("2", "com.example.b", "B", "D1", None, false),
+            raw("1", "com.example.a", "A", "D1", None, true),
+            raw("3", "com.example.c", "C", "D1", None, false),
+        ]);
+        service.refresh();
+        let snap = wait_for(&service, |snapshot| snapshot.windows.len() == 3);
+        assert_eq!(ids(&snap), ["1", "2", "3"]);
+        assert!(snap.windows[0].current);
     }
 
     #[test]
@@ -1038,7 +1093,7 @@ mod tests {
             raw("2", "com.example.b", "B", "D1", None, false),
         ]);
         let service = WindowService::new(source.clone());
-        let sub = service.subscribe();
+        let _sub = service.subscribe();
         service.toggle_zoom("2").unwrap();
         assert_eq!(source.focus_calls.lock().unwrap().as_slice(), ["2"]);
         assert_eq!(source.zoom_calls.lock().unwrap().as_slice(), ["2"]);
@@ -1053,8 +1108,14 @@ mod tests {
                 .zoomed
         );
         service.refresh();
-        std::thread::sleep(Duration::from_millis(80));
-        let snap = sub.snapshot();
-        assert_eq!(snap.windows.len(), 2);
+        let snap = wait_for(&service, |snapshot| {
+            snapshot
+                .windows
+                .iter()
+                .any(|window| window.id == "2" && window.current)
+        });
+        assert_eq!(ids(&snap), ["1", "2"]);
+        assert!(snap.windows[1].zoomed);
+        assert!(snap.windows[1].current);
     }
 }

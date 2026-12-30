@@ -27,26 +27,6 @@ function locationLabel(window: WindowItem): string {
   return window.space ? `${display} · ${window.space}` : display;
 }
 
-function orderWindows(windows: WindowItem[], order: string[]): WindowItem[] {
-  const byId = new Map(windows.map((window) => [window.id, window]));
-  const out: WindowItem[] = [];
-  const seen = new Set<string>();
-  for (const id of order) {
-    const window = byId.get(id);
-    if (window && !seen.has(id)) {
-      seen.add(id);
-      out.push(window);
-    }
-  }
-  for (const window of windows) {
-    if (!seen.has(window.id)) {
-      seen.add(window.id);
-      out.push(window);
-    }
-  }
-  return out;
-}
-
 export function buildGroups(windows: WindowItem[], pinnedLabel: string): WindowGroup[] {
   const pinned = windows.filter((window) => window.pinned);
   const groups: WindowGroup[] = [];
@@ -115,11 +95,11 @@ function PinIcon() {
 
 export function WindowPanel({ active }: { active: boolean }) {
   const { state, lang, t, client } = useApp();
-  const [order, setOrder] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [optimisticCurrent, setOptimisticCurrent] = useState<string | null>(null);
   const [optimisticZoom, setOptimisticZoom] = useState<Record<string, boolean>>({});
-  const wasActiveRef = useRef(false);
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrolledToCurrentRef = useRef(false);
   const lastTapRef = useRef<TapSample | null>(null);
   const lastPointerTypeRef = useRef<string>('mouse');
   const suppressClickRef = useRef(0);
@@ -153,31 +133,17 @@ export function WindowPanel({ active }: { active: boolean }) {
   }, [active, client]);
 
   useEffect(() => {
-    const ids = windows.map((window) => window.id);
-    if (active && !wasActiveRef.current) {
-      setOrder(ids);
-    } else if (active) {
-      setOrder((previous) => {
-        const present = new Set(ids);
-        const next = previous.filter((id) => present.has(id));
-        const known = new Set(next);
-        let changed = next.length !== previous.length;
-        for (const id of ids) {
-          if (!known.has(id)) {
-            known.add(id);
-            next.push(id);
-            changed = true;
-          }
-        }
-        if (!changed) return previous;
-        if (next.length === previous.length && next.every((id, index) => id === previous[index])) {
-          return previous;
-        }
-        return next;
-      });
+    if (!active) {
+      scrolledToCurrentRef.current = false;
+      return;
     }
-    wasActiveRef.current = active;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (scrolledToCurrentRef.current) return;
+    const current = listRef.current?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!current) return;
+    scrolledToCurrentRef.current = true;
+    if (typeof current.scrollIntoView === 'function') {
+      current.scrollIntoView({ block: 'nearest' });
+    }
   }, [active, snapshot]);
 
   useEffect(() => {
@@ -363,8 +329,7 @@ export function WindowPanel({ active }: { active: boolean }) {
     togglePin(window);
   }
 
-  const ordered = orderWindows(windows, order);
-  const groups = buildGroups(ordered, t.windows.pinned);
+  const groups = buildGroups(windows, t.windows.pinned);
   const statusNotice = statusMessage(snapshot.status, lang);
   const blocked = snapshot.status === 'accessibility_missing' || snapshot.status === 'unsupported';
   const locked = snapshot.status === 'locked';
@@ -386,7 +351,7 @@ export function WindowPanel({ active }: { active: boolean }) {
         </p>
       ) : null}
 
-      <div className="windows-scroll" role="group" aria-label={t.windows.title}>
+      <div ref={listRef} className="windows-scroll" role="group" aria-label={t.windows.title}>
         {statusNotice ? (
           <p className={locked ? 'windows-locked' : 'windows-empty'} role={locked ? 'status' : undefined}>
             {statusNotice}

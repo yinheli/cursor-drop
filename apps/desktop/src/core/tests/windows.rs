@@ -106,9 +106,10 @@ fn windows_stream_snapshots_and_updates() {
     assert_eq!(focus.json()["ok"], true);
     assert_eq!(env.window_source.focus_calls(), vec!["7"]);
     let focused = next_event_named(&mut stream, "windows");
-    assert_eq!(focused["windows"][0]["id"], "7");
-    assert_eq!(focused["windows"][0]["current"], true);
-    assert_eq!(focused["windows"][1]["current"], false);
+    assert_eq!(focused["windows"][0]["id"], "1042");
+    assert_eq!(focused["windows"][0]["current"], false);
+    assert_eq!(focused["windows"][1]["id"], "7");
+    assert_eq!(focused["windows"][1]["current"], true);
 
     env.window_source.zoom_calls.lock().unwrap().clear();
     env.window_source.focus_calls.lock().unwrap().clear();
@@ -137,9 +138,11 @@ fn windows_stream_snapshots_and_updates() {
     env.window_source.set_windows(windows_view());
     env.backend.refresh_windows_for_test();
     let back = next_event_named(&mut stream, "windows");
-    assert_eq!(back["windows"][0]["id"], "1042");
+    let back_windows = back["windows"].as_array().unwrap();
+    assert_eq!(back_windows[0]["id"], "7");
+    assert_eq!(back_windows[1]["id"], "1042");
     // A single transient absence does not drop the pin until repeated reads confirm the close.
-    assert_eq!(back["windows"][0]["pinned"], true);
+    assert_eq!(back_windows[1]["pinned"], true);
     drop(stream);
 }
 

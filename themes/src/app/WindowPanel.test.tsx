@@ -126,6 +126,59 @@ describe('WindowPanel', () => {
     expect(html).toContain('>Herdr</span>');
   });
 
+  test('keeps snapshot order without promoting the current window or reshuffling on pin', () => {
+    const windows: WindowSnapshot['windows'] = [
+      {
+        id: 'first',
+        appId: 'app.a',
+        app: 'App A',
+        title: 'First',
+        displayId: 'd1',
+        display: 'Display 1',
+        spaceId: null,
+        space: null,
+        current: false,
+        pinned: false,
+        zoomed: false,
+      },
+      {
+        id: 'current',
+        appId: 'app.b',
+        app: 'App B',
+        title: 'Current',
+        displayId: 'd1',
+        display: 'Display 1',
+        spaceId: null,
+        space: null,
+        current: true,
+        pinned: false,
+        zoomed: false,
+      },
+      {
+        id: 'pinned',
+        appId: 'app.c',
+        app: 'App C',
+        title: 'Pinned',
+        displayId: 'd2',
+        display: 'Display 2',
+        spaceId: null,
+        space: null,
+        current: false,
+        pinned: true,
+        zoomed: false,
+      },
+    ];
+    const html = render(<WindowPanel active />, snapshot(windows));
+    expect(html.indexOf('data-window-id="first"')).toBeGreaterThanOrEqual(0);
+    expect(html.indexOf('data-window-id="first"')).toBeLessThan(
+      html.indexOf('data-window-id="current"'),
+    );
+    expect(html).toContain('aria-current="true"');
+    expect(html.indexOf('data-window-id="pinned"')).toBeLessThan(
+      html.indexOf('data-window-id="first"'),
+    );
+  });
+
   test('shows honest unavailable states for permission or platform', () => {
     const missing = render(
       <WindowPanel active />,
