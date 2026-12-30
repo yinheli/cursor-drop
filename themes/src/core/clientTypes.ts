@@ -90,6 +90,7 @@ export interface InputChannel {
   close(): void;
   subscribe(listener: (state: InputChannelState) => void): () => void;
   getState(): InputChannelState;
+  sendPing(id: number): boolean;
   sendMove(dx: number, dy: number): void;
   sendScroll(steps: number): void;
   sendScrollPixels(pixels: number, phase?: ScrollPixelPhase, momentum?: number): boolean;

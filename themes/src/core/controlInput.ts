@@ -27,9 +27,30 @@ export const MAX_SCROLL_STEPS = 20;
 export const MAX_SCROLL_PIXELS = 2048;
 export const MAX_ZOOM_DELTA = 2000;
 export const ZOOM_DELTA_SCALE = 10000;
+export const SMOOTH_STOP_EPSILON = 0.002;
 
 export function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+export function smoothMotionPending(
+  currentX: number,
+  currentY: number,
+  targetX: number,
+  targetY: number,
+): boolean {
+  if (
+    !Number.isFinite(currentX) ||
+    !Number.isFinite(currentY) ||
+    !Number.isFinite(targetX) ||
+    !Number.isFinite(targetY)
+  ) {
+    return false;
+  }
+  return (
+    Math.abs(targetX - currentX) >= SMOOTH_STOP_EPSILON ||
+    Math.abs(targetY - currentY) >= SMOOTH_STOP_EPSILON
+  );
 }
 
 function exponentialGain(distance: number, base: number, spread: number, scale: number): number {

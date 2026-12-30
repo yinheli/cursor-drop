@@ -11,6 +11,16 @@ interface FakeGainParam {
 interface FakeGainNode {
   gain: FakeGainParam;
   connect(destination: unknown): unknown;
+  disconnect(): void;
+}
+
+interface FakeSource {
+  buffer: unknown;
+  playbackRate: { value: number };
+  onended: (() => void) | null;
+  connect(destination: unknown): unknown;
+  disconnect(): void;
+  start(): void;
 }
 
 class FakeAudioContext {
@@ -19,6 +29,15 @@ class FakeAudioContext {
   sampleRate = 44100;
   destination = {};
   gains: FakeGainNode[] = [];
+  sources: FakeSource[] = [];
+  disconnects = 0;
+  resumeCalls = 0;
+
+  resume(): Promise<void> {
+    this.resumeCalls += 1;
+    this.state = 'running';
+    return Promise.resolve();
+  }
 
   createGain(): FakeGainNode {
     const node: FakeGainNode = {
@@ -29,6 +48,9 @@ class FakeAudioContext {
         },
       },
       connect: (destination) => destination,
+      disconnect: () => {
+        this.disconnects += 1;
+      },
     };
     this.gains.push(node);
     return node;
@@ -53,25 +75,34 @@ class FakeAudioContext {
     };
   }
 
-  createBufferSource(): Record<string, unknown> {
-    return {
+  createBufferSource(): FakeSource {
+    const source: FakeSource = {
       buffer: null,
       playbackRate: { value: 1 },
+      onended: null,
       connect: (destination: unknown) => destination,
+      disconnect: () => {
+        this.disconnects += 1;
+      },
       start: () => {},
     };
+    this.sources.push(source);
+    return source;
   }
 }
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const originalPerformance = Object.getOwnPropertyDescriptor(globalThis, 'performance');
 let currentAudio: FakeAudioContext | null = null;
+let nextAudioState = 'running';
 
 beforeEach(() => {
   currentAudio = null;
+  nextAudioState = 'running';
   class TestAudioContext extends FakeAudioContext {
     constructor() {
       super();
+      this.state = nextAudioState;
       currentAudio = this;
     }
   }
@@ -121,5 +152,20 @@ describe('control feedback calibration', () => {
       expect(wheelGain).toBeCloseTo(controlGain * 0.7, 6);
       expect(wheelGain).toBeLessThan(controlGain);
     }
+  });
+
+  it('resumes a suspended context without dropping the next tick and disconnects ended nodes', () => {
+    nextAudioState = 'suspended';
+    const kit = SoundKit.create('night');
+    kit.tick(1, { on: true, level: 0.35 });
+    expect(currentAudio?.resumeCalls).toBe(1);
+    expect(currentAudio?.sources).toHaveLength(0);
+
+    kit.tick(1, { on: true, level: 0.35 });
+    expect(currentAudio?.sources).toHaveLength(1);
+    const source = currentAudio?.sources[0];
+    expect(currentAudio?.disconnects).toBe(0);
+    source?.onended?.();
+    expect(currentAudio?.disconnects).toBe(2);
   });
 });

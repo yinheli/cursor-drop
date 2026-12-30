@@ -7,6 +7,7 @@ import {
   MAX_ZOOM_DELTA,
   PAN_START_PX,
   PINCH_START_PX,
+  SMOOTH_STOP_EPSILON,
   SWIPE_START_PX,
   WHEEL_ACCEL_HALF,
   WHEEL_ACCEL_MAX,
@@ -38,6 +39,7 @@ import {
   splitScrollSteps,
   splitScrollVector,
   splitZoomDelta,
+  smoothMotionPending,
   swipeDirectionForDelta,
   zoomDeltaForPinch,
   zoomFramesForDelta,
@@ -354,6 +356,17 @@ describe('control input math', () => {
       { delta: -1000, phase: 'change' },
     ]);
     expect(zoomFramesForDelta(1500, 'begin')).toEqual([{ delta: 1500, phase: 'begin' }]);
+  });
+
+  it('stops smoothing once the filtered target converges', () => {
+    expect(SMOOTH_STOP_EPSILON).toBe(0.002);
+    expect(smoothMotionPending(0, 0, 0, 0)).toBe(false);
+    expect(smoothMotionPending(0, 0, SMOOTH_STOP_EPSILON / 2, 0)).toBe(false);
+    expect(smoothMotionPending(0, 0, -SMOOTH_STOP_EPSILON, 0)).toBe(true);
+    expect(smoothMotionPending(0, 0, 0, SMOOTH_STOP_EPSILON)).toBe(true);
+    expect(smoothMotionPending(1.5, -2.5, 1.501, -2.501)).toBe(false);
+    expect(smoothMotionPending(Number.NaN, 0, 1, 0)).toBe(false);
+    expect(smoothMotionPending(0, 0, Number.POSITIVE_INFINITY, 0)).toBe(false);
   });
 
   it('clamps values', () => {

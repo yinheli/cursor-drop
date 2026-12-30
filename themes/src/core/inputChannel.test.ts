@@ -212,6 +212,10 @@ describe('input channel connection', () => {
     expect(socket.lastJson()).toMatchObject({ type: 'move', dx: -0.375, dy: 0.625 });
     channel.sendMove(0, 0);
     expect(socket.lastJson()).toMatchObject({ type: 'move', dx: 0, dy: 0 });
+    expect(channel.sendPing(42)).toBe(true);
+    expect(socket.lastJson()).toEqual({ type: 'ping', id: 42 });
+    expect(channel.sendPing(-1)).toBe(false);
+    expect(channel.sendPing(1_000_001)).toBe(false);
     channel.sendScroll(-2);
     expect(socket.lastJson()).toEqual({ type: 'scroll', steps: -2 });
     channel.sendScrollPixels2D(6, -7, 'drag_end', 8, 9);

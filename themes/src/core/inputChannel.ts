@@ -376,6 +376,12 @@ export function openInputChannel(deps: InputChannelDeps): InputChannel {
       };
     },
     getState: () => channelState,
+    sendPing(id) {
+      const value = Math.trunc(id);
+      if (!Number.isFinite(value) || value < 0 || value > 1_000_000) return false;
+      if (!socketReady()) return false;
+      return sendJson({ type: 'ping', id: value });
+    },
     sendMove(dx, dy) {
       if (!Number.isFinite(dx) || !Number.isFinite(dy)) return;
       if (socketReady()) sendMoveNow(dx, dy);

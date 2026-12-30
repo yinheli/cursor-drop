@@ -49,6 +49,12 @@ export const SoundKit = (() => {
     );
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     osc.connect(gain).connect(out);
+    osc.onended = () => {
+      try {
+        osc.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
     osc.start(t);
     osc.stop(t + dur + 0.03);
   }
@@ -75,6 +81,13 @@ export const SoundKit = (() => {
     );
     gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(filter).connect(gain).connect(out);
+    src.onended = () => {
+      try {
+        src.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      } catch {}
+    };
     src.start(t);
     src.stop(t + dur + 0.02);
   }
@@ -190,6 +203,7 @@ export const SoundKit = (() => {
     let master: GainNode | null = null;
     let tickBuffer: AudioBuffer | null = null;
     let lastTickAt = 0;
+    let playToken = 0;
 
     function ensure(): AudioContext | null {
       if (ctx) return ctx;
@@ -218,10 +232,29 @@ export const SoundKit = (() => {
 
     function play(kind: SoundKind, settings: SoundSettings): void {
       if (!settings || !settings.on) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const c = ensure();
         if (!c) return;
-        if (c.state === 'suspended') void c.resume();
+        const token = ++playToken;
+        if (c.state === 'suspended') {
+          const requestedAt =
+            typeof performance !== 'undefined' ? performance.now() : Date.now();
+          void c
+            .resume()
+            .then(() => {
+              if (token !== playToken || c.state !== 'running' || !master) return;
+              if (!settings.on) return;
+              if (typeof document !== 'undefined' && document.hidden) return;
+              const now =
+                typeof performance !== 'undefined' ? performance.now() : Date.now();
+              if (now - requestedAt > 1000) return;
+              applyLevel(settings.level);
+              profile(kind, c, master);
+            })
+            .catch(() => {});
+          return;
+        }
         applyLevel(settings.level);
         if (master) profile(kind, c, master);
       } catch {}
@@ -272,14 +305,18 @@ export const SoundKit = (() => {
       surface: 'control' | 'wheel' = 'control',
     ): void {
       if (!settings || !settings.on) return;
+      if (typeof document !== 'undefined' && document.hidden) return;
       try {
         const nowMs =
           typeof performance !== 'undefined' ? performance.now() : Date.now();
         if (nowMs - lastTickAt < 45) return;
         const c = ensure();
         if (!c) return;
+        if (c.state === 'suspended') {
+          void c.resume().catch(() => {});
+          return;
+        }
         lastTickAt = nowMs;
-        if (c.state === 'suspended') void c.resume();
         applyLevel(settings.level);
         if (!master) return;
         const source = c.createBufferSource();
@@ -287,6 +324,12 @@ export const SoundKit = (() => {
         source.playbackRate.value = direction > 0 ? 1 : 0.86;
         const gain = c.createGain();
         gain.gain.value = tickGain * (surface === 'wheel' ? WHEEL_TICK_SCALE : 1);
+        source.onended = () => {
+          try {
+            source.disconnect();
+            gain.disconnect();
+          } catch {}
+        };
         source.connect(gain).connect(master);
         source.start();
       } catch {}
