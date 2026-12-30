@@ -490,9 +490,9 @@ interface Group {
   agents: AgentPanel[];
 }
 
-function buildGroups(agents: AgentPanel[], mode: SortMode, lang: Language): Group[] {
-  const sorted = sortAgents(agents);
+export function buildGroups(agents: AgentPanel[], mode: SortMode, lang: Language): Group[] {
   if (mode === 'priority') {
+    const sorted = sortAgents(agents);
     return STATUS_ORDER.map((status) => ({
       key: status,
       label: statusLabel(status, lang),
@@ -500,9 +500,12 @@ function buildGroups(agents: AgentPanel[], mode: SortMode, lang: Language): Grou
       agents: sorted.filter((agent) => agent.status === status),
     })).filter((group) => group.agents.length > 0);
   }
+  // Space mode is a map, not a queue: keep the provider's reported order
+  // (herdr lists spaces in sidebar order, then tabs, then panes) so groups and
+  // cards stay put while statuses change.
   const groups: Group[] = [];
   const bySpace = new Map<string, Group>();
-  for (const agent of sorted) {
+  for (const agent of agents) {
     const space = agent.space || '';
     let group = bySpace.get(space);
     if (!group) {

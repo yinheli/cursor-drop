@@ -8,6 +8,7 @@ import {
   AgentsPanel,
   applyOptimisticFocus,
   applyOptimisticZoom,
+  buildGroups,
   clearOptimisticFocus,
   clearOptimisticZoom,
   effectiveFocused,
@@ -149,6 +150,16 @@ describe('AgentsPanel', () => {
     expect(html).not.toContain('is-remote');
     expect(html).toContain('agents-card-remote');
     expect(html).toContain('SSH');
+  });
+
+  test('space grouping keeps provider order instead of re-sorting by status', () => {
+    const groups = buildGroups(sample.agents, 'space', 'zh');
+    expect(groups.map((group) => group.label)).toEqual(['cursor-drop', 'payment', 'media']);
+    expect(groups.map((group) => group.agents.map((agent) => agent.id))).toEqual([
+      ['t27'],
+      ['t9'],
+      ['t3'],
+    ]);
   });
 
   test('marks a focused card as background when its provider is not active', () => {
