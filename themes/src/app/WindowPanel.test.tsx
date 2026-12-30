@@ -140,6 +140,20 @@ describe('WindowPanel', () => {
     const empty = render(<WindowPanel active />, snapshot([]));
     expect(empty).toContain('没有打开的窗口');
   });
+
+  test('keeps cached cards and pinned windows visible while locked', () => {
+    const html = render(<WindowPanel active />, snapshot(sample.windows, 'locked'));
+    expect(html).toContain('电脑已锁屏，解锁后恢复窗口列表');
+    expect(html).toContain('>4<');
+    expect(html).toContain('已固定');
+    expect(html).toContain('data-window-id="1042"');
+    expect(html).toContain('data-window-id="7"');
+    expect(html).not.toContain('没有打开的窗口');
+
+    const lockedEmpty = render(<WindowPanel active />, snapshot([], 'locked'));
+    expect(lockedEmpty).toContain('电脑已锁屏，解锁后恢复窗口列表');
+    expect(lockedEmpty).not.toContain('没有打开的窗口');
+  });
 });
 
 describe('HistoryControlDock window tab', () => {

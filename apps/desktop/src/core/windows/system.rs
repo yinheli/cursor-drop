@@ -204,6 +204,7 @@ mod macos {
         ) -> i32;
         fn CGDisplayBounds(display: u32) -> CGRect;
         fn CGDisplayIsBuiltin(display: u32) -> i32;
+        fn CGSessionCopyCurrentDictionary() -> CFDictionaryRef;
     }
 
     #[link(name = "AppKit", kind = "framework")]
@@ -291,8 +292,42 @@ mod macos {
             "Spaces" => cached!("Spaces"),
             "ManagedSpaceID" => cached!("ManagedSpaceID"),
             "type" => cached!("type"),
+            "CGSSessionScreenIsLocked" => cached!("CGSSessionScreenIsLocked"),
             _ => None,
         }
+    }
+
+    fn screen_locked() -> bool {
+        let Some(key) = (unsafe { cfstr("CGSSessionScreenIsLocked") }) else {
+            return false;
+        };
+        let dictionary = unsafe { CGSessionCopyCurrentDictionary() };
+        if dictionary.is_null() {
+            return false;
+        }
+        let value = unsafe { CFDictionaryGetValue(dictionary, key) };
+        let locked = if value.is_null() {
+            false
+        } else {
+            let value_type = unsafe { CFGetTypeID(value) };
+            if value_type == unsafe { CFBooleanGetTypeID() } {
+                unsafe { CFBooleanGetValue(value) != 0 }
+            } else if value_type == unsafe { CFNumberGetTypeID() } {
+                let mut number = 0i64;
+                let ok = unsafe {
+                    CFNumberGetValue(
+                        value,
+                        CF_NUMBER_SINT64,
+                        &mut number as *mut i64 as *mut c_void,
+                    ) != 0
+                };
+                ok && number != 0
+            } else {
+                false
+            }
+        };
+        unsafe { CFRelease(dictionary) };
+        locked
     }
 
     unsafe fn cf_string_value(value: CFTypeRef) -> Option<String> {
@@ -1030,7 +1065,14 @@ mod macos {
     }
 
     impl WindowSource for SystemWindowSource {
+        fn is_locked(&self) -> bool {
+            screen_locked()
+        }
+
         fn read(&self) -> Result<Vec<RawWindow>, WindowReadError> {
+            if screen_locked() {
+                return Err(WindowReadError::Locked);
+            }
             if unsafe { AXIsProcessTrusted() } == 0 {
                 return Err(WindowReadError::AccessibilityMissing);
             }
@@ -1427,7 +1469,13 @@ mod macos {
             tokens_default.push(token);
         }
 
+        let mut was_locked = screen_locked();
         while !stop.load(Ordering::SeqCst) {
+            let locked = screen_locked();
+            if locked != was_locked {
+                was_locked = locked;
+                (wake)();
+            }
             if observers_dirty.swap(false, Ordering::SeqCst) && unsafe { AXIsProcessTrusted() } != 0
             {
                 let pids: HashSet<i32> = running_regular_apps()
@@ -1482,6 +1530,10 @@ mod windows_impl {
     use windows_sys::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW, MonitorFromWindow,
+    };
+    use windows_sys::Win32::System::RemoteDesktop::{
+        WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTSFreeMemory,
+        WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
     };
     use windows_sys::Win32::System::Threading::{
         AttachThreadInput, GetCurrentThreadId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -1620,6 +1672,35 @@ mod windows_impl {
         list
     }
 
+    fn session_locked() -> bool {
+        let mut buffer: *mut u16 = ptr::null_mut();
+        let mut bytes = 0u32;
+        let ok = unsafe {
+            WTSQuerySessionInformationW(
+                WTS_CURRENT_SERVER_HANDLE,
+                WTS_CURRENT_SESSION,
+                WTSSessionInfoEx,
+                &mut buffer,
+                &mut bytes,
+            )
+        };
+        if ok == 0 || buffer.is_null() || (bytes as usize) < std::mem::size_of::<WTSINFOEXW>() {
+            if !buffer.is_null() {
+                unsafe { WTSFreeMemory(buffer as *mut c_void) };
+            }
+            return false;
+        }
+        let info = unsafe { &*(buffer as *const WTSINFOEXW) };
+        let flags = if info.Level == 1 {
+            Some(unsafe { info.Data.WTSInfoExLevel1.SessionFlags })
+        } else {
+            None
+        };
+        let locked = flags == Some(WTS_SESSIONSTATE_LOCK as i32);
+        unsafe { WTSFreeMemory(buffer as *mut c_void) };
+        locked
+    }
+
     fn cloaked(hwnd: HWND) -> bool {
         let mut value = 0u32;
         let hr = unsafe {
@@ -1720,7 +1801,14 @@ mod windows_impl {
     }
 
     impl WindowSource for SystemWindowSource {
+        fn is_locked(&self) -> bool {
+            session_locked()
+        }
+
         fn read(&self) -> Result<Vec<RawWindow>, WindowReadError> {
+            if session_locked() {
+                return Err(WindowReadError::Locked);
+            }
             let foreground = unsafe { GetForegroundWindow() };
             let mut out = Vec::new();
             let mut seen = HashSet::new();
@@ -1866,8 +1954,14 @@ mod windows_impl {
                 hooks.push(hook);
             }
         }
+        let mut was_locked = session_locked();
         while !stop.load(Ordering::SeqCst) {
             pump_messages();
+            let locked = session_locked();
+            if locked != was_locked {
+                was_locked = locked;
+                (wake)();
+            }
             if DIRTY.swap(false, Ordering::SeqCst) {
                 (wake)();
             }

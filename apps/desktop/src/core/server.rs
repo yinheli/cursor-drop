@@ -1184,6 +1184,9 @@ async fn window_action(
     let result = tokio::task::spawn_blocking(
         move || -> Result<Result<(), super::windows::WindowActionError>, super::action::ActionFailure> {
             let _permit = permit;
+            if windows.is_locked() {
+                return Ok(Err(super::windows::WindowActionError::Locked));
+            }
             actions.preflight()?;
             let outcome = if toggle_zoom {
                 windows.toggle_zoom(&id)

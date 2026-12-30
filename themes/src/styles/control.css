@@ -1328,6 +1328,17 @@
   color: var(--ctrl-muted, #9aaba3);
 }
 
+.windows-locked {
+  flex: none;
+  margin: 0;
+  padding: 7px 9px;
+  border: 1px solid currentColor;
+  border-radius: var(--ctrl-control-radius, 8px);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--ctrl-muted, #9aaba3);
+}
+
 
 @media (max-width: 460px) {
   .hc-tabs {

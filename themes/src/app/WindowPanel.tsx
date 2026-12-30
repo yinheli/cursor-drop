@@ -90,6 +90,7 @@ export function buildGroups(windows: WindowItem[], pinnedLabel: string): WindowG
 
 function statusMessage(status: WindowStatus, lang: Language): string | null {
   const copy = ui[lang].windows;
+  if (status === 'locked') return copy.locked;
   if (status === 'accessibility_missing') return copy.permissionMissing;
   if (status === 'unsupported') return copy.unsupported;
   return null;
@@ -364,7 +365,9 @@ export function WindowPanel({ active }: { active: boolean }) {
 
   const ordered = orderWindows(windows, order);
   const groups = buildGroups(ordered, t.windows.pinned);
-  const unavailable = statusMessage(snapshot.status, lang);
+  const statusNotice = statusMessage(snapshot.status, lang);
+  const blocked = snapshot.status === 'accessibility_missing' || snapshot.status === 'unsupported';
+  const locked = snapshot.status === 'locked';
   const showPinHintNow = !windows.some((window) => window.pinned);
 
   return (
@@ -384,11 +387,14 @@ export function WindowPanel({ active }: { active: boolean }) {
       ) : null}
 
       <div className="windows-scroll" role="group" aria-label={t.windows.title}>
-        {unavailable ? (
-          <p className="windows-empty">{unavailable}</p>
-        ) : windows.length === 0 ? (
+        {statusNotice ? (
+          <p className={locked ? 'windows-locked' : 'windows-empty'} role={locked ? 'status' : undefined}>
+            {statusNotice}
+          </p>
+        ) : null}
+        {!blocked && windows.length === 0 && !locked ? (
           <p className="windows-empty">{t.windows.empty}</p>
-        ) : (
+        ) : !blocked && windows.length > 0 ? (
           groups.map((group) => (
             <section
               className={'windows-group' + (group.pinned ? ' is-pinned' : '')}
@@ -455,7 +461,7 @@ export function WindowPanel({ active }: { active: boolean }) {
               </div>
             </section>
           ))
-        )}
+        ) : null}
       </div>
 
     </div>

@@ -138,7 +138,68 @@ fn windows_stream_snapshots_and_updates() {
     env.backend.refresh_windows_for_test();
     let back = next_event_named(&mut stream, "windows");
     assert_eq!(back["windows"][0]["id"], "1042");
-    assert_eq!(back["windows"][0]["pinned"], false);
+    // A single transient absence does not drop the pin until repeated reads confirm the close.
+    assert_eq!(back["windows"][0]["pinned"], true);
+    drop(stream);
+}
+
+#[test]
+fn windows_lock_preserves_snapshot_and_pins_and_reports_locked_actions() {
+    let temp = temp_dir();
+    let env = TestEnv::new(&temp.0, free_port());
+    env.window_source.set_windows(windows_view());
+    let token = pair_and_approve(&env, "device-windows-lock", "Windows Phone");
+
+    let mut stream = open_sse(&env, &token);
+    let initial = next_event_named(&mut stream, "windows");
+    assert_eq!(initial["status"], "ok");
+    let pin = post_json(
+        env.port,
+        &token,
+        "/api/windows/pin",
+        json!({ "id": "1042", "pinned": true }),
+    );
+    assert_eq!(pin.json()["ok"], true);
+    let pinned = next_event_named(&mut stream, "windows");
+    assert_eq!(pinned["windows"][0]["pinned"], true);
+
+    env.window_source
+        .set_read_error(Some(crate::core::windows::WindowReadError::Locked));
+    env.backend.refresh_windows_for_test();
+    let locked = next_event_named(&mut stream, "windows");
+    assert_eq!(locked["status"], "locked");
+    let windows = locked["windows"].as_array().unwrap();
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0]["id"], "1042");
+    assert_eq!(windows[0]["pinned"], true);
+
+    for (path, payload) in [
+        (
+            "/api/windows/action",
+            json!({ "action": "focus", "id": "1042" }),
+        ),
+        (
+            "/api/windows/action",
+            json!({ "action": "toggle_zoom", "id": "1042" }),
+        ),
+        ("/api/windows/pin", json!({ "id": "1042", "pinned": false })),
+    ] {
+        let response = post_json(env.port, &token, path, payload);
+        assert_eq!(response.status, 200);
+        assert_eq!(response.json()["ok"], false);
+        assert_eq!(response.json()["code"], "locked");
+    }
+    assert!(env.window_source.focus_calls().is_empty());
+    assert!(env.window_source.zoom_calls().is_empty());
+
+    env.window_source.set_read_error(None);
+    env.backend.refresh_windows_for_test();
+    let unlocked = next_event_named(&mut stream, "windows");
+    assert_eq!(unlocked["status"], "ok");
+    let windows = unlocked["windows"].as_array().unwrap();
+    assert_eq!(windows.len(), 2);
+    assert_eq!(windows[0]["id"], "1042");
+    assert_eq!(windows[0]["pinned"], true);
     drop(stream);
 }
 

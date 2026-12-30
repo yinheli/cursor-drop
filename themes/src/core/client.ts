@@ -338,7 +338,8 @@ export function createClient(options: ClientOptions): Client {
       } catch {}
       if (controller.signal.aborted || gen !== windowsGen || epoch !== authEpoch) return;
       if (windowsAbort === controller) windowsAbort = null;
-      clearWindowsState(true);
+      // Keep the last window snapshot while reconnecting so a transient network drop or
+      // a locked desktop does not flash an empty Windows tab.
       const delay = Math.min(10000, 1000 * 2 ** attempt) + Math.floor(Math.random() * 200);
       attempt = Math.min(attempt + 1, 4);
       await new Promise<void>((resolve) => {
@@ -1515,7 +1516,7 @@ export function createClient(options: ClientOptions): Client {
         stopTargetStream();
         clearTargetState(true);
         clearAgentsState(true);
-        stopWindowsStream(true);
+        stopWindowsStream(false);
         return;
       }
       if (
@@ -1534,7 +1535,7 @@ export function createClient(options: ClientOptions): Client {
       stopTargetStream();
       clearTargetState(true);
       clearAgentsState(true);
-      stopWindowsStream(true);
+      stopWindowsStream(false);
     });
     window.addEventListener('pageshow', () => {
       if (state.phase === 'authorized' && !(typeof document !== 'undefined' && document.hidden)) {

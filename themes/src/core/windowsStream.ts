@@ -1,4 +1,4 @@
-export type WindowStatus = 'ok' | 'accessibility_missing' | 'unsupported';
+export type WindowStatus = 'ok' | 'locked' | 'accessibility_missing' | 'unsupported';
 
 export interface WindowPanel {
   id: string;
@@ -34,7 +34,10 @@ function asOptionalText(value: unknown): string | null {
 }
 
 function parseStatus(value: unknown): WindowStatus | null {
-  return value === 'ok' || value === 'accessibility_missing' || value === 'unsupported'
+  return value === 'ok' ||
+    value === 'locked' ||
+    value === 'accessibility_missing' ||
+    value === 'unsupported'
     ? value
     : null;
 }

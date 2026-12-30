@@ -96,8 +96,10 @@ function sseBody(chunks: string[]): ReadableStream<Uint8Array> {
 class FetchMock {
   calls: FetchCall[] = [];
   eventCalls: FetchCall[] = [];
+  windowCalls: FetchCall[] = [];
   private queue: Array<() => Promise<FakeResponse>> = [];
   private eventQueue: Array<() => Promise<FakeResponse>> = [];
+  private windowEventQueue: Array<() => Promise<FakeResponse>> = [];
 
   enqueue(status: number, body: unknown): void {
     const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
@@ -136,6 +138,17 @@ class FetchMock {
     );
   }
 
+  enqueueWindowEventStream(chunks: string[]): void {
+    this.windowEventQueue.push(() =>
+      Promise.resolve({
+        status: 200,
+        ok: true,
+        text: () => Promise.resolve(''),
+        body: sseBody(chunks),
+      }),
+    );
+  }
+
   fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<FakeResponse> => {
     const path = String(input);
     const requestInit = init ?? {};
@@ -144,6 +157,12 @@ class FetchMock {
       const eventHandler = this.eventQueue.shift();
       if (!eventHandler) return new Promise<FakeResponse>(() => {});
       return eventHandler();
+    }
+    if (path === '/api/windows/events') {
+      this.windowCalls.push({ path, init: requestInit });
+      const windowHandler = this.windowEventQueue.shift();
+      if (!windowHandler) return new Promise<FakeResponse>(() => {});
+      return windowHandler();
     }
     this.calls.push({ path, init: requestInit });
     const handler = this.queue.shift();
@@ -799,6 +818,54 @@ describe('send target events stream', () => {
     documentEvents.dispatch('visibilitychange');
     await flush();
     expect(fetchMock.eventCalls).toHaveLength(2);
+  });
+});
+
+describe('client window events stream', () => {
+  const windowRow = {
+    id: '1042',
+    appId: 'com.google.Chrome',
+    app: 'Google Chrome',
+    title: 'Demo',
+    displayId: '2',
+    display: 'DELL U2720Q',
+    spaceId: '3',
+    space: '桌面 1',
+    current: true,
+    pinned: true,
+    zoomed: false,
+  };
+  const windowsEvent = (status: 'ok' | 'locked') =>
+    `event: windows\ndata: ${JSON.stringify({ status, windows: [windowRow] })}\n\n`;
+
+  it('parses locked snapshots and preserves cards and pins while hidden', async () => {
+    storage.setItem('cursordrop.deviceToken', 'dt_existing');
+    enqueueSessionAuthorized();
+    enqueueHistory([]);
+    const { client } = startClient();
+    client.start();
+    await flush();
+
+    fetchMock.enqueueWindowEventStream([windowsEvent('ok')]);
+    client.setWindowsActive(true);
+    await flush(50);
+    expect(client.getState().windows.status).toBe('ok');
+    expect(client.getState().windows.windows).toHaveLength(1);
+    expect(client.getState().windows.windows[0].pinned).toBe(true);
+
+    (document as unknown as { hidden: boolean }).hidden = true;
+    documentEvents.dispatch('visibilitychange');
+    expect(client.getState().windows.status).toBe('ok');
+    expect(client.getState().windows.windows).toHaveLength(1);
+
+    fetchMock.enqueueWindowEventStream([windowsEvent('locked')]);
+    (document as unknown as { hidden: boolean }).hidden = false;
+    documentEvents.dispatch('visibilitychange');
+    await flush(50);
+    expect(fetchMock.windowCalls).toHaveLength(2);
+    expect(client.getState().windows.status).toBe('locked');
+    expect(client.getState().windows.windows).toHaveLength(1);
+    expect(client.getState().windows.windows[0].pinned).toBe(true);
   });
 });
 

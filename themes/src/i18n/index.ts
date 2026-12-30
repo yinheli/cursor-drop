@@ -462,6 +462,7 @@ export interface UiMessages {
     current: string;
     zoomed: string;
     empty: string;
+    locked: string;
     permissionMissing: string;
     unsupported: string;
     cardAria(
@@ -811,6 +812,7 @@ export const ui: Record<Language, UiMessages> = {
       current: '当前',
       zoomed: '已放大',
       empty: '没有打开的窗口。',
+      locked: '电脑已锁屏，解锁后恢复窗口列表。',
       permissionMissing: '需要辅助功能权限才能列出窗口，请在电脑端开启后重试。',
       unsupported: '当前平台暂不支持窗口切换。',
       cardAria: (title, app, location, current, pinned, zoomed) =>
@@ -1168,6 +1170,7 @@ export const ui: Record<Language, UiMessages> = {
       current: 'Current',
       zoomed: 'Maximized',
       empty: 'No open windows.',
+      locked: 'The computer is locked. Unlock it to refresh the window list.',
       permissionMissing: 'Accessibility permission is required to list windows. Enable it on the computer and try again.',
       unsupported: 'Window switching is not supported on this platform yet.',
       cardAria: (title, app, location, current, pinned, zoomed) =>
@@ -1313,6 +1316,7 @@ const ERRORS: Record<Language, Record<string, string>> = {
     enter_failed: '文字已粘贴，但附加按键失败，请在电脑上手动操作',
     agent_not_found: '这个 Agent 已不可用',
     focus_failed: '切换焦点失败',
+    locked: '电脑已锁屏，请解锁后重试',
     window_not_found: '这个窗口已不可用',
     unsupported: '当前平台暂不支持窗口切换',
     cannot_zoom: '这个 Agent 所在的 Pane 无法最大化',
@@ -1337,6 +1341,7 @@ const ERRORS: Record<Language, Record<string, string>> = {
     enter_failed: 'Text pasted, but the follow-up key failed; press it on the computer',
     agent_not_found: 'This agent is no longer available',
     focus_failed: 'Could not focus the target',
+    locked: 'The computer is locked; unlock it and try again',
     window_not_found: 'This window is no longer available',
     unsupported: 'Window switching is not supported on this platform yet',
     cannot_zoom: 'This agent\'s pane cannot be maximized',

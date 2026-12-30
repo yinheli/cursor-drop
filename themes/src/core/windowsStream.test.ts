@@ -75,6 +75,39 @@ describe('normalizeWindowSnapshot', () => {
       status: 'accessibility_missing',
       windows: [],
     });
+    expect(
+      normalizeWindowSnapshot({
+        status: 'locked',
+        windows: [
+          {
+            id: '7',
+            appId: 'dev.herdr.app',
+            app: 'Herdr',
+            title: 'Herdr',
+            displayId: '1',
+            display: '内置显示器',
+            pinned: true,
+          },
+        ],
+      }),
+    ).toEqual({
+      status: 'locked',
+      windows: [
+        {
+          id: '7',
+          appId: 'dev.herdr.app',
+          app: 'Herdr',
+          title: 'Herdr',
+          displayId: '1',
+          display: '内置显示器',
+          spaceId: null,
+          space: null,
+          current: false,
+          pinned: true,
+          zoomed: false,
+        },
+      ],
+    });
     expect(emptyWindowSnapshot()).toEqual({ status: 'ok', windows: [] });
   });
 });

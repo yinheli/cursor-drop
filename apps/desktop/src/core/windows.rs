@@ -10,6 +10,7 @@ use super::focus::clean_text;
 mod system;
 
 pub(crate) const MAX_WINDOWS: usize = 256;
+const MISSING_CONFIRMATION_READS: u8 = 3;
 const MAX_WINDOW_ID_CHARS: usize = 64;
 const MAX_APP_ID_CHARS: usize = 256;
 const MAX_TITLE_CHARS: usize = 160;
@@ -21,6 +22,7 @@ const MAX_SPACE_CHARS: usize = 80;
 #[serde(rename_all = "snake_case")]
 pub(crate) enum WindowStatus {
     Ok,
+    Locked,
     AccessibilityMissing,
     Unsupported,
 }
@@ -84,6 +86,7 @@ pub(crate) struct RawWindow {
 pub(crate) enum WindowReadError {
     AccessibilityMissing,
     Unsupported,
+    Locked,
 }
 
 #[allow(dead_code)]
@@ -93,6 +96,7 @@ pub(crate) enum WindowActionError {
     FocusFailed(String),
     ZoomFailed(String),
     Unsupported,
+    Locked,
 }
 
 impl WindowActionError {
@@ -102,6 +106,7 @@ impl WindowActionError {
             Self::FocusFailed(_) => "focus_failed",
             Self::ZoomFailed(_) => "zoom_failed",
             Self::Unsupported => "unsupported",
+            Self::Locked => "locked",
         }
     }
 
@@ -111,6 +116,7 @@ impl WindowActionError {
             Self::FocusFailed(_) => "Failed to focus the window",
             Self::ZoomFailed(_) => "Failed to zoom the window",
             Self::Unsupported => "Window switching is not supported on this platform",
+            Self::Locked => "Computer is locked",
         }
     }
 
@@ -145,6 +151,7 @@ pub(crate) enum WindowPinError {
     WindowNotFound,
     AccessibilityMissing,
     Unsupported,
+    Locked,
 }
 
 impl WindowPinError {
@@ -153,6 +160,7 @@ impl WindowPinError {
             Self::WindowNotFound => "window_not_found",
             Self::AccessibilityMissing => "accessibility_missing",
             Self::Unsupported => "unsupported",
+            Self::Locked => "locked",
         }
     }
 
@@ -161,6 +169,7 @@ impl WindowPinError {
             Self::WindowNotFound => "Window is no longer available",
             Self::AccessibilityMissing => "Accessibility permission is missing",
             Self::Unsupported => "Window switching is not supported on this platform",
+            Self::Locked => "Computer is locked",
         }
     }
 }
@@ -183,6 +192,9 @@ impl Drop for NoopWindowWatch {
 
 pub(crate) trait WindowSource: Send + Sync + 'static {
     fn read(&self) -> Result<Vec<RawWindow>, WindowReadError>;
+    fn is_locked(&self) -> bool {
+        false
+    }
     fn focus(&self, _id: &str) -> Result<(), WindowActionError> {
         Err(WindowActionError::Unsupported)
     }
@@ -243,6 +255,8 @@ struct WindowServiceInner {
     generation: u64,
     latest: WindowSnapshot,
     pinned_windows: HashSet<String>,
+    missing_pinned: HashMap<String, u8>,
+    empty_reads: u8,
     order: Vec<String>,
     stop: Option<Arc<AtomicBool>>,
     wake: Option<Arc<WindowWakeSignal>>,
@@ -275,6 +289,8 @@ impl WindowService {
                 generation: 0,
                 latest: WindowSnapshot::default(),
                 pinned_windows: HashSet::new(),
+                missing_pinned: HashMap::new(),
+                empty_reads: 0,
                 order: Vec::new(),
                 stop: None,
                 wake: None,
@@ -292,17 +308,20 @@ impl WindowService {
     fn reload(&self, generation: u64) {
         let _read = lock(&self.read_lock);
         let read = self.source.read();
-        {
+        let (changed, confirm_pending) = {
             let mut inner = lock(&self.inner);
             if inner.generation != generation || inner.subscribers == 0 {
                 return;
             }
-            if !apply_read_locked(&mut inner, read) {
-                return;
-            }
-        }
+            apply_read_locked(&mut inner, read)
+        };
         drop(_read);
-        self.notify_changed();
+        if changed {
+            self.notify_changed();
+        }
+        if confirm_pending {
+            self.refresh();
+        }
     }
 
     pub(crate) fn subscribe(self: &Arc<Self>) -> WindowSubscription {
@@ -359,8 +378,8 @@ impl WindowService {
             let last = inner.subscribers == 0;
             if inner.subscribers == 0 {
                 inner.generation = inner.generation.wrapping_add(1);
-                inner.order.clear();
-                inner.latest = WindowSnapshot::default();
+                inner.missing_pinned.clear();
+                inner.empty_reads = 0;
                 if let Some(stop) = inner.stop.take() {
                     stop.store(true, Ordering::SeqCst);
                 }
@@ -387,16 +406,30 @@ impl WindowService {
         }
     }
 
+    pub(crate) fn is_locked(&self) -> bool {
+        let status_locked = lock(&self.inner).latest.status == WindowStatus::Locked;
+        status_locked || self.source.is_locked()
+    }
+
     pub(crate) fn focus(&self, id: &str) -> Result<(), WindowActionError> {
+        if self.is_locked() {
+            return Err(WindowActionError::Locked);
+        }
         self.source.focus(id)
     }
 
     pub(crate) fn toggle_zoom(&self, id: &str) -> Result<(), WindowActionError> {
+        if self.is_locked() {
+            return Err(WindowActionError::Locked);
+        }
         self.source.focus(id)?;
         self.source.toggle_zoom(id)
     }
 
     pub(crate) fn set_pinned(&self, window_id: &str, pinned: bool) -> Result<(), WindowPinError> {
+        if self.is_locked() {
+            return Err(WindowPinError::Locked);
+        }
         let needs_refresh = pinned
             && !lock(&self.inner)
                 .latest
@@ -407,8 +440,13 @@ impl WindowService {
         let _read = needs_refresh.then(|| lock(&self.read_lock));
         let read = needs_refresh.then(|| self.source.read());
         let mut inner = lock(&self.inner);
+        let mut confirm_pending = false;
         let mut snapshot_changed = match read {
-            Some(read) => apply_read_locked(&mut inner, read),
+            Some(read) => {
+                let (changed, confirm) = apply_read_locked(&mut inner, read);
+                confirm_pending |= confirm;
+                changed
+            }
             None => false,
         };
 
@@ -416,11 +454,13 @@ impl WindowService {
             match inner.latest.status {
                 WindowStatus::Unsupported => Err(WindowPinError::Unsupported),
                 WindowStatus::AccessibilityMissing => Err(WindowPinError::AccessibilityMissing),
+                WindowStatus::Locked => Err(WindowPinError::Locked),
                 WindowStatus::Ok => {
                     if !inner.latest.windows.iter().any(|w| w.id == window_id) {
                         Err(WindowPinError::WindowNotFound)
                     } else {
                         inner.pinned_windows.insert(window_id.to_string());
+                        inner.missing_pinned.remove(window_id);
                         snapshot_changed |= sync_pinned_flags(&mut inner);
                         Ok(())
                     }
@@ -428,8 +468,11 @@ impl WindowService {
             }
         } else if inner.latest.status == WindowStatus::Unsupported {
             Err(WindowPinError::Unsupported)
+        } else if inner.latest.status == WindowStatus::Locked {
+            Err(WindowPinError::Locked)
         } else {
             inner.pinned_windows.remove(window_id);
+            inner.missing_pinned.remove(window_id);
             snapshot_changed |= sync_pinned_flags(&mut inner);
             Ok(())
         };
@@ -438,6 +481,9 @@ impl WindowService {
         drop(_read);
         if snapshot_changed {
             self.notify_changed();
+        }
+        if confirm_pending {
+            self.refresh();
         }
         result
     }
@@ -486,31 +532,101 @@ fn window_watch_loop(
     }
 }
 
-/// Applies one source read to the locked service state; returns whether the snapshot changed.
+/// Applies one source read to the locked service state.
+/// Returns (snapshot_changed, needs_confirmation_read).
 fn apply_read_locked(
     inner: &mut WindowServiceInner,
     read: Result<Vec<RawWindow>, WindowReadError>,
-) -> bool {
-    let (next, order, pinned_windows) = match read {
-        Ok(raw) => build_snapshot(raw, &inner.pinned_windows, &inner.order),
-        Err(WindowReadError::AccessibilityMissing) => (
-            WindowSnapshot::unavailable(WindowStatus::AccessibilityMissing),
-            inner.order.clone(),
-            inner.pinned_windows.clone(),
-        ),
-        Err(WindowReadError::Unsupported) => (
-            WindowSnapshot::unavailable(WindowStatus::Unsupported),
-            Vec::new(),
-            HashSet::new(),
-        ),
+) -> (bool, bool) {
+    let mut confirm_pending = false;
+    let (next, new_order) = match read {
+        Ok(raw) => {
+            let (mut candidate, order) = build_snapshot(raw, &inner.pinned_windows, &inner.order);
+            let present: HashSet<&str> = candidate
+                .windows
+                .iter()
+                .map(|window| window.id.as_str())
+                .collect();
+            let mut pinned_next = inner.pinned_windows.clone();
+            let mut missing_next = HashMap::new();
+            for id in &inner.pinned_windows {
+                if present.contains(id.as_str()) {
+                    continue;
+                }
+                let count = inner
+                    .missing_pinned
+                    .get(id)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(1);
+                if count >= MISSING_CONFIRMATION_READS {
+                    pinned_next.remove(id);
+                } else {
+                    missing_next.insert(id.clone(), count);
+                }
+            }
+            inner.pinned_windows = pinned_next;
+            inner.missing_pinned = missing_next;
+            if !inner.missing_pinned.is_empty() {
+                confirm_pending = true;
+            }
+            if candidate.windows.is_empty() && !inner.latest.windows.is_empty() {
+                inner.empty_reads = inner.empty_reads.saturating_add(1);
+                if inner.empty_reads < MISSING_CONFIRMATION_READS {
+                    confirm_pending = true;
+                    let mut preserved = inner.latest.clone();
+                    preserved.status = WindowStatus::Ok;
+                    for window in &mut preserved.windows {
+                        window.pinned = inner.pinned_windows.contains(&window.id);
+                    }
+                    (preserved, None)
+                } else {
+                    inner.empty_reads = 0;
+                    candidate.status = WindowStatus::Ok;
+                    (candidate, Some(order))
+                }
+            } else {
+                inner.empty_reads = 0;
+                candidate.status = WindowStatus::Ok;
+                (candidate, Some(order))
+            }
+        }
+        Err(WindowReadError::AccessibilityMissing) => {
+            inner.empty_reads = 0;
+            inner.missing_pinned.clear();
+            (
+                WindowSnapshot::unavailable(WindowStatus::AccessibilityMissing),
+                None,
+            )
+        }
+        Err(WindowReadError::Unsupported) => {
+            inner.empty_reads = 0;
+            inner.missing_pinned.clear();
+            inner.pinned_windows.clear();
+            (
+                WindowSnapshot::unavailable(WindowStatus::Unsupported),
+                Some(Vec::new()),
+            )
+        }
+        Err(WindowReadError::Locked) => {
+            inner.empty_reads = 0;
+            inner.missing_pinned.clear();
+            let mut preserved = inner.latest.clone();
+            preserved.status = WindowStatus::Locked;
+            for window in &mut preserved.windows {
+                window.pinned = inner.pinned_windows.contains(&window.id);
+            }
+            (preserved, None)
+        }
     };
-    inner.order = order;
-    inner.pinned_windows = pinned_windows;
+    if let Some(order) = new_order {
+        inner.order = order;
+    }
     if next == inner.latest {
-        return false;
+        return (false, confirm_pending);
     }
     inner.latest = next;
-    true
+    (true, confirm_pending)
 }
 
 fn sync_pinned_flags(inner: &mut WindowServiceInner) -> bool {
@@ -529,7 +645,7 @@ fn build_snapshot(
     raw: Vec<RawWindow>,
     pinned: &HashSet<String>,
     previous_order: &[String],
-) -> (WindowSnapshot, Vec<String>, HashSet<String>) {
+) -> (WindowSnapshot, Vec<String>) {
     let mut by_id: HashMap<String, RawWindow> = HashMap::new();
     let mut raw_order: Vec<String> = Vec::new();
     let mut current_id: Option<String> = None;
@@ -575,9 +691,6 @@ fn build_snapshot(
         }
     }
 
-    let mut pinned_next = pinned.clone();
-    pinned_next.retain(|window_id| by_id.contains_key(window_id));
-
     let mut windows = Vec::with_capacity(order.len());
     for id in &order {
         let item = &by_id[id];
@@ -599,7 +712,7 @@ fn build_snapshot(
                 .map(|value| clean_text(value, MAX_SPACE_CHARS))
                 .filter(|value| !value.is_empty()),
             current: current_id.as_deref() == Some(item.id.as_str()),
-            pinned: pinned_next.contains(&item.id),
+            pinned: pinned.contains(&item.id),
             zoomed: item.zoomed,
         });
     }
@@ -610,7 +723,6 @@ fn build_snapshot(
             windows,
         },
         order,
-        pinned_next,
     )
 }
 
@@ -846,6 +958,62 @@ mod tests {
             snapshot.status == WindowStatus::Ok && !snapshot.windows.is_empty()
         });
         assert!(snap.windows.iter().all(|window| !window.pinned));
+    }
+
+    #[test]
+    fn lock_preserves_snapshot_pins_and_blocks_actions() {
+        let source = FakeSource::new(vec![
+            raw("1", "com.example.a", "A", "D1", None, true),
+            raw("2", "com.example.b", "B", "D1", None, false),
+        ]);
+        let service = WindowService::new(source.clone());
+        let sub = service.subscribe();
+        service.set_pinned("1", true).unwrap();
+
+        source.set_read_error(Some(WindowReadError::Locked));
+        service.refresh();
+        let snap = wait_for(&service, |snapshot| snapshot.status == WindowStatus::Locked);
+        assert_eq!(snap.windows.len(), 2);
+        assert!(snap.windows.iter().find(|w| w.id == "1").unwrap().pinned);
+        assert_eq!(service.focus("1").unwrap_err(), WindowActionError::Locked);
+        assert_eq!(
+            service.toggle_zoom("1").unwrap_err(),
+            WindowActionError::Locked
+        );
+        assert_eq!(
+            service.set_pinned("1", false).unwrap_err(),
+            WindowPinError::Locked
+        );
+        assert!(source.focus_calls.lock().unwrap().is_empty());
+        assert!(source.zoom_calls.lock().unwrap().is_empty());
+
+        source.set_read_error(None);
+        service.refresh();
+        let snap = wait_for(&service, |snapshot| snapshot.status == WindowStatus::Ok);
+        assert_eq!(snap.windows.len(), 2);
+        assert!(snap.windows.iter().find(|w| w.id == "1").unwrap().pinned);
+        drop(sub);
+    }
+
+    #[test]
+    fn lock_preserves_snapshot_across_unsubscribe_and_resubscribe() {
+        let source = FakeSource::new(vec![raw("1", "com.example.a", "A", "D1", None, true)]);
+        let service = WindowService::new(source.clone());
+        let sub = service.subscribe();
+        service.set_pinned("1", true).unwrap();
+        drop(sub);
+
+        source.set_read_error(Some(WindowReadError::Locked));
+        let sub = service.subscribe();
+        let snap = sub.snapshot();
+        assert_eq!(snap.status, WindowStatus::Locked);
+        assert_eq!(snap.windows.len(), 1);
+        assert!(snap.windows[0].pinned);
+        assert_eq!(
+            service.set_pinned("1", false).unwrap_err(),
+            WindowPinError::Locked
+        );
+        drop(sub);
     }
 
     #[test]
