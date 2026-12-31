@@ -128,6 +128,7 @@
   width: 49%;
   height: 70%;
   z-index: 5;
+  will-change: transform;
   background: #14261f;
   border-color: rgba(13, 29, 22, 0.5);
   color: #efece2;
@@ -135,6 +136,14 @@
   display: flex;
   flex-direction: column;
 }
+/* Isolate terminal typing/streaming text and clock from the rest of the stage
+   so their repaints never re-rasterise the Claude mark, menu-bar icons or dock. */
+.mv2-cmd,
+.mv2-out,
+.mv2-status,
+.mv2-foot-cursor,
+.mv2-date,
+.mv2-time { will-change: transform; }
 .mv2-term-bar { flex: none; height: 2.55em; display: flex; align-items: center; gap: 0.8em; padding: 0 0.95em; background: #1a2e25; border-bottom: 1px solid rgba(239, 236, 226, 0.08); font-size: 0.78em; color: #a9b8af; }
 .mv2-term-bar .mv2-dots i { background: #5d6e63; }
 .mv2-term-title { margin-left: 0.25em; font-weight: 500; color: #cdd8d1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

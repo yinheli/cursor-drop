@@ -25,6 +25,11 @@
   padding: 20px 22px 15px;
   border-bottom: 1px solid rgba(208, 236, 221, 0.1);
 }
+/* Keep the header logo, typing text and counter on their own compositor layers:
+   typing mutates text every character and must not repaint the static chrome. */
+.pui-head,
+.pui-composer,
+.pui-count { will-change: transform; }
 .pui-logo { display: inline-flex; align-items: center; gap: 7px; font-size: 25px; font-weight: 600; letter-spacing: 0.015em; color: #f1f6f3; }
 .pui-brandmark { width: 29px; height: 29px; flex: none; }
 .pui-logo strong { font-weight: 600; }
