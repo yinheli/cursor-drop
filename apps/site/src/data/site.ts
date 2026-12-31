@@ -10,9 +10,9 @@ export const SITE = {
     //   cargo-packager (Windows x64, default en-US): cursordrop_<version>_x64_en-US.msi
     // Keep version / asset names in sync when the next v* tag ships.
     macos:
-      'https://github.com/yinheli/cursor-drop/releases/download/v0.2.2/CursorDrop_0.2.2_universal.dmg',
+      'https://github.com/yinheli/cursor-drop/releases/download/v0.3.0/CursorDrop_0.3.0_universal.dmg',
     windows:
-      'https://github.com/yinheli/cursor-drop/releases/download/v0.2.2/cursordrop_0.2.2_x64_en-US.msi',
+      'https://github.com/yinheli/cursor-drop/releases/download/v0.3.0/cursordrop_0.3.0_x64_en-US.msi',
     brew: 'brew tap yinheli/cursor-drop && brew install --cask cursordrop',
   },
   features: {

@@ -6,7 +6,7 @@
 
 - Website: https://yinheli.com/cursor-drop/ (zh) · https://yinheli.com/cursor-drop/en/ (en)
 - Source code: https://github.com/yinheli/cursor-drop
-- Downloads: https://github.com/yinheli/cursor-drop/releases/latest (macOS: https://github.com/yinheli/cursor-drop/releases/download/v0.2.2/CursorDrop_0.2.2_universal.dmg; Windows: https://github.com/yinheli/cursor-drop/releases/download/v0.2.2/cursordrop_0.2.2_x64_en-US.msi)
+- Downloads: https://github.com/yinheli/cursor-drop/releases/latest (macOS: https://github.com/yinheli/cursor-drop/releases/download/v0.3.0/CursorDrop_0.3.0_universal.dmg; Windows: https://github.com/yinheli/cursor-drop/releases/download/v0.3.0/cursordrop_0.3.0_x64_en-US.msi)
 - Platforms: macOS (Universal: Apple Silicon + Intel) and Windows (x64)
 - License: MIT OR Apache-2.0
 - Languages: Simplified Chinese and English

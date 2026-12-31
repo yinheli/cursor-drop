@@ -6,7 +6,7 @@
  *   If the current Cargo.toml version has no tag yet, releases that version as-is
  *   (so the first release is v0.1.0).
  * - Updates every version-bound location in the repo:
- *     Cargo.toml / Cargo.lock, site release download URLs + tests,
+ *     Cargo.toml / Cargo.lock, site release download URLs, mirrors + tests,
  *     package versions, and the CONTRIBUTING preview label.
  * - Shows the plan and asks for confirmation before changing files.
  * - On confirmation: commits the version bump (if any) and creates an annotated tag.
@@ -248,6 +248,13 @@ function main(): void {
     ),
     'download URL expectations',
   );
+  for (const mirror of [
+    'apps/site/public/index.md',
+    'apps/site/public/llms.txt',
+    'apps/site/public/llms-full.txt',
+  ]) {
+    plan(mirror, updateReleaseUrls(readFile(mirror), mirror, target), 'download URLs in mirror');
+  }
   plan(
     'CONTRIBUTING.md',
     updateStatusVersion(readFile('CONTRIBUTING.md'), target),

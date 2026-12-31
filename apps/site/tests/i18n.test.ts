@@ -57,8 +57,12 @@ describe('site i18n messages', () => {
   });
 
   it('keeps downloads and facts centralized in data/site', () => {
-    expect(SITE.downloads.macos).toContain('/releases/download/v0.2.2/');
-    expect(SITE.downloads.windows).toContain('/releases/download/v0.2.2/');
+    expect(SITE.downloads.macos).toMatch(
+      /\/releases\/download\/v\d+\.\d+\.\d+\/CursorDrop_\d+\.\d+\.\d+_universal\.dmg$/,
+    );
+    expect(SITE.downloads.windows).toMatch(
+      /\/releases\/download\/v\d+\.\d+\.\d+\/cursordrop_\d+\.\d+\.\d+_x64_en-US\.msi$/,
+    );
     expect(zh.home.download.mac).toContain('macOS');
     expect(en.home.download.mac).toContain('macOS');
   });

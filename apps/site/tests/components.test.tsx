@@ -148,8 +148,8 @@ describe('HomePage', () => {
     ]);
     expect(document.querySelectorAll('.faq-item')).toHaveLength(14);
     expect(document.querySelector('.download-band')?.querySelectorAll('a')).toHaveLength(2);
-    expect(document.querySelector('a[href$="CursorDrop_0.2.2_universal.dmg"]')).not.toBeNull();
-    expect(document.querySelector('a[href$="cursordrop_0.2.2_x64_en-US.msi"]')).not.toBeNull();
+    expect(document.querySelector(`a[href="${SITE.downloads.macos}"]`)).not.toBeNull();
+    expect(document.querySelector(`a[href="${SITE.downloads.windows}"]`)).not.toBeNull();
     expect(document.querySelector('.hero-film button')).toBeNull();
     expect(document.querySelector('img[alt*="QR"], img[src*="qr"]')).toBeNull();
     expect(document.querySelectorAll('iframe')).toHaveLength(1);
