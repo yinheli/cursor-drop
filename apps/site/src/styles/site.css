@@ -244,7 +244,14 @@ html[lang="en"] .display { font-size: clamp(33px, 3.9vw, 62px); letter-spacing: 
   height: 100%;
   object-fit: cover;
   object-position: center;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s ease, visibility 0s linear 0.28s;
+}
+.hero-poster.is-visible {
   opacity: 0.9;
+  visibility: visible;
+  transition: opacity 0.28s ease, visibility 0s;
 }
 .hero-frame {
   position: absolute;

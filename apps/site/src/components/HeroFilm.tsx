@@ -79,13 +79,14 @@ export function HeroFilm() {
   const heroSrc = `${siteRootPrefix(lang)}hero.html?embed=1&lang=${lang}`;
   const posterSrc = siteAssetUrl('media/hero-poster.webp', lang);
   const title = `${copy.home.hero.line1}${copy.home.hero.line2Before}${copy.home.hero.line2Hl}${copy.home.hero.line2After}`;
+  const loadingVisible = showLoading && !hideLoading;
 
   return (
     <section className="hero-film" id="top" ref={sectionRef} aria-label={copy.ui.heroAria}>
       <h1 className="sr-only">{title}</h1>
       <p className="sr-only">{copy.home.hero.sub}</p>
       <img
-        className="hero-poster"
+        className={`hero-poster${loadingVisible ? ' is-visible' : ''}`}
         src={posterSrc}
         width="1920"
         height="1080"
@@ -102,8 +103,8 @@ export function HeroFilm() {
         loading="eager"
       />
       <div
-        className={`hero-loading${showLoading && !hideLoading ? ' is-visible' : ''}`}
-        aria-hidden={!(showLoading && !hideLoading)}
+        className={`hero-loading${loadingVisible ? ' is-visible' : ''}`}
+        aria-hidden={!loadingVisible}
       >
         {state === 'error' ? (
           <p className="hero-error" role="status">{copy.ui.heroError}</p>

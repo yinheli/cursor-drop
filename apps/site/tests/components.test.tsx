@@ -48,22 +48,28 @@ describe('HeroFilm', () => {
     expect(loading.querySelector('.hero-ink')).not.toBeNull();
     expect(loading.classList.contains('is-visible')).toBe(false);
     expect(loading.getAttribute('aria-hidden')).toBe('true');
-    expect(document.querySelector('.hero-poster')?.getAttribute('src')).toBe('./media/hero-poster.webp');
+    const poster = document.querySelector('.hero-poster') as HTMLElement;
+    expect(poster.getAttribute('src')).toBe('./media/hero-poster.webp');
+    expect(poster.classList.contains('is-visible')).toBe(false);
     act(() => {
       window.dispatchEvent(new MessageEvent('message', { data: { source: 'cursordrop-hero', type: 'hero-ready' } }));
     });
     expect(iframe.classList.contains('is-ready')).toBe(true);
     expect(loading.classList.contains('is-visible')).toBe(false);
     expect(loading.getAttribute('aria-hidden')).toBe('true');
+    expect(poster.classList.contains('is-visible')).toBe(false);
   });
 
   it('shows the loading overlay after a delay and keeps it briefly once visible', async () => {
     wrap(<HeroFilm />);
     const iframe = document.querySelector('iframe.hero-frame') as HTMLIFrameElement;
     const loading = document.querySelector('.hero-loading') as HTMLElement;
+    const poster = document.querySelector('.hero-poster') as HTMLElement;
     expect(loading.classList.contains('is-visible')).toBe(false);
+    expect(poster.classList.contains('is-visible')).toBe(false);
     await waitFor(() => expect(loading.classList.contains('is-visible')).toBe(true), { timeout: 900 });
     expect(loading.getAttribute('aria-hidden')).toBe('false');
+    expect(poster.classList.contains('is-visible')).toBe(true);
     act(() => {
       window.dispatchEvent(new MessageEvent('message', { data: { source: 'cursordrop-hero', type: 'hero-ready' } }));
     });
@@ -71,6 +77,7 @@ describe('HeroFilm', () => {
     expect(loading.classList.contains('is-visible')).toBe(true);
     await waitFor(() => expect(loading.classList.contains('is-visible')).toBe(false), { timeout: 1200 });
     expect(loading.getAttribute('aria-hidden')).toBe('true');
+    expect(poster.classList.contains('is-visible')).toBe(false);
   });
 
   it('shows an honest error state when the hero reports failure, and ignores foreign messages', () => {
