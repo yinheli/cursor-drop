@@ -1031,6 +1031,24 @@ body {
   margin: 2px 0 0;
 }
 
+/* Full-screen remote keyboard keeps the Nightflight backdrop instead of the flat fade strip. */
+dialog.keyboard-layer {
+  --kb-bg: var(--bg);
+  --kb-key-bg: linear-gradient(180deg, #1d3029 0%, #162720 100%);
+  --kb-fn-bg: linear-gradient(180deg, #12211c 0%, #0d1915 100%);
+  --kb-key-ink: #edf5ef;
+  --kb-fn-ink: #a7bbb2;
+  --kb-key-border: rgba(205, 231, 219, .10);
+  --kb-key-shadow: 0 1px 0 rgba(0, 0, 0, .34), inset 0 1px 0 rgba(255, 255, 255, .055);
+}
+
+dialog.keyboard-layer .kb-sheet {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(900px 520px at 12% 0%, rgba(45, 91, 73, .22), transparent 62%),
+    radial-gradient(700px 460px at 100% 100%, rgba(34, 74, 82, .16), transparent 64%);
+}
+
 /* Full-screen composer zoom */
 .contents[data-composer-zoom="true"] .app {
   max-width: none;

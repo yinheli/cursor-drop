@@ -79,6 +79,16 @@ fn key_endpoint_validates_and_sends_chords_without_history() {
     );
     assert_eq!(ok_f5.status, 200);
 
+    let ok_punct = post_key(
+        env.port,
+        &token,
+        json!({"key": "left_bracket", "modifiers": ["shift"]}),
+    );
+    assert_eq!(ok_punct.status, 200);
+
+    let ok_win = post_key(env.port, &token, json!({"key": "r", "modifiers": ["win"]}));
+    assert_eq!(ok_win.status, 200);
+
     assert_eq!(
         env.actions.key_chords.lock().unwrap().as_slice(),
         &[
@@ -100,6 +110,20 @@ fn key_endpoint_validates_and_sends_chords_without_history() {
                     control: true,
                     ..Modifiers::default()
                 }
+            },
+            KeyChord {
+                key: KeyId::LeftBracket,
+                modifiers: Modifiers {
+                    shift: true,
+                    ..Modifiers::default()
+                }
+            },
+            KeyChord {
+                key: KeyId::Letter(b'r'),
+                modifiers: Modifiers {
+                    meta: true,
+                    ..Modifiers::default()
+                }
             }
         ]
     );
@@ -112,13 +136,16 @@ fn key_endpoint_validates_and_sends_chords_without_history() {
         json!({"key": "f13"}),
         json!({"key": "ab"}),
         json!({"key": 7}),
+        json!({"key": "enter", "modifiers": ["meta"]}),
+        json!({"key": "enter", "modifiers": ["win", "win"]}),
+        json!({"key": "enter", "modifiers": ["primary", "control", "alt", "shift", "win", "alt"]}),
         json!({"key": "enter", "modifiers": ["primary", "control", "alt", "shift", "shift"]}),
     ] {
         let response = post_key(env.port, &token, payload);
         assert_eq!(response.status, 400);
         assert_eq!(response.json()["error"]["code"], "invalid_request");
     }
-    assert_eq!(env.actions.key_chords.lock().unwrap().len(), 3);
+    assert_eq!(env.actions.key_chords.lock().unwrap().len(), 5);
 
     env.actions
         .set_key_failure(Some(ActionFailure::new(ActionError::KeyFailed)));

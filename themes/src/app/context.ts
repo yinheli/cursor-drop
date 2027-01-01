@@ -9,6 +9,7 @@ import type {
   HostPlatform,
   KeyChordPayload,
   Message,
+  SendKeyResult,
 } from '../core/client';
 import type { QuickAction, QuickActionProfile, TemplateQuickAction } from '../core/quickActions';
 import type { Language, UiMessages } from '../i18n';
@@ -67,6 +68,14 @@ export interface AppContextValue {
   quickEditorOpen: boolean;
   openQuickEditor(): void;
   closeQuickEditor(): void;
+  keyboardOpen: boolean;
+  openKeyboard(): void;
+  closeKeyboard(): void;
+  sendKeyChord(
+    combo: KeyChordPayload,
+    glyph: string,
+    options?: { quiet?: boolean },
+  ): Promise<SendKeyResult>;
   saveQuickActions(actions: QuickAction[]): void;
   resetQuickActions(): void;
   switchQuickProfile(id: string): void;

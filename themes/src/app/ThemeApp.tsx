@@ -8,6 +8,7 @@ import {
   type ClientState,
   type KeyChordPayload,
   type Message,
+  type SendKeyResult,
   type SendOptions,
 } from '../core/client';
 import {
@@ -43,6 +44,7 @@ import { MessageViewer } from './MessageViewer';
 import { Modal } from './Modal';
 import { noticeResponds, resolveNotice, type NoticeSource } from './notices';
 import { QuickBarEditor } from './QuickBarEditor';
+import { RemoteKeyboard } from './RemoteKeyboard';
 import { SettingsDialog } from './SettingsDialog';
 import { StatsPage } from './StatsPage';
 import {
@@ -127,6 +129,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
   const quickSessionGenRef = useRef(0);
   const quickSyncChainRef = useRef<Promise<void>>(Promise.resolve());
   const [quickEditorOpen, setQuickEditorOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const quickKeySeqRef = useRef(0);
   const animatedEventSeqRef = useRef(0);
   const animatingRef = useRef(false);
@@ -1012,23 +1015,50 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     setQuickEditorOpen(false);
   }
 
-  function sendQuickAction(combo: KeyChordPayload, glyph: string): void {
-    if (client.getState().phase !== 'authorized') return;
+  function sendKeyChord(
+    combo: KeyChordPayload,
+    glyph: string,
+    options?: { quiet?: boolean },
+  ): Promise<SendKeyResult> {
+    if (client.getState().phase !== 'authorized') {
+      return Promise.resolve({ ok: false, reason: 'unauthorized', code: 'unauthorized' });
+    }
+    const quiet = options?.quiet === true;
     const seq = ++quickKeySeqRef.current;
-    client.play('tap');
-    void client.sendKey(combo).then((result) => {
+    if (!quiet) client.play('tap');
+    return client.sendKey(combo).then((result) => {
       if (result.ok) {
-        if (seq !== quickKeySeqRef.current) return;
-        setNoticeSource({ kind: 'quickKey', ok: true, glyph });
-        client.play('delivered');
-        return;
+        if (!quiet && seq === quickKeySeqRef.current) {
+          setNoticeSource({ kind: 'quickKey', ok: true, glyph });
+          client.play('delivered');
+        }
+        return result;
       }
       const code = result.code || result.reason || 'internal';
-      if (code === 'unauthorized' || code === 'stale') return;
+      if (code === 'unauthorized' || code === 'stale') return result;
       setNoticeSource({ kind: 'quickKey', ok: false, glyph, code });
       client.play('failed');
+      return result;
     });
   }
+
+  function sendQuickAction(combo: KeyChordPayload, glyph: string): void {
+    void sendKeyChord(combo, glyph);
+  }
+
+  function openKeyboard(): void {
+    if (client.getState().phase !== 'authorized') return;
+    composerRef.current?.blur();
+    setKeyboardOpen(true);
+  }
+
+  function closeKeyboard(): void {
+    setKeyboardOpen(false);
+  }
+
+  useEffect(() => {
+    if (state.phase !== 'authorized' && keyboardOpen) setKeyboardOpen(false);
+  }, [state.phase, keyboardOpen]);
 
   function insertTemplate(action: TemplateQuickAction): void {
     const content = resolveQuickText(action.content, lang);
@@ -1195,6 +1225,10 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
     quickEditorOpen,
     openQuickEditor,
     closeQuickEditor,
+    keyboardOpen,
+    openKeyboard,
+    closeKeyboard,
+    sendKeyChord,
     saveQuickActions: storeQuickActions,
     resetQuickActions,
     switchQuickProfile,
@@ -1218,6 +1252,7 @@ export function ThemeApp({ theme }: { theme: ThemeRuntime }) {
         <Layout />
         <SettingsDialog />
         <QuickBarEditor />
+        <RemoteKeyboard />
         <Modal
           open={deleteId !== null}
           id="deleteDialog"

@@ -26,7 +26,7 @@ function ArrowIcon() {
   );
 }
 
-export function TargetStrip() {
+export function TargetStrip({ detailsId = 'target-strip-details' }: { detailsId?: string } = {}) {
   const { state, t } = useApp();
   const target = state.target;
   const [open, setOpen] = useState(false);
@@ -120,7 +120,7 @@ export function TargetStrip() {
         type="button"
         className="target-strip-line target-strip-toggle"
         aria-expanded={open}
-        aria-controls={open ? 'target-strip-details' : undefined}
+        aria-controls={open ? detailsId : undefined}
         aria-label={
           open
             ? `${t.target.closeAria}: ${summary}`
@@ -153,7 +153,7 @@ export function TargetStrip() {
         </svg>
       </button>
       {open ? (
-        <dl className="target-strip-details" id="target-strip-details">
+        <dl className="target-strip-details" id={detailsId}>
           {details.map((row, index) => (
             <div className="target-strip-row" key={`${index}-${row.label}`}>
               <dt>{row.label}</dt>

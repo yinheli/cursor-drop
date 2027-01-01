@@ -136,12 +136,16 @@ describe('quick action text and glyphs', () => {
     expect(comboGlyph(['alt'], 'enter', 'macos')).toBe('⌥⏎');
     expect(comboGlyph(['primary', 'shift', 'control'], 'p', 'macos')).toBe('⌃⇧⌘P');
     expect(comboGlyph(['primary', 'alt', 'shift'], 'p', 'windows')).toBe('Ctrl+Alt+Shift+P');
+    expect(comboGlyph(['win', 'primary', 'alt'], 'r', 'windows')).toBe('Ctrl+Win+Alt+R');
+    expect(comboGlyph(['win'], 'p', 'macos')).toBe('⌘P');
+    expect(comboGlyph([], 'minus', 'macos')).toBe('-');
+    expect(comboGlyph(['shift'], 'slash', 'windows')).toBe('Shift+/');
     expect(comboGlyph(['control'], 'enter', 'windows')).toBe('Ctrl+⏎');
     expect(comboGlyph([], 'f5', 'windows')).toBe('F5');
   });
 
   it('folds Control into Ctrl on Windows only', () => {
-    expect(modifierOptions('windows').map((o) => o.id)).toEqual(['primary', 'alt', 'shift']);
+    expect(modifierOptions('windows').map((o) => o.id)).toEqual(['primary', 'win', 'alt', 'shift']);
     expect(modifierOptions('macos').map((o) => o.id)).toEqual([
       'primary',
       'control',
@@ -192,6 +196,97 @@ describe('quick action profiles', () => {
     expect(profiles).not.toBeNull();
     expect(activeQuickProfile(profiles || [])?.id).toBe('p-two');
     expect(parseQuickProfiles({ profiles: [] })).toEqual([]);
+  });
+
+  it('accepts punctuation keys and the win modifier', () => {
+    const profiles = parseQuickProfiles({
+      profiles: [
+        sampleProfile({
+          actions: [
+            { id: 'punct', kind: 'key', key: 'left_bracket', modifiers: ['shift'] },
+            { id: 'win-key', kind: 'key', key: 'r', modifiers: ['win'] },
+          ],
+        }),
+      ],
+    });
+    expect(profiles).not.toBeNull();
+    const actions = profiles?.[0].actions || [];
+    expect(actions[0] && actions[0].kind === 'key' ? actions[0].key : '').toBe('left_bracket');
+    expect(actions[0] && actions[0].kind === 'key' ? actions[0].modifiers : []).toEqual(['shift']);
+    expect(actions[1] && actions[1].kind === 'key' ? actions[1].modifiers : []).toEqual(['win']);
+    const allMods = parseQuickProfiles({
+      profiles: [
+        sampleProfile({
+          actions: [
+            {
+              id: 'all-mods',
+              kind: 'key',
+              key: 'p',
+              modifiers: ['win', 'shift', 'alt', 'control', 'primary'],
+            },
+          ],
+        }),
+      ],
+    });
+    const allAction = allMods?.[0].actions[0];
+    expect(allAction && allAction.kind === 'key' ? allAction.modifiers : []).toEqual([
+      'primary',
+      'control',
+      'alt',
+      'shift',
+      'win',
+    ]);
+    for (const bad of ['meta', 'cmd']) {
+      expect(
+        parseQuickProfiles({
+          profiles: [
+            sampleProfile({
+              actions: [
+                { id: 'bad-mod', kind: 'key', key: 'r', modifiers: [bad] } as unknown as QuickAction,
+              ],
+            }),
+          ],
+        }),
+      ).toBeNull();
+    }
+  });
+
+  it('rejects more than five modifiers', () => {
+    const profiles = parseQuickProfiles({
+      profiles: [
+        sampleProfile({
+          actions: [
+            {
+              id: 'too-many',
+              kind: 'key',
+              key: 'p',
+              modifiers: ['primary', 'control', 'alt', 'shift', 'win', 'alt'],
+            } as unknown as QuickAction,
+          ],
+        }),
+      ],
+    });
+    expect(profiles).toBeNull();
+  });
+
+  it('accepts Home and End keys', () => {
+    const profiles = parseQuickProfiles({
+      profiles: [
+        sampleProfile({
+          actions: [
+            { id: 'home', kind: 'key', key: 'home', modifiers: ['primary'] },
+            { id: 'end', kind: 'key', key: 'end', modifiers: ['shift'] },
+          ],
+        }),
+      ],
+    });
+    expect(profiles).not.toBeNull();
+    const actions = profiles?.[0].actions || [];
+    expect(actions.map((action) => (action.kind === 'key' ? action.key : ''))).toEqual([
+      'home',
+      'end',
+    ]);
+    expect(comboGlyph(['primary'], 'home', 'windows')).toBe('Ctrl+Home');
   });
 
   it('accepts digit keys and rejects invalid digit names', () => {

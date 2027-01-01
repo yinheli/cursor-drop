@@ -6,6 +6,7 @@ import {
   FUNCTION_KEYS,
   LETTER_KEYS,
   NAMED_KEYS,
+  PUNCTUATION_KEYS,
   QUICK_ACTIONS_MAX,
   QUICK_CONTENT_MAX,
   QUICK_LABEL_MAX,
@@ -1032,6 +1033,19 @@ export function QuickBarEditor() {
                 onClick={() => pickKey(key)}
               >
                 {key === 'space' ? qe.spaceName : keyGlyph(key, platform)}
+              </button>
+            ))}
+            {PUNCTUATION_KEYS.map((key) => (
+              <button
+                key={key}
+                className="quick-key"
+                type="button"
+                data-key={key}
+                aria-pressed={selectedKey === key}
+                lang="en"
+                onClick={() => pickKey(key)}
+              >
+                {keyGlyph(key, platform)}
               </button>
             ))}
             {FUNCTION_KEYS.map((key) => (

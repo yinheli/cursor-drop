@@ -328,6 +328,44 @@ export interface UiMessages {
     previewCap: string;
     previewEmpty: string;
   };
+  keyboard: {
+    title: string;
+    closeAria: string;
+    openAria: string;
+    openTitle: string;
+    platformAria: string;
+    trayAria: string;
+    groupsAria: string;
+    arrowsAria: string;
+    switchGroupAria(name: string): string;
+    edit: string;
+    editTitle: string;
+    trayEmpty: string;
+    echoRecent: string;
+    echoIdle: string;
+    echoPending: string;
+    echoHeld(label: string): string;
+    echoError: string;
+    layerToSymbolsAria: string;
+    layerToLettersAria: string;
+    send: string;
+    clear: string;
+    sendCharAria(label: string): string;
+    modifierAria(name: string): string;
+    modifierTitle(name: string): string;
+    keys: {
+      esc: string;
+      tab: string;
+      caps: string;
+      backspace: string;
+      enter: string;
+      space: string;
+      up: string;
+      down: string;
+      left: string;
+      right: string;
+    };
+  };
   gate: {
     deviceLabel: string;
     fallbackDevice: string;
@@ -657,6 +695,44 @@ export const ui: Record<Language, UiMessages> = {
       spaceName: '空格',
       previewCap: '将发送',
       previewEmpty: '先选一个按键',
+    },
+    keyboard: {
+      title: '遥控键盘',
+      closeAria: '收起键盘',
+      openAria: '打开遥控键盘',
+      openTitle: '打开遥控键盘',
+      platformAria: '主机平台',
+      trayAria: '快捷动作托盘',
+      groupsAria: '快捷分组',
+      arrowsAria: '方向键',
+      switchGroupAria: (name) => '切换到分组 ' + name,
+      edit: '编辑',
+      editTitle: '编辑快捷条',
+      trayEmpty: '这个分组还没有快捷按钮，点右侧「编辑」添加。',
+      echoRecent: '最近发送',
+      echoIdle: '等待按键',
+      echoPending: '待发送组合键',
+      echoHeld: (label) => '已按住 ' + label,
+      echoError: '发送失败',
+      layerToSymbolsAria: '切换到数字和符号',
+      layerToLettersAria: '切换回字母键盘',
+      send: '发送',
+      clear: '清除',
+      sendCharAria: (label) => '发送 ' + label,
+      modifierAria: (name) => name + ' 修饰键',
+      modifierTitle: (name) => name + '：点一下锁定，再点取消',
+      keys: {
+        esc: 'Esc',
+        tab: 'Tab',
+        caps: '大写锁定',
+        backspace: '退格',
+        enter: '回车',
+        space: '空格',
+        up: '上箭头',
+        down: '下箭头',
+        left: '左箭头',
+        right: '右箭头',
+      },
     },
     gate: {
       deviceLabel: '这台设备',
@@ -1015,6 +1091,44 @@ export const ui: Record<Language, UiMessages> = {
       spaceName: 'Space',
       previewCap: 'Will send',
       previewEmpty: 'Pick a key first',
+    },
+    keyboard: {
+      title: 'Remote keyboard',
+      closeAria: 'Hide keyboard',
+      openAria: 'Open remote keyboard',
+      openTitle: 'Open remote keyboard',
+      platformAria: 'Host platform',
+      trayAria: 'Quick actions tray',
+      groupsAria: 'Quick groups',
+      arrowsAria: 'Arrow keys',
+      switchGroupAria: (name) => 'Switch to group ' + name,
+      edit: 'Edit',
+      editTitle: 'Edit quick bar',
+      trayEmpty: 'No quick actions in this group. Tap Edit to add some.',
+      echoRecent: 'Last sent',
+      echoIdle: 'Waiting for a key',
+      echoPending: 'Pending chord',
+      echoHeld: (label) => 'Held ' + label,
+      echoError: 'Send failed',
+      layerToSymbolsAria: 'Switch to numbers and symbols',
+      layerToLettersAria: 'Switch back to letters',
+      send: 'Send',
+      clear: 'Clear',
+      sendCharAria: (label) => 'Send ' + label,
+      modifierAria: (name) => name + ' modifier',
+      modifierTitle: (name) => name + ': tap to latch, tap again to release',
+      keys: {
+        esc: 'Esc',
+        tab: 'Tab',
+        caps: 'Caps lock',
+        backspace: 'Backspace',
+        enter: 'Enter',
+        space: 'Space',
+        up: 'Up arrow',
+        down: 'Down arrow',
+        left: 'Left arrow',
+        right: 'Right arrow',
+      },
     },
     gate: {
       deviceLabel: 'This device',

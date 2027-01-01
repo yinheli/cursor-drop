@@ -28,7 +28,7 @@
 
 ## 快捷键与快捷条
 
-常用的按键做成按钮，常用的话存成快捷短语。不用背快捷键，也不用切回键盘。 按键直接发到电脑。 回车、Esc、Tab、空格、退格、方向键、F1–F12、字母、数字，都能加 ⌘ / Ctrl / Option / Shift。 短语只填，不替你发。 点一下先放进输入框。发不发、什么时候发，你决定。 可以分组，也能随手改。 快捷栏存在电脑上，换手机或重新扫码都还在。示例沿用作者本地「默认」分组的顺序。
+常用的按键做成按钮，常用的话存成快捷短语。不用背快捷键，也不用切回键盘。 按键直接发到电脑。 回车、Esc、Tab、空格、退格、方向键、F1–F12、字母、数字和常用标点，都能加 ⌘ / Ctrl / Option / Shift（Windows 还可加 Win）。 短语只填，不替你发。 点一下先放进输入框。发不发、什么时候发，你决定。 可以分组，也能随手改。 快捷栏存在电脑上，换手机或重新扫码都还在。示例沿用作者本地「默认」分组的顺序。
 
 ## Agents
 
@@ -98,7 +98,7 @@
 
 ### 能发快捷键和常用短语吗？
 
-能。发送时可以附带回车或 Option / Alt + 回车；输入框上方的快捷条可以点按发组合键（回车、Esc、Tab、方向键、F1–F12、字母和数字加修饰键），也可以把常用语句填进输入框。快捷条可以分组、编辑、排序，保存在电脑上。
+能。发送时可以附带回车或 Option / Alt + 回车；输入框上方的快捷条可以点按发组合键（回车、Esc、Tab、方向键、标点、F1–F12、字母和数字加修饰键，Windows 还可加 Win），也可以把常用语句填进输入框。快捷条可以分组、编辑、排序，保存在电脑上。
 
 ### 能换成自己的主题吗？
 
@@ -144,7 +144,7 @@ You don't have to get up. Pointer, scroll, zoom, click, drag-select: your thumb 
 
 ## Keys and quick bar
 
-Turn the keys you use into buttons, and save phrases you type all the time. No shortcuts to memorize, no reaching for the keyboard. A key press goes straight to the computer. Enter, Esc, Tab, space, backspace, arrows, F1–F12, letters and digits, with ⌘ / Ctrl / Option / Shift. A phrase fills the box. It won't send. Tap it and the text goes into the composer. Whether and when to send is up to you. Group them, reorder them, edit them. They live on the computer, so a new phone or a fresh scan keeps them. The mock uses the author's own "Default" group order.
+Turn the keys you use into buttons, and save phrases you type all the time. No shortcuts to memorize, no reaching for the keyboard. A key press goes straight to the computer. Enter, Esc, Tab, space, backspace, arrows, F1–F12, letters, digits and punctuation, with ⌘ / Ctrl / Option / Shift (plus Win on Windows). A phrase fills the box. It won't send. Tap it and the text goes into the composer. Whether and when to send is up to you. Group them, reorder them, edit them. They live on the computer, so a new phone or a fresh scan keeps them. The mock uses the author's own "Default" group order.
 
 ## Agents
 
@@ -214,7 +214,7 @@ Yes. Every window across all displays and desktops is listed. Tap to bring it fo
 
 ### Can I send shortcuts and quick phrases?
 
-Yes. A send can optionally end with Enter or Option / Alt + Enter. The quick bar above the composer sends key chords (Enter, Esc, Tab, arrows, F1–F12, letters and digits with modifiers) or fills the composer with a saved phrase. Quick actions can be grouped, edited, and reordered, and they live on the computer.
+Yes. A send can optionally end with Enter or Option / Alt + Enter. The quick bar above the composer sends key chords (Enter, Esc, Tab, arrows, punctuation, F1–F12, letters and digits with modifiers, plus Win on Windows) or fills the composer with a saved phrase. Quick actions can be grouped, edited, and reordered, and they live on the computer.
 
 ### Can I use my own theme?
 

@@ -178,6 +178,9 @@ fn quick_actions_api_rejects_invalid_payloads_without_overwriting() {
             json!({"id": "a-1", "kind": "key", "key": "enter", "modifiers": ["meta"]})
         ])]}),
         json!({"profiles": [profile("p-one", "One", true, vec![
+            json!({"id": "a-1", "kind": "key", "key": "enter", "modifiers": ["win", "win"]})
+        ])]}),
+        json!({"profiles": [profile("p-one", "One", true, vec![
             json!({"id": "a-1", "kind": "template", "label": "x", "content": ""})
         ])]}),
         json!({"profiles": [profile("p-one", "One", true, vec![

@@ -35,21 +35,23 @@ export function QuickBar() {
     sendQuickAction,
     insertTemplate,
     openQuickEditor,
+    keyboardOpen,
+    openKeyboard,
     client,
   } = useApp();
   const wrapRef = useRef<HTMLDivElement>(null);
-  const barRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef(0);
   const [firedId, setFiredId] = useState<string | null>(null);
 
   const updateFades = useCallback(() => {
     const wrap = wrapRef.current;
-    const bar = barRef.current;
-    if (!wrap || !bar) return;
-    wrap.classList.toggle('can-left', bar.scrollLeft > 2);
+    const scroll = scrollRef.current;
+    if (!wrap || !scroll) return;
+    wrap.classList.toggle('can-left', scroll.scrollLeft > 2);
     wrap.classList.toggle(
       'can-right',
-      bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 2,
+      scroll.scrollLeft + scroll.clientWidth < scroll.scrollWidth - 2,
     );
   }, []);
 
@@ -58,20 +60,20 @@ export function QuickBar() {
   }, [updateFades, quickActions, lang]);
 
   useEffect(() => {
-    const bar = barRef.current;
-    if (!bar) return;
-    bar.addEventListener('scroll', updateFades, { passive: true });
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    scroll.addEventListener('scroll', updateFades, { passive: true });
     window.addEventListener('resize', updateFades);
     let observer: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
       observer = new ResizeObserver(updateFades);
-      observer.observe(bar);
+      observer.observe(scroll);
     }
     if (document.fonts && document.fonts.ready) {
       void document.fonts.ready.then(updateFades);
     }
     return () => {
-      bar.removeEventListener('scroll', updateFades);
+      scroll.removeEventListener('scroll', updateFades);
       window.removeEventListener('resize', updateFades);
       if (observer) observer.disconnect();
     };
@@ -100,13 +102,42 @@ export function QuickBar() {
 
   return (
     <div className="quickbar-wrap" ref={wrapRef}>
-      <div
-        className="quickbar"
-        ref={barRef}
-        role="group"
-        aria-label={q.toolbarAria}
-        data-quickbar
-      >        {keys.map((action) => {
+      <button
+        className={'q-toggle' + (keyboardOpen ? ' is-active' : '')}
+        type="button"
+        aria-haspopup="dialog"
+        aria-controls="keyboard-dialog"
+        aria-expanded={keyboardOpen}
+        aria-label={t.keyboard.openAria}
+        title={t.keyboard.openTitle}
+        data-quick-keyboard
+        onClick={() => {
+          openKeyboard();
+        }}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="17"
+          height="17"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="6.5" width="18" height="11" rx="2" />
+          <path d="M7 10.2h.01M10.3 10.2h.01M13.6 10.2h.01M16.9 10.2h.01M7 13.5h.01M16.9 13.5h.01M9.8 13.5h4.4" />
+        </svg>
+      </button>
+      <div className="quickbar-scroll" id="quickbar-scroll" ref={scrollRef}>
+        <div
+          className="quickbar"
+          role="group"
+          aria-label={q.toolbarAria}
+          data-quickbar
+        >
+        {keys.map((action) => {
           const glyph = actionComboGlyph(action, platform);
           const label = resolveQuickText(action.label, lang);
           const title = q.keyTitle(label ? glyph + ' ' + label : glyph);
@@ -161,6 +192,7 @@ export function QuickBar() {
           {PENCIL_SVG}
           <span>{q.edit}</span>
         </button>
+        </div>
       </div>
     </div>
   );

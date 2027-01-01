@@ -8,8 +8,8 @@ chunks. Visual identity belongs to each theme; product behavior belongs to share
 | Layer | Path | Owns |
 |---|---|---|
 | Domain/runtime | `src/core/` | API/state/auth, history virtualization, quick actions, input control math, sound engine, text safety helpers, stats aggregation/care tiers (`stats.ts`), target/agents/windows SSE normalization (`targetStream.ts`, `agentsStream.ts`, `windowsStream.ts`), theme switch storage |
-| Shared UI | `src/app/` | Behavior primitives and overlays shared by every built-in theme: `ThemeApp`, `AuthStage` (gate/app crossfade stage), `Gate`, `AppBody`, `HistoryList`, `MessageViewer` (double-tap fullscreen message reader), `SendButton`, `ThemeNotice`, `QuickBar`, `TargetStrip`, `HistoryControlDock`, `ControlPanel`, `AgentsPanel`, `WindowPanel`, `StatsPage`, stats share image builder (`statsShare.ts`), settings and quick-bar editors |
-| Shared styles | `src/styles/` | Reset/base, tokenized control deck, shared chrome skeleton (`chrome.css`), tokenized stats page (`stats.css`) |
+| Shared UI | `src/app/` | Behavior primitives and overlays shared by every built-in theme: `ThemeApp`, `AuthStage` (gate/app crossfade stage), `Gate`, `AppBody`, `HistoryList`, `MessageViewer` (double-tap fullscreen message reader), `SendButton`, `ThemeNotice`, `QuickBar`, `RemoteKeyboard`, `TargetStrip`, `HistoryControlDock`, `ControlPanel`, `AgentsPanel`, `WindowPanel`, `StatsPage`, stats share image builder (`statsShare.ts`), settings and quick-bar editors |
+| Shared styles | `src/styles/` | Reset/base, tokenized control deck, shared chrome skeleton (`chrome.css`), full-screen keyboard (`keyboard.css`), tokenized stats page (`stats.css`) |
 | Registry | `src/app/themeRegistry.ts` | Single place for built-in theme ids, lazy loaders, document meta, picker swatches and the default theme |
 | Theme | `<id>/` | Manifest, fonts/assets, CSS tokens, visual layout composition and theme-voice copy |
 

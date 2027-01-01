@@ -7,8 +7,8 @@ export const QUICK_ACTIONS_MAX = 100;
 export const QUICK_PROFILES_MAX = 20;
 export const QUICK_PROFILE_NAME_MAX = 40;
 
-export type Modifier = 'primary' | 'control' | 'alt' | 'shift';
-export const MODIFIER_ORDER: Modifier[] = ['primary', 'control', 'alt', 'shift'];
+export type Modifier = 'primary' | 'control' | 'alt' | 'shift' | 'win';
+export const MODIFIER_ORDER: Modifier[] = ['primary', 'control', 'alt', 'shift', 'win'];
 
 export const NAMED_KEYS = [
   'enter',
@@ -20,8 +20,24 @@ export const NAMED_KEYS = [
   'down',
   'left',
   'right',
+  'home',
+  'end',
 ] as const;
 export type NamedKey = (typeof NAMED_KEYS)[number];
+
+export const PUNCTUATION_KEYS = [
+  'minus',
+  'equal',
+  'left_bracket',
+  'right_bracket',
+  'backslash',
+  'semicolon',
+  'quote',
+  'comma',
+  'period',
+  'slash',
+] as const;
+export type PunctuationKey = (typeof PUNCTUATION_KEYS)[number];
 
 export const FUNCTION_KEYS = [
   'f1',
@@ -72,10 +88,13 @@ export type LetterKey = (typeof LETTER_KEYS)[number];
 export const DIGIT_KEYS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 export type DigitKey = (typeof DIGIT_KEYS)[number];
 
-export type KeyName = NamedKey | FunctionKey | LetterKey | DigitKey;
+export type KeyName = NamedKey | PunctuationKey | FunctionKey | LetterKey | DigitKey;
 
 export const KEY_NAME_SET: Record<string, true> = {};
 NAMED_KEYS.forEach((key) => {
+  KEY_NAME_SET[key] = true;
+});
+PUNCTUATION_KEYS.forEach((key) => {
   KEY_NAME_SET[key] = true;
 });
 FUNCTION_KEYS.forEach((key) => {
@@ -160,7 +179,9 @@ function parseAction(raw: unknown): QuickAction | null {
       return null;
     }
     if (!isKeyName(value.key)) return null;
-    if (!Array.isArray(value.modifiers)) return null;
+    if (!Array.isArray(value.modifiers) || value.modifiers.length > MODIFIER_ORDER.length) {
+      return null;
+    }
     const modifiers: Modifier[] = [];
     for (const item of value.modifiers) {
       if (
@@ -453,6 +474,18 @@ const MAC_KEY_GLYPH: Record<KeyName, string> = {
   down: '↓',
   left: '←',
   right: '→',
+  home: 'Home',
+  end: 'End',
+  minus: '-',
+  equal: '=',
+  left_bracket: '[',
+  right_bracket: ']',
+  backslash: '\\',
+  semicolon: ';',
+  quote: "'",
+  comma: ',',
+  period: '.',
+  slash: '/',
   f1: 'F1',
   f2: 'F2',
   f3: 'F3',
@@ -520,6 +553,7 @@ export function comboGlyph(
   if (platform === 'windows') {
     const parts: string[] = [];
     if (selected.has('primary') || selected.has('control')) parts.push('Ctrl');
+    if (selected.has('win')) parts.push('Win');
     if (selected.has('alt')) parts.push('Alt');
     if (selected.has('shift')) parts.push('Shift');
     parts.push(keyGlyph(key, platform));
@@ -529,7 +563,7 @@ export function comboGlyph(
   if (selected.has('control')) prefix += '⌃';
   if (selected.has('alt')) prefix += '⌥';
   if (selected.has('shift')) prefix += '⇧';
-  if (selected.has('primary')) prefix += '⌘';
+  if (selected.has('primary') || selected.has('win')) prefix += '⌘';
   return prefix + keyGlyph(key, platform);
 }
 
@@ -547,6 +581,7 @@ export function modifierOptions(platform: HostPlatform): ModifierOption[] {
   if (platform === 'windows') {
     return [
       { id: 'primary', glyph: 'Ctrl', label: '' },
+      { id: 'win', glyph: '⊞', label: 'Win' },
       { id: 'alt', glyph: 'Alt', label: '' },
       { id: 'shift', glyph: 'Shift', label: '' },
     ];

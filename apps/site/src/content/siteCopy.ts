@@ -88,7 +88,7 @@ export const FAQ: Record<'zh' | 'en', FaqItem[]> = {
     },
     {
       "q": "能发快捷键和常用短语吗？",
-      "a": "能。发送时可以附带回车或 Option / Alt + 回车；输入框上方的快捷条可以点按发组合键（回车、Esc、Tab、方向键、F1–F12、字母和数字加修饰键），也可以把常用语句填进输入框。快捷条可以分组、编辑、排序，保存在电脑上。"
+      "a": "能。发送时可以附带回车或 Option / Alt + 回车；输入框上方的快捷条可以点按发组合键（回车、Esc、Tab、方向键、标点、F1–F12、字母和数字加修饰键，Windows 还可加 Win），也可以把常用语句填进输入框。快捷条可以分组、编辑、排序，保存在电脑上。"
     },
     {
       "q": "能换成自己的主题吗？",
@@ -146,7 +146,7 @@ export const FAQ: Record<'zh' | 'en', FaqItem[]> = {
     },
     {
       "q": "Can I send shortcuts and quick phrases?",
-      "a": "Yes. A send can optionally end with Enter or Option / Alt + Enter. The quick bar above the composer sends key chords (Enter, Esc, Tab, arrows, F1–F12, letters and digits with modifiers) or fills the composer with a saved phrase. Quick actions can be grouped, edited, and reordered, and they live on the computer."
+      "a": "Yes. A send can optionally end with Enter or Option / Alt + Enter. The quick bar above the composer sends key chords (Enter, Esc, Tab, arrows, punctuation, F1–F12, letters and digits with modifiers, plus Win on Windows) or fills the composer with a saved phrase. Quick actions can be grouped, edited, and reordered, and they live on the computer."
     },
     {
       "q": "Can I use my own theme?",

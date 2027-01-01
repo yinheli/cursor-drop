@@ -23,9 +23,21 @@ pub(crate) enum KeyId {
     Down,
     Left,
     Right,
+    Home,
+    End,
     Function(u8),
     Letter(u8),
     Digit(u8),
+    Minus,
+    Equal,
+    LeftBracket,
+    RightBracket,
+    Backslash,
+    Semicolon,
+    Quote,
+    Comma,
+    Period,
+    Slash,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,6 +58,18 @@ impl KeyId {
             "down" => Some(Self::Down),
             "left" => Some(Self::Left),
             "right" => Some(Self::Right),
+            "home" => Some(Self::Home),
+            "end" => Some(Self::End),
+            "minus" => Some(Self::Minus),
+            "equal" => Some(Self::Equal),
+            "left_bracket" => Some(Self::LeftBracket),
+            "right_bracket" => Some(Self::RightBracket),
+            "backslash" => Some(Self::Backslash),
+            "semicolon" => Some(Self::Semicolon),
+            "quote" => Some(Self::Quote),
+            "comma" => Some(Self::Comma),
+            "period" => Some(Self::Period),
+            "slash" => Some(Self::Slash),
             _ => {
                 if let Some(number) = raw.strip_prefix('f')
                     && !number.starts_with('0')
@@ -154,7 +178,7 @@ impl KeyChord {
         };
         let Some(key) = KeyId::parse(raw_key) else {
             return Err(
-                "key must be enter, esc, tab, space, backspace, up, down, left, right, f1-f12, a-z or 0-9",
+                "key must be enter, esc, tab, space, backspace, up, down, left, right, home, end, minus, equal, left_bracket, right_bracket, backslash, semicolon, quote, comma, period, slash, f1-f12, a-z or 0-9",
             );
         };
 
@@ -162,8 +186,8 @@ impl KeyChord {
         match map.get("modifiers") {
             None | Some(Value::Null) => {}
             Some(Value::Array(items)) => {
-                if items.len() > 4 {
-                    return Err("modifiers must not contain more than 4 entries");
+                if items.len() > 5 {
+                    return Err("modifiers must not contain more than 5 entries");
                 }
                 for item in items {
                     let Some(name) = item.as_str() else {
@@ -174,9 +198,10 @@ impl KeyChord {
                         "control" => &mut modifiers.control,
                         "alt" => &mut modifiers.alt,
                         "shift" => &mut modifiers.shift,
+                        "win" => &mut modifiers.meta,
                         _ => {
                             return Err(
-                                "modifiers may only contain primary, control, alt and shift",
+                                "modifiers may only contain primary, control, alt, shift and win",
                             );
                         }
                     };
@@ -302,6 +327,8 @@ fn key_code(key: KeyId) -> Option<u32> {
         KeyId::Down => 125,
         KeyId::Left => 123,
         KeyId::Right => 124,
+        KeyId::Home => 115,
+        KeyId::End => 119,
         KeyId::Function(1) => 122,
         KeyId::Function(2) => 120,
         // enigo 0.6.1 does not set SecondaryFn for F3 (F1/F2/F4-F12 do).
@@ -315,6 +342,16 @@ fn key_code(key: KeyId) -> Option<u32> {
         KeyId::Function(10) => 109,
         KeyId::Function(11) => 103,
         KeyId::Function(12) => 111,
+        KeyId::Minus => 27,
+        KeyId::Equal => 24,
+        KeyId::LeftBracket => 33,
+        KeyId::RightBracket => 30,
+        KeyId::Backslash => 42,
+        KeyId::Semicolon => 41,
+        KeyId::Quote => 39,
+        KeyId::Comma => 43,
+        KeyId::Period => 47,
+        KeyId::Slash => 44,
         KeyId::Letter(b'a') => 0,
         KeyId::Letter(b'b') => 11,
         KeyId::Letter(b'c') => 8,
@@ -367,7 +404,19 @@ fn key_code(key: KeyId) -> Option<u32> {
         KeyId::Down => 0x28,
         KeyId::Left => 0x25,
         KeyId::Right => 0x27,
+        KeyId::Home => 0x24,
+        KeyId::End => 0x23,
         KeyId::Function(n) if (1..=12).contains(&n) => 0x6F + u32::from(n),
+        KeyId::Minus => 0xBD,
+        KeyId::Equal => 0xBB,
+        KeyId::LeftBracket => 0xDB,
+        KeyId::RightBracket => 0xDD,
+        KeyId::Backslash => 0xDC,
+        KeyId::Semicolon => 0xBA,
+        KeyId::Quote => 0xDE,
+        KeyId::Comma => 0xBC,
+        KeyId::Period => 0xBE,
+        KeyId::Slash => 0xBF,
         KeyId::Letter(letter) if letter.is_ascii_lowercase() => {
             u32::from(letter.to_ascii_uppercase())
         }
@@ -416,12 +465,43 @@ mod tests {
             KeyId::Backspace
         );
         assert_eq!(parse(json!({"key": "left"})).unwrap().key, KeyId::Left);
+        assert_eq!(parse(json!({"key": "home"})).unwrap().key, KeyId::Home);
+        assert_eq!(parse(json!({"key": "end"})).unwrap().key, KeyId::End);
         let digit =
             parse(json!({"key": "1", "modifiers": ["primary"]})).expect("valid digit chord");
         assert_eq!(digit.key, KeyId::Digit(b'1'));
         assert!(digit.modifiers.primary);
         assert_eq!(parse(json!({"key": "0"})).unwrap().key, KeyId::Digit(b'0'));
         assert_eq!(parse(json!({"key": "9"})).unwrap().key, KeyId::Digit(b'9'));
+        assert_eq!(parse(json!({"key": "minus"})).unwrap().key, KeyId::Minus);
+        assert_eq!(parse(json!({"key": "equal"})).unwrap().key, KeyId::Equal);
+        assert_eq!(
+            parse(json!({"key": "left_bracket"})).unwrap().key,
+            KeyId::LeftBracket
+        );
+        assert_eq!(
+            parse(json!({"key": "right_bracket"})).unwrap().key,
+            KeyId::RightBracket
+        );
+        assert_eq!(
+            parse(json!({"key": "backslash"})).unwrap().key,
+            KeyId::Backslash
+        );
+        assert_eq!(
+            parse(json!({"key": "semicolon"})).unwrap().key,
+            KeyId::Semicolon
+        );
+        assert_eq!(parse(json!({"key": "quote"})).unwrap().key, KeyId::Quote);
+        assert_eq!(parse(json!({"key": "comma"})).unwrap().key, KeyId::Comma);
+        assert_eq!(parse(json!({"key": "period"})).unwrap().key, KeyId::Period);
+        assert_eq!(parse(json!({"key": "slash"})).unwrap().key, KeyId::Slash);
+        let win = parse(json!({"key": "r", "modifiers": ["win"]})).expect("win chord");
+        assert!(win.modifiers.meta);
+        assert!(!win.modifiers.primary);
+        let all =
+            parse(json!({"key": "p", "modifiers": ["primary", "control", "alt", "shift", "win"]}))
+                .expect("five modifiers");
+        assert!(all.modifiers.meta && all.modifiers.primary && all.modifiers.shift);
     }
 
     #[test]
@@ -443,6 +523,8 @@ mod tests {
         assert!(parse(json!({"key": "p", "modifiers": [1]})).is_err());
         assert!(parse(json!({"key": "p", "modifiers": ["meta"]})).is_err());
         assert!(parse(json!({"key": "p", "modifiers": ["shift", "shift"]})).is_err());
+        assert!(parse(json!({"key": "p", "modifiers": ["win", "win"]})).is_err());
+        assert!(parse(json!({"key": "p", "modifiers": ["win", "primary", "control", "alt", "shift", "win"]})).is_err());
         assert!(
             parse(json!({"key": "p", "modifiers": ["primary", "control", "alt", "shift", "alt"]}))
                 .is_err()
@@ -521,6 +603,18 @@ mod tests {
         assert_eq!(key_code(KeyId::Down), Some(125));
         assert_eq!(key_code(KeyId::Left), Some(123));
         assert_eq!(key_code(KeyId::Right), Some(124));
+        assert_eq!(key_code(KeyId::Home), Some(115));
+        assert_eq!(key_code(KeyId::End), Some(119));
+        assert_eq!(key_code(KeyId::Minus), Some(27));
+        assert_eq!(key_code(KeyId::Equal), Some(24));
+        assert_eq!(key_code(KeyId::LeftBracket), Some(33));
+        assert_eq!(key_code(KeyId::RightBracket), Some(30));
+        assert_eq!(key_code(KeyId::Backslash), Some(42));
+        assert_eq!(key_code(KeyId::Semicolon), Some(41));
+        assert_eq!(key_code(KeyId::Quote), Some(39));
+        assert_eq!(key_code(KeyId::Comma), Some(43));
+        assert_eq!(key_code(KeyId::Period), Some(47));
+        assert_eq!(key_code(KeyId::Slash), Some(44));
     }
 
     #[cfg(target_os = "macos")]
@@ -539,6 +633,11 @@ mod tests {
             modifier_keys(all),
             vec![Key::Control, Key::Alt, Key::Shift, Key::Meta]
         );
+        let win = Modifiers {
+            meta: true,
+            ..Modifiers::default()
+        };
+        assert_eq!(modifier_keys(win), vec![Key::Meta]);
         assert!(modifier_keys(Modifiers::default()).is_empty());
     }
 
@@ -576,6 +675,8 @@ mod tests {
         assert_eq!(key_code(KeyId::Down), Some(0x28));
         assert_eq!(key_code(KeyId::Left), Some(0x25));
         assert_eq!(key_code(KeyId::Right), Some(0x27));
+        assert_eq!(key_code(KeyId::Home), Some(0x24));
+        assert_eq!(key_code(KeyId::End), Some(0x23));
         for n in 1..=12u8 {
             assert_eq!(key_code(KeyId::Function(n)), Some(0x6F + u32::from(n)));
         }
@@ -588,6 +689,16 @@ mod tests {
         for digit in b'0'..=b'9' {
             assert_eq!(key_code(KeyId::Digit(digit)), Some(u32::from(digit)));
         }
+        assert_eq!(key_code(KeyId::Minus), Some(0xBD));
+        assert_eq!(key_code(KeyId::Equal), Some(0xBB));
+        assert_eq!(key_code(KeyId::LeftBracket), Some(0xDB));
+        assert_eq!(key_code(KeyId::RightBracket), Some(0xDD));
+        assert_eq!(key_code(KeyId::Backslash), Some(0xDC));
+        assert_eq!(key_code(KeyId::Semicolon), Some(0xBA));
+        assert_eq!(key_code(KeyId::Quote), Some(0xDE));
+        assert_eq!(key_code(KeyId::Comma), Some(0xBC));
+        assert_eq!(key_code(KeyId::Period), Some(0xBE));
+        assert_eq!(key_code(KeyId::Slash), Some(0xBF));
     }
 
     #[cfg(target_os = "windows")]
@@ -603,6 +714,13 @@ mod tests {
             meta: false,
         };
         assert_eq!(modifier_keys(all), vec![Key::Control, Key::Alt, Key::Shift]);
+        assert_eq!(
+            modifier_keys(Modifiers {
+                meta: true,
+                ..Modifiers::default()
+            }),
+            vec![Key::Meta]
+        );
         assert!(modifier_keys(Modifiers::default()).is_empty());
     }
 

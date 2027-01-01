@@ -9,7 +9,7 @@ pub(crate) const MAX_PROFILE_NAME_CHARS: usize = 40;
 const MAX_LABEL_CHARS: usize = 24;
 const MAX_CONTENT_CHARS: usize = 2000;
 
-const NAMED_KEYS: [&str; 9] = [
+const NAMED_KEYS: [&str; 21] = [
     "enter",
     "esc",
     "tab",
@@ -19,11 +19,23 @@ const NAMED_KEYS: [&str; 9] = [
     "down",
     "left",
     "right",
+    "home",
+    "end",
+    "minus",
+    "equal",
+    "left_bracket",
+    "right_bracket",
+    "backslash",
+    "semicolon",
+    "quote",
+    "comma",
+    "period",
+    "slash",
 ];
 const FUNCTION_KEYS: [&str; 12] = [
     "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
 ];
-const MODIFIERS: [&str; 4] = ["primary", "control", "alt", "shift"];
+const MODIFIERS: [&str; 5] = ["primary", "control", "alt", "shift", "win"];
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
@@ -352,6 +364,118 @@ mod tests {
         assert!(!valid_key_name("１"));
         assert!(!valid_key_name("-"));
         assert!(!valid_key_name(""));
+        for key in [
+            "home",
+            "end",
+            "minus",
+            "equal",
+            "left_bracket",
+            "right_bracket",
+            "backslash",
+            "semicolon",
+            "quote",
+            "comma",
+            "period",
+            "slash",
+        ] {
+            assert!(valid_key_name(key), "punctuation key {key}");
+        }
+    }
+
+    #[test]
+    fn allowlists_match_the_keys_endpoint() {
+        use crate::core::keys::KeyChord;
+
+        fn keys_accept(key: &str, modifiers: &[&str]) -> bool {
+            let value = json!({ "key": key, "modifiers": modifiers });
+            KeyChord::parse(value.as_object().unwrap()).is_ok()
+        }
+
+        fn actions_accept(key: &str, modifiers: &[&str]) -> bool {
+            let state = json!({
+                "profiles": [{
+                    "id": "p-one",
+                    "name": "One",
+                    "active": true,
+                    "actions": [{
+                        "id": "a-one",
+                        "kind": "key",
+                        "key": key,
+                        "modifiers": modifiers
+                    }]
+                }]
+            });
+            validate_state(&state).is_ok()
+        }
+
+        let mut keys: Vec<String> = NAMED_KEYS.iter().map(|key| key.to_string()).collect();
+        keys.extend(FUNCTION_KEYS.iter().map(|key| key.to_string()));
+        keys.extend(('a'..='z').map(String::from));
+        keys.extend(('0'..='9').map(String::from));
+        for key in &keys {
+            assert!(keys_accept(key, &[]), "keys endpoint rejects {key}");
+            assert!(actions_accept(key, &[]), "quick actions rejects {key}");
+        }
+        for key in ["", "-", "return", "nope"] {
+            assert!(!keys_accept(key, &[]), "keys endpoint accepts {key}");
+            assert!(!actions_accept(key, &[]), "quick actions accepts {key}");
+        }
+
+        let modifiers = ["primary", "control", "alt", "shift", "win"];
+        for modifier in modifiers {
+            assert!(
+                keys_accept("p", &[modifier]),
+                "keys endpoint rejects {modifier}"
+            );
+            assert!(
+                actions_accept("p", &[modifier]),
+                "quick actions rejects {modifier}"
+            );
+        }
+        for modifier in ["meta", "cmd", "super"] {
+            assert!(
+                !keys_accept("p", &[modifier]),
+                "keys endpoint accepts {modifier}"
+            );
+            assert!(
+                !actions_accept("p", &[modifier]),
+                "quick actions accepts {modifier}"
+            );
+        }
+        let all = ["primary", "control", "alt", "shift", "win"];
+        assert!(keys_accept("p", &all));
+        assert!(actions_accept("p", &all));
+        let too_many = ["primary", "control", "alt", "shift", "win", "alt"];
+        assert!(!keys_accept("p", &too_many));
+        assert!(!actions_accept("p", &too_many));
+    }
+
+    #[test]
+    fn accepts_punctuation_keys_and_win_modifier_and_rejects_six_modifiers() {
+        let valid = json!({
+            "profiles": [{
+                "id": "p-one",
+                "name": "One",
+                "active": true,
+                "actions": [
+                    { "id": "a-1", "kind": "key", "key": "left_bracket", "modifiers": ["shift"] },
+                    { "id": "a-2", "kind": "key", "key": "r", "modifiers": ["win"] },
+                    { "id": "a-3", "kind": "key", "key": "p", "modifiers": ["primary", "control", "alt", "shift", "win"] }
+                ]
+            }]
+        });
+        assert!(validate_state(&valid).is_ok());
+        let too_many = json!({
+            "profiles": [{
+                "id": "p-one",
+                "name": "One",
+                "active": true,
+                "actions": [
+                    { "id": "a-1", "kind": "key", "key": "p", "modifiers": ["primary", "control", "alt", "shift", "win", "alt"] }
+                ]
+            }]
+        });
+        assert!(validate_state(&too_many).is_err());
     }
 
     #[test]

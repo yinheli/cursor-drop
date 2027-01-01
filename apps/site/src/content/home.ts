@@ -184,7 +184,7 @@ export const homeZh: HomeCopy = {
     "details": [
       {
         "title": "按键直接发到电脑。",
-        "body": "回车、Esc、Tab、空格、退格、方向键、F1–F12、字母、数字，都能加 ⌘ / Ctrl / Option / Shift。"
+        "body": "回车、Esc、Tab、空格、退格、方向键、F1–F12、字母、数字和常用标点，都能加 ⌘ / Ctrl / Option / Shift（Windows 还可加 Win）。"
       },
       {
         "title": "短语只填，不替你发。",
@@ -397,7 +397,7 @@ export const homeEn: HomeCopy = {
     "details": [
       {
         "title": "A key press goes straight to the computer.",
-        "body": "Enter, Esc, Tab, space, backspace, arrows, F1–F12, letters and digits, with ⌘ / Ctrl / Option / Shift."
+        "body": "Enter, Esc, Tab, space, backspace, arrows, F1–F12, letters, digits and punctuation, with ⌘ / Ctrl / Option / Shift (plus Win on Windows)."
       },
       {
         "title": "A phrase fills the box. It won't send.",
